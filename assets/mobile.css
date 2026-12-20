@@ -32,7 +32,7 @@ html[data-rm-jump] :is([data-mobile="true"][data-sidebar="sidebar"], [data-slot=
   opacity: 0 !important;
   pointer-events: none;
 }
-html[data-rm-page] :is([data-slot="dialog-close"],[data-slot="sheet-close"]) {
+html[data-rm-page] :is([data-slot="dialog-close"],[data-slot="sheet-close"],[data-slot="drawer-handle"] > button) {
   min-width: 44px;
   min-height: 44px;
 }
@@ -203,6 +203,34 @@ html[data-rm-page] [data-mobile="true"] [data-sidebar="menu-button"] { min-heigh
   html[data-rm-page] [data-agent-floating-surface] > span { display: none; }
   html[data-rm-page] [data-workbench-shortcuts] { display: none; }
   html[data-rm-ime] [data-workbench-dock] { bottom: 28px; }
+}
+
+/* Keep the site's shift tabs and horizontal scrolling. */
+@media (max-width: 767px) {
+  [data-app-scroll-area="calculator"] div:has(> [data-schedule-toolbar]):has(> [data-plan-board]) { gap: 10px; }
+  [data-app-scroll-area="calculator"] [data-schedule-toolbar] > div:has(> [data-calculator-plan-actions="desktop"]) {
+    display: none;
+  }
+  [data-app-scroll-area="calculator"] [data-shift-tabs] { width: 100%; }
+  [data-app-scroll-area="calculator"] [data-shift-tabs] [role="tab"] {
+    min-height: 44px; min-width: max-content; padding-inline: 1.8vw;
+  }
+}
+@media (max-width: 767px) and (min-height: 520px) {
+  /* Flatten just the two layout wrappers so the board bounds the sticky
+     area. The adjustment and export actions scroll away with the page. */
+  html[data-rm-page="calculator"]:not([data-rm-ime])
+    :is([data-schedule-toolbar], [data-schedule-view-controls]):has([data-shift-tabs] [role="tab"] ~ [role="tab"]) {
+    display: contents;
+  }
+  html[data-rm-page="calculator"]:not([data-rm-ime])
+    [data-schedule-view-controls] > [data-slot="tabs"]:has(> [data-shift-tabs] [role="tab"] ~ [role="tab"]) {
+    position: sticky; top: calc(56px + env(safe-area-inset-top, 0px)); z-index: 20;
+    background: var(--rm-paper); box-shadow: 0 3px 0 1px var(--rm-paper);
+  }
+  html[data-rm-page="calculator"]:not([data-rm-ime]) [data-plan-board] :focus-visible {
+    scroll-margin-top: calc(114px + env(safe-area-inset-top, 0px));
+  }
 }
 
 /* Only automatic results in the Android client get the compact header. */

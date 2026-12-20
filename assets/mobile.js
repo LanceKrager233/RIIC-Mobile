@@ -72,7 +72,7 @@
   switcher.setAttribute('role', 'group');
   switcher.innerHTML = '<button type="button" data-mode="calculator"></button><button type="button" data-mode="manual"></button>';
   const drawer = '[data-sidebar="sidebar"][data-mobile="true"]';
-  const dialogs = '[data-slot="dialog-content"],[data-slot="sheet-content"],[role="alertdialog"],' + drawer;
+  const dialogs = '[data-slot="dialog-content"],[data-slot="sheet-content"],[data-slot="drawer-root"],[role="alertdialog"],' + drawer;
   const pageElement = () => find('[data-workbench-shell]:not([data-docs-shell]) [data-app-scroll-area]');
   const originalMenu = () => find('[data-app-topbar] [data-sidebar="trigger"]') ||
     find('[data-agent-chat] [data-sidebar="trigger"]') || find('[data-sidebar="trigger"]');
@@ -365,7 +365,7 @@
   function back() {
     const modal = Array.from(document.querySelectorAll(dialogs)).pop();
     if (modal) {
-      const close = find('[data-slot="dialog-close"],[data-slot="sheet-close"]', modal) ||
+      const close = find('[data-slot="dialog-close"],[data-slot="sheet-close"],[data-slot="drawer-handle"] > button', modal) ||
         (modal.matches(drawer) && find('[data-sidebar="trigger"]', modal));
       if (close && !close.disabled) close.click();
       return true;
@@ -373,6 +373,13 @@
     if (find('[data-agent-floating-panel]')) { find('[data-agent-floating-trigger]')?.click(); return true; }
     if (!profile.hidden) { setProfile(false); return true; }
     if (find('[data-calculator-more-tools][open]')) { find('[data-calculator-more-tools]').open = false; return true; }
+    // The site's Escape shortcut can also cancel a running calculation.
+    // Use the existing search control to clear the filter and restore focus.
+    if (page === 'calculator' && matchMedia('(max-width: 767px)').matches &&
+        find('[data-calculator-setup-group] > button[aria-expanded="true"]')) {
+      const clear = find('[data-calculator-controls] label > input + button');
+      if (clear?.getClientRects().length && !clear.disabled) { clear.click(); return true; }
+    }
     return false;
   }
   // Keep the original result mounted. Its buttons, drawer and drone controls
