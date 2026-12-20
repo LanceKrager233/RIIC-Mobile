@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">可露希爾基建終端</string>
+    <string name="loading">正在連線至 riic.autos…</string>
+    <string name="failed">暫時無法開啟終端，請檢查網路後重試。</string>
+    <string name="retry">重新連線</string>
+    <string name="browser">用瀏覽器開啟</string>
+    <string name="unavailable">找不到可開啟此連結的應用程式</string>
+    <string name="picker_error">無法開啟檔案選擇器</string>
+    <string name="saved">檔案已儲存</string>
+    <string name="save_error">檔案儲存失敗，請重試或用瀏覽器匯出</string>
+    <string name="oversize">檔案超過 8 MB，請用瀏覽器匯出</string>
+    <string name="queue_full">待儲存檔案較多，請先完成儲存後再匯出</string>
+</resources>

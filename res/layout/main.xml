@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:background="@color/plate"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+
+    <WebView android:id="@+id/web"
+        android:layout_width="match_parent" android:layout_height="match_parent"/>
+
+    <ScrollView android:id="@+id/cover" android:fillViewport="true"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="@color/plate" android:clickable="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:gravity="center" android:padding="24dp">
+            <ImageView android:layout_width="112dp" android:layout_height="112dp"
+                android:src="@drawable/closure" android:importantForAccessibility="no"/>
+            <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+                android:layout_width="wrap_content" android:layout_height="wrap_content">
+                <View android:layout_width="5dp" android:layout_height="20dp" android:background="@color/signal"/>
+                <TextView android:text="@string/app_name" android:textSize="22sp" android:textStyle="bold"
+                    android:textColor="@color/ink" android:layout_marginStart="9dp"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+            </LinearLayout>
+            <TextView android:id="@+id/message" android:text="@string/loading" android:gravity="center"
+                android:textSize="14sp" android:layout_marginTop="10dp" android:textColor="#51575D"
+                android:accessibilityLiveRegion="polite"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+            <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="180dp" android:layout_height="12dp" android:layout_marginTop="16dp"
+                android:progressTint="@color/ink" android:max="100" android:progress="5"/>
+            <LinearLayout android:id="@+id/actions" android:visibility="gone"
+                android:orientation="vertical" android:layout_marginTop="20dp"
+                android:layout_width="wrap_content" android:layout_height="wrap_content">
+                <Button android:id="@+id/retry" android:text="@string/retry" android:textAllCaps="false"
+                    android:textColor="#FFFFFF" android:backgroundTint="@color/ink"
+                    android:layout_width="216dp" android:layout_height="56dp"/>
+                <Button android:id="@+id/browser" android:text="@string/browser" android:textAllCaps="false"
+                    style="?android:attr/borderlessButtonStyle" android:textColor="@color/ink"
+                    android:layout_width="216dp" android:layout_height="52dp"/>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

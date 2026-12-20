@@ -1,0 +1,74 @@
+param(
+    [string] $Sdk = "$env:LOCALAPPDATA\Android\Sdk",
+    [string] $BuildTools = "36.1.0",
+    [string] $OutDir = "$PSScriptRoot\dist"
+)
+$ErrorActionPreference = "Stop"
+$tools = Join-Path $Sdk "build-tools\$BuildTools"
+$android = Join-Path $Sdk "platforms\android-36\android.jar"
+$signer = Join-Path $tools "lib\apksigner.jar"
+$work = Join-Path $PSScriptRoot ("build\" + [Guid]::NewGuid().ToString("N"))
+$store = Join-Path $env:LOCALAPPDATA "RIIC-Mobile\signing"
+$key = Join-Path $store "mobile.p12"
+$protected = Join-Path $store "password.dpapi"
+$aliasName = "riic-mobile"
+
+function Invoke-BuildTool([string]$File, [string[]]$Arguments) {
+    & $File @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "$File exited with $LASTEXITCODE" }
+}
+
+function Get-LocalSigningPassword {
+    if (Test-Path -LiteralPath $protected) {
+        if (!(Test-Path -LiteralPath $key)) { throw "Signing key missing. Restore the local key first." }
+        $secret = ConvertTo-SecureString (Get-Content -LiteralPath $protected -Raw).Trim()
+        return [System.Management.Automation.PSCredential]::new("mobile", $secret).GetNetworkCredential().Password
+    }
+    if (Test-Path -LiteralPath $key) { throw "Signing password missing. Restore the local signing files first." }
+    $random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $bytes = New-Object byte[] 32
+    try { $random.GetBytes($bytes) } finally { $random.Dispose() }
+    $password = [Convert]::ToBase64String($bytes)
+    $sealedValue = ConvertFrom-SecureString (ConvertTo-SecureString $password -AsPlainText -Force)
+    $env:RIIC_LITE_KS_PASS = $password
+    Invoke-BuildTool "keytool" @("-genkeypair", "-alias", $aliasName, "-keyalg", "RSA", "-keysize", "3072",
+        "-validity", "10950", "-storetype", "PKCS12", "-keystore", $key,
+        "-storepass:env", "RIIC_LITE_KS_PASS", "-keypass:env", "RIIC_LITE_KS_PASS",
+        "-dname", "CN=RIIC Mobile Local, O=Local Build, C=CN", "-noprompt") | Out-Host
+    [System.IO.File]::WriteAllText($protected, $sealedValue, [System.Text.Encoding]::ASCII)
+    return $password
+}
+
+New-Item -ItemType Directory -Force -Path @("$work\gen","$work\classes","$work\dex",$OutDir,$store) | Out-Null
+$OutDir = (Resolve-Path -LiteralPath $OutDir).Path
+$manifest = [xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'AndroidManifest.xml') -Raw)
+$apk = Join-Path $OutDir ("RIIC-Mobile-v" + $manifest.manifest.versionName + ".apk")
+Push-Location -LiteralPath $PSScriptRoot
+try {
+    Invoke-BuildTool "$tools\aapt2.exe" @("compile", "--dir", "res", "-o", "$work\resources.zip")
+    Invoke-BuildTool "$tools\aapt2.exe" @("link", "-o", "$work\package.apk", "--manifest", "AndroidManifest.xml",
+        "-I", $android, "-A", "assets", "--java", "$work\gen", "$work\resources.zip")
+    $sources = @(Get-ChildItem -Path "src","$work\gen" -Recurse -Filter "*.java" | ForEach-Object { $_.FullName })
+    Invoke-BuildTool "javac" (@("-encoding", "UTF-8", "--release", "8", "-classpath", $android,
+        "-d", "$work\classes") + $sources)
+    Invoke-BuildTool "jar" @("cf", "$work\classes.jar", "-C", "$work\classes", ".")
+    Invoke-BuildTool "java" @("-cp", "$tools\lib\d8.jar", "com.android.tools.r8.D8", "--release",
+        "--min-api", "26", "--lib", $android, "--output", "$work\dex", "$work\classes.jar")
+    Invoke-BuildTool "jar" @("uf", "$work\package.apk", "-C", "$work\dex", "classes.dex")
+    Invoke-BuildTool "$tools\zipalign.exe" @("-f", "4", "$work\package.apk", "$work\aligned.apk")
+    try {
+        $env:RIIC_LITE_KS_PASS = Get-LocalSigningPassword
+        Invoke-BuildTool "java" @("-jar", $signer, "sign", "--ks", $key, "--ks-key-alias", $aliasName,
+            "--ks-pass", "env:RIIC_LITE_KS_PASS", "--key-pass", "env:RIIC_LITE_KS_PASS",
+            "--v4-signing-enabled", "false", "--out", "$work\signed.apk", "$work\aligned.apk")
+    } finally {
+        $env:RIIC_LITE_KS_PASS = $null
+    }
+    Invoke-BuildTool "java" @("-jar", $signer, "verify", "--verbose", "--print-certs", "$work\signed.apk")
+    Invoke-BuildTool "$tools\zipalign.exe" @("-c", "4", "$work\signed.apk")
+    Invoke-BuildTool "$tools\aapt.exe" @("dump", "permissions", "$work\signed.apk")
+    Copy-Item -LiteralPath "$work\signed.apk" -Destination $apk -Force
+    Get-Item -LiteralPath $apk | Select-Object FullName, Length
+} finally {
+    Pop-Location
+}

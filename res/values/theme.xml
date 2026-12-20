@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="plate">#F2F3F4</color>
+    <color name="ink">#1A1C1E</color>
+    <color name="signal">#FFD429</color>
+    <style name="TerminalBase" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/plate</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">@color/plate</item>
+        <item name="android:navigationBarColor">@color/plate</item>
+        <item name="android:colorAccent">@color/ink</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+    <style name="Terminal" parent="TerminalBase"/>
+</resources>

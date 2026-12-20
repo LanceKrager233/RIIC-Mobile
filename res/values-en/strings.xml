@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RIIC Terminal</string>
+    <string name="loading">Connecting to riic.autos…</string>
+    <string name="failed">Cannot reach the terminal. Check your connection and try again.</string>
+    <string name="retry">Retry</string>
+    <string name="browser">Open in browser</string>
+    <string name="unavailable">No app can open this link.</string>
+    <string name="picker_error">Could not open the file picker.</string>
+    <string name="saved">File saved.</string>
+    <string name="save_error">Could not save. Retry or export in a browser.</string>
+    <string name="oversize">File exceeds 8 MB. Export in a browser.</string>
+    <string name="queue_full">Finish saving the current files before exporting more.</string>
+</resources>
