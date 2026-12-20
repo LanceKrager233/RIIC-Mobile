@@ -1,22 +1,28 @@
-// Invoked by MainActivity only on the production workbench.
-(function installMobile(css, keyboardOpen) {
+// Invoked by MainActivity on trusted RIIC pages.
+(function installMobile(css, keyboardOpen, appVersion, uiVersion) {
   if (window !== window.top || location.origin !== 'https://riic.autos') return;
   const key = Symbol.for('riic.mobile.ui');
   if (window[key]) { window[key].keyboard(keyboardOpen); return; }
 
   // The app hydrates the entire document. Wait before adding siblings or
   // children to the server-rendered markup, even if WebView finished loading.
-  const hydrated = '[data-workbench-hydrated="true"] [data-app-scroll-area]';
-  if (!document.querySelector(hydrated)) {
+  const publicPages = ['about', 'docs', 'privacy', 'terms', 'wishes', 'wishes2', 'plush', 'plan'];
+  function publicPage() {
+    const name = location.pathname.split('/')[1];
+    return publicPages.includes(name) ? name : '';
+  }
+  const hydrated = () => (publicPage() && document.body.dataset.appHydrated === 'true') ||
+    document.querySelector('[data-workbench-hydrated="true"] [data-app-scroll-area]');
+  if (!hydrated()) {
     const pending = {keyboard(open) { keyboardOpen = open; }, back() { return false; }};
     window[key] = pending;
     const ready = new MutationObserver(() => {
-      if (!document.querySelector(hydrated)) return;
+      if (!hydrated()) return;
       ready.disconnect();
       delete window[key];
-      installMobile(css, keyboardOpen);
+      installMobile(css, keyboardOpen, appVersion, uiVersion);
     });
-    ready.observe(document.body, {childList:true, subtree:true, attributes:true, attributeFilter:['data-workbench-hydrated']});
+    ready.observe(document.body, {childList:true, subtree:true, attributes:true, attributeFilter:['data-workbench-hydrated','data-app-hydrated']});
     return;
   }
 
@@ -39,6 +45,15 @@
     moon: '<path d="M20.8 14.5A9.2 9.2 0 0 1 9.5 3.2 9.2 9.2 0 1 0 20.8 14.5Z"/><path d="M16 3v5m-2.5-2.5h5"/>',
     guide: '<path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14"/>',
     history: '<path d="M3 5v5h5M3.4 10a9 9 0 1 1 .7 6M12 7v5l3 2"/>',
+    order: '<path d="M10 6h11M10 12h8M10 18h5M3 6h2v3m-2 0h4m-4 5h3v2l-3 3h4"/>',
+    swap: '<path d="M3 7h17l-4-4M21 17H4l4 4"/>',
+    picture: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m4 19 6-6 3 3 4-5 4 4"/>',
+    language: '<path d="M3 5h12M9 3v2m3 0c-1 6-5 10-9 12m2-9c1 3 3 5 6 7m1 6 5-12 5 12m-8-4h6"/>',
+    list: '<path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/>',
+    edit: '<path d="M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M17 3l4 4-10 10-5 1 1-5Z"/>',
+    message: '<path d="M4 3h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6 4V4a1 1 0 0 1 1-1ZM8 8h8m-8 4h5"/>',
+    levels: '<path d="M4 19v-4m5 4v-8m5 8V7m5 12V3"/>',
+    update: '<path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
     about: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.2"/>'
   };
   function icon(name) {
@@ -73,11 +88,12 @@
   switcher.innerHTML = '<button type="button" data-mode="calculator"></button><button type="button" data-mode="manual"></button>';
   const drawer = '[data-sidebar="sidebar"][data-mobile="true"]';
   const dialogs = '[data-slot="dialog-content"],[data-slot="sheet-content"],[data-slot="drawer-root"],[role="alertdialog"],' + drawer;
-  const pageElement = () => find('[data-workbench-shell]:not([data-docs-shell]) [data-app-scroll-area]');
+  const pageElement = () => find('[data-workbench-shell] [data-app-scroll-area]');
   const originalMenu = () => find('[data-app-topbar] [data-sidebar="trigger"]') ||
     find('[data-agent-chat] [data-sidebar="trigger"]') || find('[data-sidebar="trigger"]');
   const isSchedule = page => ['calculator', 'manual', 'mower'].includes(page);
-  const isMine = page => ['settings', 'changelog'].includes(page);
+  const isTool = page => ['account-health', 'training-planner', 'mastery', 'recruitment', 'skill-query'].includes(page);
+  const isMine = page => ['settings', 'changelog'].includes(page) || publicPages.includes(page);
   let page = '', locale = -1, modalOpen = false, request, jump, frame, observedPage;
   let settingsTarget = '', originPage = '', restoring = false;
   function keyboard(open) { root.toggleAttribute('data-rm-ime', open); }
@@ -146,6 +162,12 @@
     const help = group(t('帮助与关于', '說明與關於', 'Help & information'));
     row(help, 'guide', t('使用指南','使用指南','User guide'), '/docs');
     row(help, 'history', t('更新日志','更新日誌','Changelog'), '/changelog');
+    const update = row(help, 'update', t('检查更新','檢查更新','Check for updates'), 'riic-mobile://updates/check');
+    // Native code handles this fixed, user-initiated link. No page navigation.
+    update.onclick = null;
+    const badge = document.createElement('small');
+    badge.textContent = 'v' + (uiVersion || appVersion || '');
+    update.lastElementChild.before(badge);
     row(help, 'about', t('关于我们','關於我們','About us'), '/about');
   }
 
@@ -160,9 +182,80 @@
     if (page === 'settings') positionSettings();
     else navigate('settings');
   }
+  // Decorate the original controls in place. The site still handles changes,
+  // linked values, disabled states, account permissions and persistence.
+  const settingIcons = {
+    'strict-maa-operator-order':'order', 'allow-replacement-operator-sort':'swap',
+    'image-export-scope':'picture', 'color-mode':'moon', 'schedule-view-control':'sliders',
+    'skill-pagination':'list', 'highlight-no-layout-skill':'eye',
+    'show-progression-recalculate':'levels', 'show-manual-schedule-edit':'edit',
+    'show-mower':'calendar', 'show-feedback':'message', 'show-floating-agent':'person',
+    'load-english-resources':'language', 'show-images':'picture'
+  };
+  function settingRow(label, symbol) {
+    const row = label.parentElement;
+    if (row.classList.contains('rm-row')) return;
+    row.classList.add('rm-row');
+    label.classList.add('rm-caption');
+    if (symbol) row.insertAdjacentHTML('afterbegin','<span class="rm-symbol">' + icon(symbol) + '</span>');
+    if (label.tagName !== 'LABEL') return;
+    row.addEventListener('click', event => {
+      if (event.defaultPrevented || event.target.closest('button, input, [role="switch"], [data-slot="input-group"]')) return;
+      const control = find('[role="switch"],[data-slot="input-group-button"],button[aria-expanded]', row);
+      if (!control || control.disabled || control.getAttribute('aria-disabled') === 'true') return;
+      // A native label already activates the switch's own checkbox.
+      if (control.matches('[role="switch"]') && label.contains(event.target)) return;
+      event.preventDefault();
+      control.click();
+    });
+  }
+  function renderSettings(area) {
+    const settings = find('[data-user-settings-page]', area);
+    if (!settings) return;
+    const login = find('[data-website-account-sign-in-prompt] button', settings);
+    if (login && !find('.rm-symbol',login)) {
+      login.classList.add('rm-row');
+      login.insertAdjacentHTML('afterbegin','<span class="rm-symbol">' + icon('person') + '</span>');
+      login.insertAdjacentHTML('beforeend',icon('chevron'));
+    }
+    for (const group of settings.querySelectorAll('[data-settings-group]')) {
+      if (!['scheduling','display','features','resources'].includes(group.dataset.settingsGroup)) continue;
+      const heading = find('h3', group);
+      const list = find(':scope > p + div', group);
+      if (!heading || !list) continue;
+      group.classList.add('rm-prefs');
+      list.classList.add('rm-list');
+      let help = find('.rm-help', group);
+      if (!help) {
+        help = document.createElement('button');
+        help.type = 'button';
+        help.className = 'rm-help';
+        help.innerHTML = '<span></span>' + icon('chevron');
+        help.setAttribute('aria-expanded','false');
+        help.onclick = () => help.setAttribute('aria-expanded', String(group.toggleAttribute('data-rm-explain')));
+        heading.after(help);
+      }
+      const name = t('说明','說明','Details');
+      if (help.firstElementChild.textContent !== name) help.firstElementChild.textContent = name;
+      help.ariaLabel = heading.textContent + ' ' + name;
+      for (const label of list.querySelectorAll('label[for]')) {
+        const id = label.htmlFor;
+        if (settingIcons[id] || find('[role="switch"],[role="combobox"]', label.parentElement)) {
+          settingRow(label, settingIcons[id]);
+        }
+        if (id === 'schedule-view-control') {
+          const row = label.parentElement;
+          row.parentElement.classList.add('rm-view');
+          find('button', row)?.setAttribute('aria-expanded', String(!!row.nextElementSibling));
+        }
+      }
+      const language = find('[role="group"][aria-busy]', list)?.previousElementSibling;
+      if (language) settingRow(language,'language');
+    }
+  }
   function positionSettings() {
     if (!settingsTarget || page !== 'settings') return;
-    const target = find(settingsTarget === 'top' ? '[data-settings-header]' : '[data-settings-group="scheduling"]');
+    const target = find(settingsTarget === 'top' ? '[data-user-settings-page]' : '[data-settings-group="scheduling"]');
     if (!target) return;
     settingsTarget = '';
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -183,7 +276,118 @@
   window.addEventListener('pageshow', event => {
     if (event.persisted) clearReturnMarker();
   });
-  window.addEventListener('popstate', () => { restoring = !!originPage; });
+  window.addEventListener('popstate', () => {
+    restoring = !!originPage;
+    schedule();
+  });
+
+  // Public pages have no calculator sidebar or login provider. Return to a
+  // real workbench before opening the account screen, even after a deep link.
+  const mineHash = '#riic-mobile-me';
+  function home(showMine) {
+    location.replace(showMine ? '/' + mineHash : '/');
+  }
+  const entryPath = location.pathname;
+  const internalParent = document.referrer.startsWith(location.origin + '/');
+  function returnToApp() {
+    // History length includes forward entries. Reaching the first document
+    // after visiting a child must still provide a way back to the workbench.
+    const inAppHistory = internalParent || originPage || location.pathname !== entryPath;
+    const canReturn = inAppHistory && (window.navigation?.canGoBack ?? history.length > 1);
+    if (isTool(page) && (entryPath === location.pathname || !canReturn)) plan.click();
+    else if (canReturn) history.back();
+    else home(true);
+  }
+  const previous = document.createElement('button');
+  previous.type = 'button';
+  previous.id = 'rm-previous';
+  previous.innerHTML = icon('chevron');
+  previous.onclick = returnToApp;
+  function pageNavigation(bar) {
+    let host;
+    if (page === 'docs') host = find('[data-docs-topbar]');
+    else if (page === 'about') host = find('main > header > .app-content-track');
+    else if (page === 'terms' || page === 'privacy') host = find('main > article > div:first-child');
+    else if (page === 'settings' || page === 'changelog' || isTool(page)) host = bar;
+    if (!host) { previous.remove(); return; }
+    previous.ariaLabel = t('返回', '返回', 'Back');
+    if (page === 'terms' || page === 'privacy') host.dataset.rmTitle = find('main > article h1')?.textContent || '';
+    if (previous.parentElement !== host) host.prepend(previous);
+  }
+
+  // Sign-in, recovery and registration share the site's live dialog. Only
+  // add the masthead. All fields, actions and focus handling stay with it.
+  function brandAccountDialog() {
+    const dialog = find('[data-website-account-dialog]');
+    if (!dialog || find('.rm-auth-brand', dialog)) return;
+    const brand = document.createElement('div');
+    brand.className = 'rm-auth-brand';
+    brand.setAttribute('aria-hidden','true');
+    brand.innerHTML = '<b>RIIC</b><strong>' + t('可露希尔','可露希爾','RIIC') +
+      '<span>' + t('基建终端','基建終端','Terminal') + '</span></strong><i></i>';
+    dialog.prepend(brand);
+  }
+
+  // Use the live, translated about article. Keep project URLs, descriptions,
+  // acknowledgements and filing links under the website's control.
+  function renderAbout() {
+    const article = find('#about-content > article');
+    const intro = article && find('header', article);
+    if (!intro || find('#rm-brand', intro)) return;
+    const brand = document.createElement('div');
+    brand.id = 'rm-brand';
+    brand.className = 'rm-id';
+    brand.innerHTML = '<div class="rm-stripe" aria-hidden="true"></div>' +
+      '<img src="/icon.png" width="64" height="64" alt="">' +
+      '<div><div class="rm-line"><span>RIIC</span><small></small></div><strong></strong></div>';
+    find('small', brand).textContent = 'Android' + (appVersion ? ' · v' + appVersion : '');
+    if (uiVersion && uiVersion !== appVersion) {
+      find('small', brand).textContent += ' · ' + t('界面','介面','UI') + ' v' + uiVersion;
+    }
+    find('strong', brand).textContent = t('可露希尔基建终端','可露希爾基建終端','Closure Infrastructure Terminal');
+    intro.prepend(brand);
+    const quick = document.createElement('nav');
+    quick.id = 'rm-quick';
+    for (const [path, symbol, text] of [
+      ['/docs', 'guide', t('使用指南', '使用指南', 'User guide')],
+      ['/changelog', 'history', t('更新日志', '更新日誌', 'Changelog')]
+    ]) {
+      const link = document.createElement('a');
+      link.href = path;
+      link.innerHTML = icon(symbol);
+      link.append(text);
+      quick.append(link);
+    }
+    intro.append(quick);
+    const links = find('#contribution-title + div', article);
+    if (links) {
+      const mobile = document.createElement('a');
+      mobile.id = 'rm-repository';
+      mobile.href = 'https://github.com/LanceKrager233/RIIC-Mobile';
+      mobile.rel = 'noopener noreferrer';
+      mobile.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">' +
+        '<rect x="5.5" y="2" width="13" height="20" rx="3"/><path d="M10 18h4"/></svg>' +
+        '<span><span><strong>RIIC-Mobile</strong>' + icon('arrow') + '</span><span></span></span>';
+      find('span > span:last-child', mobile).textContent =
+        t('安卓客户端源码与版本记录','Android 用戶端原始碼與版本記錄','Android source and version history');
+      links.prepend(mobile);
+    }
+    for (const id of ['source-title', 'support-title']) {
+      const heading = find('#' + id, article);
+      const list = heading?.nextElementSibling;
+      if (!list || find('button', heading)) continue;
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.innerHTML = icon('chevron');
+      toggle.ariaLabel = heading.textContent.trim();
+      heading.setAttribute('aria-label', toggle.ariaLabel);
+      if (!list.id) list.id = 'rm-' + id + '-list';
+      toggle.setAttribute('aria-controls', list.id);
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.onclick = () => toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+      heading.append(toggle);
+    }
+  }
 
   // Data stays in this document. Profile values are never interpolated into HTML.
   function accountColor(id) {
@@ -332,6 +536,7 @@
     finishJump();
   }
   plan.onclick = () => {
+    if (publicPages.includes(page)) return home(false);
     originPage = '';
     settingsTarget = '';
     const wasProfile = !profile.hidden;
@@ -344,6 +549,7 @@
     }
   };
   me.onclick = () => {
+    if (publicPages.includes(page)) return home(true);
     if (profile.hidden) setProfile(true);
     else profile.scrollTop = 0;
   };
@@ -363,6 +569,13 @@
   }, true);
 
   function back() {
+    if ((page === 'settings' || isTool(page)) && find('[data-slot="combobox-content"]')) {
+      const input = find('[role="combobox"][aria-expanded="true"]');
+      if (input) {
+        input.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}));
+        return true;
+      }
+    }
     const modal = Array.from(document.querySelectorAll(dialogs)).pop();
     if (modal) {
       const close = find('[data-slot="dialog-close"],[data-slot="sheet-close"],[data-slot="drawer-handle"] > button', modal) ||
@@ -372,7 +585,14 @@
     }
     if (find('[data-agent-floating-panel]')) { find('[data-agent-floating-trigger]')?.click(); return true; }
     if (!profile.hidden) { setProfile(false); return true; }
+    if (isTool(page)) {
+      const disclosure = find('.rm-tool-toggle[aria-expanded="true"]');
+      if (disclosure && disclosure.getClientRects().length) disclosure.click();
+      else returnToApp();
+      return true;
+    }
     if (find('[data-calculator-more-tools][open]')) { find('[data-calculator-more-tools]').open = false; return true; }
+    if (isMine(page)) { returnToApp(); return true; }
     // The site's Escape shortcut can also cancel a running calculation.
     // Use the existing search control to clear the filter and restore focus.
     if (page === 'calculator' && matchMedia('(max-width: 767px)').matches &&
@@ -431,6 +651,104 @@
     }
     updateFold();
   }
+  // Enhance the site's controls in place. Its forms, Box and filters stay mounted.
+  const toolSelector = '[data-training-planner],[data-skill-query-page],[data-recruitment-page]';
+  let toolPanel;
+  const selectionChanges = new MutationObserver(updateToolSelection);
+  function toolButton(type, glyph, label, action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = type;
+    button.innerHTML = icon(glyph) + '<span></span>';
+    button.lastElementChild.textContent = label;
+    button.onclick = action;
+    return button;
+  }
+  function toolToggle(panel, label, target) {
+    const toggle = toolButton('rm-tool-toggle', page === 'skill-query' ? 'sliders' : 'about', label, () => {
+      const expanded = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', String(expanded));
+      panel.toggleAttribute('data-rm-expanded', expanded);
+    });
+    if (!target.id) target.id = 'rm-' + page + '-options';
+    toggle.setAttribute('aria-controls', target.id);
+    toggle.setAttribute('aria-expanded', String(panel.hasAttribute('data-rm-expanded')));
+    return toggle;
+  }
+  function updateToolSelection() {
+    if (!toolPanel) return;
+    if (page === 'skill-query') {
+      const active = [...toolPanel.querySelectorAll('[data-skill-filters] [role="tab"][aria-selected="true"]')]
+        .filter(tab => tab !== find('[role="tab"]', tab.parentElement));
+      const label = find('.rm-tool-toggle span', toolPanel);
+      if (label) label.textContent = t('筛选', '篩選', 'Filters') + (active.length ? ' · ' + active.length : '');
+    } else if (page === 'recruitment') {
+      const result = find('.rm-show-results', toolPanel);
+      if (!result) return;
+      const count = toolPanel.querySelectorAll('[data-slot="toggle-group-item"][aria-pressed="true"]').length;
+      result.disabled = !count;
+      result.lastElementChild.textContent = t('查看组合', '查看組合', 'Results') + ' ' + count + '/5';
+    }
+  }
+  function bindTools(area) {
+    const next = area && isTool(page) ? find(toolSelector, area) : null;
+    const changed = next !== toolPanel;
+    if (changed) {
+      selectionChanges.disconnect();
+      toolPanel = next;
+    }
+    if (!next) return;
+    if (page === 'training-planner') return trainingLinks(next);
+    if (!changed && next.dataset.rmTools === root.lang && find('.rm-tool-toggle', next)) return;
+    const skills = page === 'skill-query';
+    const options = find(skills ? '[data-skill-filters]' : '#recruitment-heading + p', next);
+    const tags = find('[aria-describedby="recruitment-tag-count"]', next);
+    const summary = find('#recruitment-tag-count', next)?.parentElement;
+    const results = find('[data-recruitment-results]', next);
+    if (!options || (!skills && (!tags || !summary || !results))) return;
+    if (skills && !options.previousElementSibling) return;
+    next.querySelectorAll('.rm-tool-toggle,.rm-show-results,.rm-show-tags').forEach(button => button.remove());
+    if (skills) {
+      options.previousElementSibling.prepend(toolToggle(next, '', options));
+    } else {
+      const help = toolToggle(next, t('招募说明', '招募說明', 'How it works'), options);
+      options.parentElement.prepend(help);
+      summary.append(toolButton('rm-show-results', 'chevron', '', () => results.scrollIntoView({block:'start'})));
+      find('h2', results)?.after(toolButton('rm-show-tags', 'chevron', t('调整标签','調整標籤','Edit tags'),
+        () => next.scrollIntoView({block:'start'})));
+    }
+    next.dataset.rmTools = root.lang;
+    selectionChanges.observe(skills ? options : tags, {subtree:true, childList:true, attributeFilter:['aria-selected','aria-pressed']});
+    updateToolSelection();
+  }
+
+  // Leave all form controls and the inventory/plan state in the workbench.
+  function trainingLinks(planner) {
+    const existing = find('#rm-training-links', planner);
+    if (existing?.lang === root.lang) return;
+    const links = document.createElement('nav');
+    links.id = 'rm-training-links';
+    links.lang = root.lang;
+    links.ariaLabel = t('养成计算快捷跳转', '養成計算快速跳轉', 'Jump to a training section');
+    for (const [section, glyph, name] of [
+      ['targets', 'person', t('目标', '目標', 'Targets')],
+      ['stock', 'list', t('库存', '庫存', 'Stock')],
+      ['results', 'levels', t('汇总', '彙總', 'Results')]
+    ]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.innerHTML = icon(glyph);
+      button.append(name);
+      button.onclick = () => {
+        const target = section === 'targets' ? planner : find('#training-' + section + '-heading', planner);
+        target?.scrollIntoView({block: 'start', inline: 'nearest'});
+      };
+      links.append(button);
+    }
+    if (existing) existing.replaceWith(links);
+    else planner.prepend(links);
+  }
+
   const pageChanges = new MutationObserver(schedule);
   function sync() {
     frame = 0;
@@ -441,7 +759,7 @@
       observedPage = area;
       if (area) pageChanges.observe(area, {attributes:true, attributeFilter:['data-app-scroll-area']});
     }
-    const next = area?.dataset.appScrollArea || '';
+    const next = area?.dataset.appScrollArea || publicPage();
     if (page !== next) {
       setProfile(false);
       page = next;
@@ -455,26 +773,40 @@
         restoring = false;
       }
       surface.hidden = !page;
+      root.toggleAttribute('data-rm-tool', isTool(page));
+      root.toggleAttribute('data-rm-reader', publicPages.includes(page) && page !== 'docs');
       if (page) root.dataset.rmPage = page;
       else root.removeAttribute('data-rm-page');
+      if (isSchedule(page) && location.hash === mineHash) {
+        history.replaceState(history.state, '', location.pathname + location.search);
+        setProfile(true);
+      }
     }
     const changed = locale !== lang();
     if (changed) { locale = lang(); labels(); }
     bindSummary(area);
     if (!page) return;
+    if (page === 'settings') renderSettings(area);
+    bindTools(area);
     positionSettings();
-    const bar = find('[data-app-topbar] > .app-content-track', area);
+    const bar = area && find('[data-app-topbar] > .app-content-track', area);
+    pageNavigation(bar);
+    if (page === 'about') renderAbout();
     if (bar && (page === 'calculator' || page === 'manual')) {
       bar.removeAttribute('data-rm-label');
       if (switcher.parentElement !== bar) bar.append(switcher);
       for (const button of switcher.children) current(button, button.dataset.mode === page);
     } else {
       if (switcher.isConnected) switcher.remove();
-      if (bar) bar.dataset.rmLabel = document.title.split(' · ')[0] || 'RIIC';
+      if (bar) {
+        const heading = page === 'settings' && find('[data-settings-header] h1', area);
+        bar.dataset.rmLabel = heading?.textContent || document.title.split(' · ')[0] || 'RIIC';
+      }
     }
     current(plan, profile.hidden && isSchedule(page));
     current(me, !profile.hidden || isMine(page));
     const open = !!find(dialogs);
+    if (open) brandAccountDialog();
     if (open !== modalOpen) root.toggleAttribute('data-rm-modal', open);
     if (!profile.hidden && !open && (modalOpen || changed)) refresh();
     modalOpen = open;
@@ -486,12 +818,16 @@
     // Ignore updates within the schedule, counters and timers.
     for (const record of records) {
       if (settingsTarget || record.target === document.body || record.target === root || record.target === observedPage ||
+          (page === 'settings' && (record.target.closest?.('[data-user-settings-page]') ||
+            [...record.addedNodes].some(node => node.nodeType === 1 && (node.matches('[data-user-settings-page]') || node.querySelector('[data-user-settings-page]'))))) ||
           record.target.matches?.('[data-workbench-shell],[data-slot="sidebar-inset"],[data-base-ui-portal]') ||
           (record.type === 'childList' && [...record.addedNodes, ...record.removedNodes].some(node =>
               node.nodeType === 1 && (node.matches(dialogs + ',[data-app-scroll-area],[data-app-topbar],[data-workbench-shell]') ||
+              (isTool(page) && (node.matches(toolSelector) || (!toolPanel?.isConnected && node.childElementCount && node.querySelector(toolSelector)))) ||
               (page === 'calculator' && (node.matches(summarySelector) ||
                 (!summary?.isConnected && node.childElementCount && node.querySelector(summarySelector)))) ||
-              (!observedPage?.isConnected && node.querySelector('[data-app-scroll-area]')))))) {
+              (!observedPage?.isConnected && (node.matches('main,[data-docs-topbar],#about-content') ||
+                node.querySelector('[data-app-scroll-area],main,#about-content'))))))) {
         schedule();
         return;
       }
@@ -501,7 +837,7 @@
   observer.observe(root, {attributes:true, attributeFilter:['lang']});
   if (document.querySelector('title')) new MutationObserver(schedule).observe(document.querySelector('title'), {childList:true});
   document.addEventListener('visibilitychange', () => { if (!profile.hidden) refresh(); });
-  window[key] = {keyboard, back};
   keyboard(keyboardOpen);
   sync();
+  window[key] = {keyboard, back, uiVersion};
 })

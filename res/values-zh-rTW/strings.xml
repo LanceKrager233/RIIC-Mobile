@@ -11,4 +11,19 @@
     <string name="save_error">檔案儲存失敗，請重試或用瀏覽器匯出</string>
     <string name="oversize">檔案超過 8 MB，請用瀏覽器匯出</string>
     <string name="queue_full">待儲存檔案較多，請先完成儲存後再匯出</string>
+    <string name="update_checking">正在檢查更新…</string>
+    <string name="update_current">目前已是最新版本</string>
+    <string name="update_missing">暫未找到已發布的更新套件</string>
+    <string name="update_offline">無法連線至更新服務，請稍後重試</string>
+    <string name="update_invalid">更新驗證失敗，已保留目前版本</string>
+    <string name="update_ui_title">發現介面更新 v%1$s</string>
+    <string name="update_ui_detail">更新後會立即重新整理目前頁面。請先儲存正在編輯的排班。</string>
+    <string name="update_apk_title">發現 Android 新版 v%1$s</string>
+    <string name="update_apk_detail">此版本需要升級 Android 用戶端。將從 GitHub 下載 APK，請儲存目前排班後依系統提示覆蓋安裝。</string>
+    <string name="update_later">稍後</string>
+    <string name="update_apply">更新並重新整理</string>
+    <string name="update_apk">下載 APK</string>
+    <string name="update_rollback">新版介面載入失敗，正在還原原版本</string>
+    <string name="update_done">介面更新成功</string>
+    <string name="update_temporary">更新無法儲存，重新啟動後將還原原版本</string>
 </resources>

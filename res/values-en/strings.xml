@@ -11,4 +11,19 @@
     <string name="save_error">Could not save. Retry or export in a browser.</string>
     <string name="oversize">File exceeds 8 MB. Export in a browser.</string>
     <string name="queue_full">Finish saving the current files before exporting more.</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_current">You are up to date.</string>
+    <string name="update_missing">No published update package is available.</string>
+    <string name="update_offline">Could not check for updates. Try again later.</string>
+    <string name="update_invalid">Update verification failed. Your version is unchanged.</string>
+    <string name="update_ui_title">Interface update v%1$s</string>
+    <string name="update_ui_detail">The page will reload. Save any schedule edits before updating.</string>
+    <string name="update_apk_title">Android update v%1$s</string>
+    <string name="update_apk_detail">This version requires an Android app update. Save your edits, then download the APK from GitHub and follow the system installation prompts.</string>
+    <string name="update_later">Later</string>
+    <string name="update_apply">Update and reload</string>
+    <string name="update_apk">Download APK</string>
+    <string name="update_rollback">Could not load the new interface. Restoring the previous version.</string>
+    <string name="update_done">Interface updated.</string>
+    <string name="update_temporary">Could not save the update. The previous version will return on restart.</string>
 </resources>

@@ -1,7 +1,8 @@
 param(
     [string] $Sdk = "$env:LOCALAPPDATA\Android\Sdk",
     [string] $BuildTools = "36.1.0",
-    [string] $OutDir = "$PSScriptRoot\dist"
+    [string] $OutDir = "$PSScriptRoot\dist",
+    [int] $RequiredNativeCode = 0
 )
 $ErrorActionPreference = "Stop"
 $tools = Join-Path $Sdk "build-tools\$BuildTools"
@@ -39,10 +40,20 @@ function Get-LocalSigningPassword {
     return $password
 }
 
-New-Item -ItemType Directory -Force -Path @("$work\gen","$work\classes","$work\dex",$OutDir,$store) | Out-Null
-$OutDir = (Resolve-Path -LiteralPath $OutDir).Path
 $manifest = [xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'AndroidManifest.xml') -Raw)
-$apk = Join-Path $OutDir ("RIIC-Mobile-v" + $manifest.manifest.versionName + ".apk")
+$versionCode = [int]$manifest.manifest.versionCode
+$versionName = $manifest.manifest.versionName
+if ($versionCode -lt 1) { throw "Invalid Android versionCode." }
+# Default to requiring this APK. Only UI-only releases may target an older shell.
+if ($RequiredNativeCode -eq 0) {
+    $RequiredNativeCode = $versionCode
+} elseif ($RequiredNativeCode -lt 9 -or $RequiredNativeCode -gt $versionCode) {
+    throw "RequiredNativeCode must be 0 or an Android versionCode from 9 through $versionCode."
+}
+New-Item -ItemType Directory -Force -Path @("$work\gen","$work\classes","$work\tool-classes","$work\dex",$OutDir,$store) | Out-Null
+$OutDir = (Resolve-Path -LiteralPath $OutDir).Path
+$apk = Join-Path $OutDir ("RIIC-Mobile-v" + $versionName + ".apk")
+$ui = Join-Path $OutDir "RIIC-Mobile.ui"
 Push-Location -LiteralPath $PSScriptRoot
 try {
     Invoke-BuildTool "$tools\aapt2.exe" @("compile", "--dir", "res", "-o", "$work\resources.zip")
@@ -56,11 +67,16 @@ try {
         "--min-api", "26", "--lib", $android, "--output", "$work\dex", "$work\classes.jar")
     Invoke-BuildTool "jar" @("uf", "$work\package.apk", "-C", "$work\dex", "classes.dex")
     Invoke-BuildTool "$tools\zipalign.exe" @("-f", "4", "$work\package.apk", "$work\aligned.apk")
+    # Keep the desktop packer outside the classes directory passed to D8.
+    Invoke-BuildTool "javac" @("-encoding", "UTF-8", "--release", "8", "-d", "$work\tool-classes",
+        "src\autos\riic\lite\UiBundle.java", "tools\PackUi.java")
     try {
         $env:RIIC_LITE_KS_PASS = Get-LocalSigningPassword
         Invoke-BuildTool "java" @("-jar", $signer, "sign", "--ks", $key, "--ks-key-alias", $aliasName,
             "--ks-pass", "env:RIIC_LITE_KS_PASS", "--key-pass", "env:RIIC_LITE_KS_PASS",
             "--v4-signing-enabled", "false", "--out", "$work\signed.apk", "$work\aligned.apk")
+        Invoke-BuildTool "java" @("-cp", "$work\tool-classes", "autos.riic.lite.PackUi", $key, $aliasName,
+            $versionCode, $RequiredNativeCode, $versionName, "assets", "$work\RIIC-Mobile.ui")
     } finally {
         $env:RIIC_LITE_KS_PASS = $null
     }
@@ -68,7 +84,8 @@ try {
     Invoke-BuildTool "$tools\zipalign.exe" @("-c", "4", "$work\signed.apk")
     Invoke-BuildTool "$tools\aapt.exe" @("dump", "permissions", "$work\signed.apk")
     Copy-Item -LiteralPath "$work\signed.apk" -Destination $apk -Force
-    Get-Item -LiteralPath $apk | Select-Object FullName, Length
+    Copy-Item -LiteralPath "$work\RIIC-Mobile.ui" -Destination $ui -Force
+    Get-Item -LiteralPath $apk,$ui | Select-Object FullName, Length
 } finally {
     Pop-Location
 }

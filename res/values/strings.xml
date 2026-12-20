@@ -11,4 +11,19 @@
     <string name="save_error">文件保存失败，请重试或用浏览器导出</string>
     <string name="oversize">文件超过 8 MB，请用浏览器导出</string>
     <string name="queue_full">待保存文件较多，请先完成保存后再导出</string>
+    <string name="update_checking">正在检查更新…</string>
+    <string name="update_current">当前已是最新版本</string>
+    <string name="update_missing">暂未找到已发布的更新包</string>
+    <string name="update_offline">无法连接更新服务，请稍后重试</string>
+    <string name="update_invalid">更新验证失败，已保留当前版本</string>
+    <string name="update_ui_title">发现界面更新 v%1$s</string>
+    <string name="update_ui_detail">更新后会立即刷新当前页面。请先保存正在编辑的排班。</string>
+    <string name="update_apk_title">发现安卓新版 v%1$s</string>
+    <string name="update_apk_detail">此版本需要升级安卓客户端。将从 GitHub 下载 APK，请保存当前排班后按系统提示覆盖安装。</string>
+    <string name="update_later">稍后</string>
+    <string name="update_apply">更新并刷新</string>
+    <string name="update_apk">下载 APK</string>
+    <string name="update_rollback">新版界面加载失败，正在恢复原版本</string>
+    <string name="update_done">界面更新成功</string>
+    <string name="update_temporary">更新未能保存，重启后将恢复原版本</string>
 </resources>

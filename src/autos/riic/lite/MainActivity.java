@@ -29,9 +29,13 @@ public final class MainActivity extends Activity {
     private View cover;
     private ProgressBar progress;
     private Documents files;
+    private MobileUpdates updates;
+    private int navigation;
+    private boolean checkedThisLaunch;
     private WebMessagePort port;
     private String exportScript;
     private String mobileScript;
+    private String version;
     private boolean keyboardOpen;
     private static final String MOBILE = "window[Symbol.for('riic.mobile.ui')]";
     private boolean failed;
@@ -99,13 +103,15 @@ public final class MainActivity extends Activity {
             else Toast.makeText(this, R.string.save_error, Toast.LENGTH_LONG).show();
         });
         try {
+            version = org.json.JSONObject.quote(getPackageManager().getPackageInfo(getPackageName(), 0).versionName);
             exportScript = asset("export.js");
             mobileScript = "(" + asset("mobile.js") + ")(" +
                     org.json.JSONObject.quote(asset("mobile.css")) + ",";
-        } catch (IOException e) {
+        } catch (IOException | android.content.pm.PackageManager.NameNotFoundException e) {
             Toast.makeText(this, R.string.save_error, Toast.LENGTH_LONG).show();
         }
-        startTerminal();
+        updates = new MobileUpdates(this);
+        updates.prepare(this::startTerminal);
     }
 
     private String asset(String name) throws IOException {
@@ -144,6 +150,50 @@ public final class MainActivity extends Activity {
         progress.setVisibility(View.GONE);
         findViewById(R.id.actions).setVisibility(View.VISIBLE);
         ((TextView) findViewById(R.id.message)).setText(R.string.failed);
+        if (updates.applying()) updates.trialFinished(false);
+    }
+
+    void reloadInterface() {
+        navigation++;
+        if (failed || !trusted(web.getUrl())) startTerminal();
+        else {
+            web.removeCallbacks(timeout);
+            web.postDelayed(timeout, 30000);
+            web.reload();
+        }
+    }
+
+    private void checkForUpdatesOnce() {
+        if (!checkedThisLaunch && !updates.testing()) {
+            checkedThisLaunch = true;
+            updates.check(false);
+        }
+    }
+
+    private void installInterface() {
+        UiBundle ui = updates.selected();
+        String script = ui == null ? mobileScript :
+                "(" + ui.js + ")(" + org.json.JSONObject.quote(ui.css) + ",";
+        String uiVersion = ui == null ? version : org.json.JSONObject.quote(ui.versionName);
+        if (script == null) return;
+        web.evaluateJavascript(script + keyboardOpen + "," + version + "," + uiVersion + ")", null);
+        if (updates.testing()) checkInterface(navigation, uiVersion, 24);
+    }
+
+    // The page can finish loading before its workbench is hydrated. Verify
+    // that the new version actually mounted, not just that evaluation started.
+    private void checkInterface(int page, String expected, int remaining) {
+        if (isDestroyed() || failed || page != navigation || !updates.testing() || !trusted(web.getUrl())) return;
+        web.evaluateJavascript(MOBILE + "?.uiVersion === " + expected +
+                " && !!document.getElementById('rm-nav')", ready -> {
+            if (isDestroyed() || failed || page != navigation || !updates.testing()) return;
+            if ("true".equals(ready)) {
+                updates.trialFinished(true);
+                checkForUpdatesOnce();
+            }
+            else if (remaining == 0) updates.trialFinished(false);
+            else web.postDelayed(() -> checkInterface(page, expected, remaining - 1), 500);
+        });
     }
 
     private static boolean trusted(String url) {
@@ -154,7 +204,7 @@ public final class MainActivity extends Activity {
                 ("riic.autos".equalsIgnoreCase(authority) || "riic.autos:443".equalsIgnoreCase(authority));
     }
 
-    private void openOutside(Uri uri) {
+    void openOutside(Uri uri) {
         if (!"https".equals(uri.getScheme()) && !"skland".equals(uri.getScheme())) return;
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
@@ -186,6 +236,11 @@ public final class MainActivity extends Activity {
 
     private final class TerminalClient extends WebViewClient {
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+            if (MobileUpdates.CHECK.equals(req.getUrl().toString())) {
+                if (req.isForMainFrame() && req.hasGesture() && !failed && trusted(view.getUrl()))
+                    updates.check(true);
+                return true;
+            }
             if (!req.isForMainFrame() || trusted(req.getUrl().toString())) return false;
             if (req.hasGesture()) openOutside(req.getUrl());
             return true;
@@ -200,6 +255,7 @@ public final class MainActivity extends Activity {
         }
 
         @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+            navigation++;
             disconnect();
             if (!trusted(url)) showError();
         }
@@ -208,8 +264,10 @@ public final class MainActivity extends Activity {
             if (failed || !trusted(url) || !trusted(view.getUrl())) return;
             view.removeCallbacks(timeout);
             cover.setVisibility(View.GONE);
-            if (mobileScript != null) view.evaluateJavascript(mobileScript + keyboardOpen + ")", null);
+            updates.pageLoaded();
+            installInterface();
             attachExports();
+            checkForUpdatesOnce();
         }
 
         @Override public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError error) {
@@ -238,12 +296,20 @@ public final class MainActivity extends Activity {
 
     @Override public void onBackPressed() { goBack(); }
 
+    @Override protected void onResume() {
+        super.onResume();
+        updates.foreground(true);
+        if (checkedThisLaunch && !failed) updates.check(false);
+    }
+
     @Override protected void onPause() {
+        updates.foreground(false);
         CookieManager.getInstance().flush();
         super.onPause();
     }
 
     @Override protected void onDestroy() {
+        updates.close();
         web.removeCallbacks(timeout);
         disconnect();
         files.release();
