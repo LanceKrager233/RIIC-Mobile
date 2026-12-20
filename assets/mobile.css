@@ -205,6 +205,67 @@ html[data-rm-page] [data-mobile="true"] [data-sidebar="menu-button"] { min-heigh
   html[data-rm-ime] [data-workbench-dock] { bottom: 28px; }
 }
 
+/* Only automatic results in the Android client get the compact header. */
+html[data-rm-page="calculator"] [data-plan-result-summary-skeleton],
+section[data-rm-summary] {
+  margin-bottom: 12px;
+  border-radius: 12px;
+  box-shadow: 0 3px 10px rgb(21 25 29 / 8%);
+}
+html[data-rm-page="calculator"] [data-plan-result-summary-skeleton] { height: 50px; }
+html[data-rm-page="calculator"] [data-plan-result-summary-skeleton] > div > div:first-child {
+  min-height: 48px; height: 48px; display: flex; align-items: center; justify-content: space-between;
+}
+section[data-rm-summary="closed"] > :not(.rm-summary-toggle) { display: none; }
+.rm-summary-toggle {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; min-height: 48px; padding: 0 12px 0 14px;
+  white-space: nowrap; text-align: left; touch-action: manipulation;
+  color: var(--rm-accent); background: #272a2b; cursor: pointer;
+  font-size: .8125rem; font-weight: 600;
+}
+.rm-summary-toggle:active { background: #373b3d; }
+.rm-summary-toggle:focus-visible { outline: 2px solid var(--rm-accent); outline-offset: -3px; }
+.rm-summary-toggle strong {
+  display: block; flex: 1; min-width: 0; color: #fff;
+  font-weight: 650; font-size: .9375rem; line-height: 1.1;
+  padding-left: 9px; border-left: 3px solid var(--rm-accent);
+  overflow: hidden; text-overflow: ellipsis;
+}
+.rm-summary-toggle .rm-match {
+  font-size: .75rem; font-weight: 500; color: #e2e4e6;
+  font-variant-numeric: tabular-nums; padding-right: 12px; margin-right: 6px;
+  border-right: 1px solid #ffffff38;
+}
+.rm-match:empty, .rm-summary-toggle[aria-expanded="true"] :is(strong, .rm-match) { display: none; }
+.rm-summary-toggle svg { flex: none; width: 17px; height: 17px; transform: rotate(90deg); }
+.rm-summary-toggle[aria-expanded="true"] svg { transform: rotate(-90deg); }
+/* The original title still opens the detail drawer. Reserve a separate tap
+   target at the right edge so folding never intercepts the detail action. */
+section[data-rm-summary="open"] { --rm-fold-width: max(78px, 5.8rem); --rm-header-height: max(62px, 4rem); }
+section[data-rm-summary="open"] > .rm-summary-toggle {
+  position: absolute; top: 0; right: 0; z-index: 1;
+  height: var(--rm-header-height); width: var(--rm-fold-width);
+  padding-inline: 4px; gap: 3px;
+}
+.rm-summary-toggle[aria-expanded="true"]::before {
+  content: ""; position: absolute; left: 0; width: 1px; height: 20px; background: #ffffff38;
+}
+section[data-rm-summary="open"] > [data-animation-revision] { grid-template-columns: minmax(0,1fr); }
+section[data-rm-summary="open"] [data-plan-primary-details-trigger] {
+  width: calc(100% - var(--rm-fold-width)); grid-row: auto;
+  height: var(--rm-header-height); min-height: 0; padding: 6px 14px;
+}
+section[data-rm-summary="open"] [data-plan-primary-details-trigger] strong { font-size: 1rem; }
+section[data-rm-summary="open"] [data-shift-comparison] { grid-column: 1; }
+@media (max-width: 345px) {
+  .rm-summary-toggle { padding-inline: 10px; gap: 4px; }
+  .rm-summary-toggle .rm-match { margin-right: 3px; padding-right: 7px; }
+  html[data-rm-page="calculator"] [data-schedule-auxiliary-actions] > button:first-child {
+    padding-inline: 6px; gap: 4px; font-size: .8125rem;
+  }
+}
+
 /* The account view overlays the workbench, leaving its route and scroll state intact. */
 html[data-rm-profile] [data-workbench-shell] { visibility: hidden; }
 #rm-profile {

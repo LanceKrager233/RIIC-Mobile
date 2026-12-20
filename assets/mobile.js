@@ -375,6 +375,55 @@
     if (find('[data-calculator-more-tools][open]')) { find('[data-calculator-more-tools]').open = false; return true; }
     return false;
   }
+  // Keep the original result mounted. Its buttons, drawer and drone controls
+  // belong to the site, and must retain their state across folds.
+  const summarySelector = 'section[data-plan-result-summary]';
+  const fold = document.createElement('button');
+  fold.type = 'button';
+  fold.className = 'rm-summary-toggle';
+  fold.innerHTML = '<strong></strong><span class="rm-match"></span><span class="rm-fold-label"></span>' + icon('chevron');
+  const summaryChanges = new MutationObserver(updateFold);
+  let summary = null;
+  function updateFold() {
+    if (!summary) return;
+    const open = summary.dataset.rmSummary === 'open';
+    const name = find('[data-plan-primary-details-trigger] strong', summary)?.textContent.trim() ||
+      t('基建方案', '基建方案', 'Base plan');
+    const score = find('[data-shift-comparison] [role="progressbar"]', summary)?.getAttribute('aria-valuenow');
+    const match = score ? t('匹配率 ', '匹配率 ', 'Match ') + score + '%' : '';
+    const action = open ? t('收起', '收合', 'Collapse') : t('展开', '展開', 'Expand');
+    const label = [name, !open && match, action].filter(Boolean).join(' ');
+    if (fold.getAttribute('aria-label') === label) return;
+    find('strong', fold).textContent = name;
+    find('.rm-match', fold).textContent = match;
+    find('.rm-fold-label', fold).textContent = action;
+    fold.setAttribute('aria-expanded', String(open));
+    fold.setAttribute('aria-label', label);
+  }
+  fold.onclick = () => {
+    summary.dataset.rmSummary = summary.dataset.rmSummary === 'open' ? 'closed' : 'open';
+    updateFold();
+  };
+  function bindSummary(area) {
+    const next = page === 'calculator' ? find(summarySelector, area) : null;
+    if (next !== summary) {
+      summaryChanges.disconnect();
+      if (summary) delete summary.dataset.rmSummary;
+      fold.remove();
+      summary = next;
+    }
+    if (!summary) return;
+    // Only enhance the known layout. Leave a redesigned site fully usable.
+    const grid = find(':scope > [data-animation-revision]', summary);
+    if (fold.parentNode !== summary && grid && find('[data-plan-primary-details-trigger]', grid)) {
+      if (!grid.id) grid.id = 'rm-summary-body';
+      fold.setAttribute('aria-controls', grid.id);
+      summary.prepend(fold);
+      summary.dataset.rmSummary = 'closed';
+      summaryChanges.observe(grid, {childList:true, subtree:true, attributeFilter:['aria-valuenow']});
+    }
+    updateFold();
+  }
   const pageChanges = new MutationObserver(schedule);
   function sync() {
     frame = 0;
@@ -404,6 +453,7 @@
     }
     const changed = locale !== lang();
     if (changed) { locale = lang(); labels(); }
+    bindSummary(area);
     if (!page) return;
     positionSettings();
     const bar = find('[data-app-topbar] > .app-content-track', area);
@@ -432,6 +482,8 @@
           record.target.matches?.('[data-workbench-shell],[data-slot="sidebar-inset"],[data-base-ui-portal]') ||
           (record.type === 'childList' && [...record.addedNodes, ...record.removedNodes].some(node =>
               node.nodeType === 1 && (node.matches(dialogs + ',[data-app-scroll-area],[data-app-topbar],[data-workbench-shell]') ||
+              (page === 'calculator' && (node.matches(summarySelector) ||
+                (!summary?.isConnected && node.childElementCount && node.querySelector(summarySelector)))) ||
               (!observedPage?.isConnected && node.querySelector('[data-app-scroll-area]')))))) {
         schedule();
         return;
