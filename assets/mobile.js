@@ -789,7 +789,8 @@
   }, true);
 
   function back() {
-    if ((page === 'settings' || page === 'skland' || isTool(page)) && find('[data-slot="combobox-content"]')) {
+    if ((page === 'settings' || page === 'skland' || isTool(page) || page === 'manual' || page === 'calculator') &&
+        find('[data-slot="combobox-content"]')) {
       const input = find('[role="combobox"][aria-expanded="true"]');
       if (input) {
         input.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}));
@@ -821,8 +822,65 @@
         ? find('[data-manual-schedule-page] > header > div:first-child input + button')
         : find('[data-calculator-controls] label > input + button');
       if (clear?.getClientRects().length && !clear.disabled) { clear.click(); return true; }
+      if (page === 'manual') {
+        const zoom = find('[data-rm-poster-zoom]:not([data-rm-poster-zoom="fit"]) .rm-poster-scale button');
+        if (zoom?.getClientRects().length) { zoom.click(); return true; }
+        const edit = find('[data-mood-simulation] > div:first-child [role="tablist"] [role="tab"]');
+        if (edit?.getClientRects().length && edit.getAttribute('aria-selected') === 'false' && !edit.disabled) {
+          edit.click();
+          requestAnimationFrame(() => {
+            if (edit.isConnected) edit.scrollIntoView({block:'nearest', inline:'nearest'});
+          });
+          return true;
+        }
+      }
     }
     return false;
+  }
+  // Let the site's ResizeObserver scale only the live preview. The exported
+  // poster and all interactive portraits stay in their original React tree.
+  const posterSelector = '[data-poster-workbench]';
+  function bindPoster(area) {
+    if (page !== 'manual' || !area) return;
+    const poster = find(posterSelector, area);
+    if (!poster) return;
+    const info = find(':scope > details', poster);
+    if (info && !info.hasAttribute('data-rm-ready')) {
+      info.setAttribute('data-rm-ready', '');
+      if (matchMedia('(max-width: 767px)').matches) info.open = false;
+    }
+    const viewport = find('.poster-preview', poster)?.parentElement;
+    if (!viewport || !find(':scope > .poster-preview > [data-schedule-poster]', viewport)) return;
+    const title = viewport.firstElementChild;
+    if (!title || title.matches('.poster-preview')) return;
+    let scale = find('.rm-poster-scale', title);
+    if (!scale) {
+      scale = document.createElement('div');
+      scale.className = 'rm-poster-scale';
+      scale.setAttribute('role','group');
+      scale.setAttribute('data-html2canvas-ignore','');
+      viewport.dataset.rmPosterZoom = 'fit';
+      for (const value of ['fit','double','actual']) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.zoom = value;
+        button.setAttribute('aria-pressed', String(value === 'fit'));
+        button.onclick = () => {
+          viewport.dataset.rmPosterZoom = value;
+          for (const item of scale.children) item.setAttribute('aria-pressed', String(item === button));
+          viewport.scrollTo(0,0);
+          viewport.scrollIntoView({block:'nearest', inline:'nearest'});
+        };
+        scale.append(button);
+      }
+      title.append(scale);
+    }
+    if (scale.lang !== root.lang || !scale.firstChild.textContent) {
+      scale.lang = root.lang;
+      scale.setAttribute('aria-label', t('作业图缩放', '作業圖縮放', 'Preview zoom'));
+      const names = [t('全图','全圖','Fit'), '2×', t('原尺寸','原尺寸','1:1')];
+      names.forEach((name, index) => { scale.children[index].textContent = name; });
+    }
   }
   // Keep the original result mounted. Its buttons, drawer and drone controls
   // belong to the site, and must retain their state across folds.
@@ -1057,6 +1115,7 @@
     if (changed) { locale = lang(); labels(); }
     bindSummary(area);
     bindRoomJump(area);
+    bindPoster(area);
     if (!page) return;
     if (page === 'settings') renderSettings(area);
     if (page === 'skland') bindSkland(area);
@@ -1099,6 +1158,8 @@
               (page === 'skland' && (node.matches(sklandSelector) ||
                 (node.childElementCount && node.querySelector(sklandSelector)))) ||
               (isTool(page) && (node.matches(toolSelector) || (!toolPanel?.isConnected && node.childElementCount && node.querySelector(toolSelector)))) ||
+              (page === 'manual' && (node.matches(posterSelector + ',.poster-preview') ||
+                (node.childElementCount && node.querySelector(posterSelector)))) ||
               ((page === 'calculator' || page === 'manual') &&
                 (node.matches(summarySelector + ',[data-list-room-group],[data-shift-tabs],[data-schedule-view],[data-schedule-toolbar],[data-manual-editor-board]') ||
                 (!summary?.isConnected && node.childElementCount && node.querySelector(summarySelector)) ||
