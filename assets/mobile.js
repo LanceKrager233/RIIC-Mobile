@@ -33,12 +33,15 @@
   const glyph = {
     calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7.5 3v4M16.5 3v4M3 10.5h18M7.5 15h3M14 15h2.5M7.5 18h3"/>',
     overview: '<rect x="3" y="3" width="7" height="10" rx="1.5"/><rect x="14" y="3" width="7" height="6" rx="1.5"/><rect x="3" y="17" width="7" height="4" rx="1.5"/><rect x="14" y="13" width="7" height="8" rx="1.5"/>',
+    inventory: '<path d="M9 5V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1"/><rect x="4" y="5" width="16" height="17" rx="5"/><path d="M8 21v-6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v6M9 9h6M8 16h8"/>',
+    infrastructure: '<path d="M3 21h18M5 21V5l9-3v19m0-13h5v13M9 7v1m0 3v1m0 3v1m8-4v1m0 3v1"/>',
     person: '<circle cx="12" cy="7.5" r="4.2"/><path d="M4.5 21v-1.5a5.5 5.5 0 0 1 5.5-5.4h4a5.5 5.5 0 0 1 5.5 5.4V21"/>',
     menu: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
     eye: '<path d="M2 12s3.4-7 10-7 10 7 10 7-3.4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
     hide: '<path d="m3 3 18 18M9.5 5.3Q11 5 12 5c6.6 0 10 7 10 7s-.9 2-2.9 3.9M5.3 7C3.2 9 2 12 2 12s3.4 7 10 7c1.7 0 3.2-.4 4.5-1M10 10a3 3 0 0 0 4 4"/>',
     copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/>',
     check: '<path d="m4 12 5 5L20 6"/>',
+    close: '<path d="m6 6 12 12M18 6 6 18"/>',
     arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
     chevron: '<path d="m9 6 6 6-6 6"/>',
     settings: '<path d="m9.6 2.5-.8 2.4-2 1.1-2.4-.4-2.1 3.6 1.6 1.9v2l-1.6 1.8 2.1 3.6 2.4-.4 2 1.1.8 2.3h4.8l.8-2.3 2-1.1 2.4.4 2.1-3.6-1.6-1.8v-2l1.6-1.9-2.1-3.6-2.4.4-2-1.1-.8-2.4Z"/><circle cx="12" cy="12" r="3.4"/>',
@@ -95,7 +98,7 @@
   const isSchedule = page => ['calculator', 'manual', 'mower'].includes(page);
   const isTool = page => ['account-health', 'training-planner', 'mastery', 'recruitment', 'skill-query'].includes(page);
   const isMine = page => ['settings', 'changelog', 'skland'].includes(page) || publicPages.includes(page);
-  let overviewAvailable, checkingOverview = false, overviewFromTab = false;
+  let sklandAvailable, checkingSkland = false, pendingSkland = '', profileTab = '';
   let page = '', locale = -1, modalOpen = false, request, jump, frame, observedPage;
   let settingsTarget = '', originPage = '', restoring = false;
   function keyboard(open) { root.toggleAttribute('data-rm-ime', open); }
@@ -146,13 +149,17 @@
       parent.append(item);
       return item;
     }
+    const skland = group(t('森空岛','森空島','Skland'));
+    skland.id = 'rm-skland-links';
+    skland.parentElement.hidden = !sklandAvailable;
+    for (const [symbol, label, path] of [
+      ['overview', t('概览','概覽','Overview'), '/skland'],
+      ['inventory', t('背包','背包','Backpack'), '/skland/inventory'],
+      ['infrastructure', t('基建','基建','Base'), '/skland/infrastructure']
+    ]) {
+      skland.append(toolButton('rm-skland-link', symbol, label, () => openSkland(path)));
+    }
     const prefs = group(t('常用功能', '常用功能', 'Shortcuts'));
-    const overview = row(prefs, 'overview', t('概览','概覽','Overview'), openOverview);
-    overview.id = 'rm-overview';
-    overview.hidden = !overviewAvailable;
-    const source = document.createElement('small');
-    source.textContent = t('森空岛','森空島','Skland');
-    overview.lastElementChild.before(source);
     row(prefs, 'settings', t('账号与设置','帳號與設定','Account & settings'), () => openSettings('top'));
     row(prefs, 'sliders', t('排班与导出','排班與匯出','Schedule & export'), () => openSettings('scheduling'));
     const night = row(prefs, 'moon', t('夜间模式','夜間模式','Dark mode'), () => {
@@ -185,11 +192,11 @@
   new MutationObserver(reflectTheme).observe(root, {attributes:true, attributeFilter:['class']});
   // Mobile sidebars are unmounted while closed. Check the site's public feature
   // flags once if there is no visible Skland control, without requesting player data.
-  async function checkOverview() {
+  async function checkSkland() {
     if (page === 'skland' || find('[data-skland-account-control],[data-primary-navigation-page="skland"]')) {
-      overviewAvailable = true;
-    } else if (overviewAvailable === undefined && !checkingOverview) {
-      checkingOverview = true;
+      sklandAvailable = true;
+    } else if (sklandAvailable === undefined && !checkingSkland) {
+      checkingSkland = true;
       const cancel = new AbortController();
       const timer = setTimeout(() => cancel.abort(), 5000);
       try {
@@ -197,31 +204,40 @@
         if (!res.ok) return;
         const body = await res.json();
         // A disabled feature omits skland. A temporary outage still has a status page.
-        if (body?.success && body.data && !overviewAvailable)
-          overviewAvailable = typeof body.data.skland?.available === 'boolean';
+        if (body?.success && body.data && !sklandAvailable)
+          sklandAvailable = typeof body.data.skland?.available === 'boolean';
       } catch { /* Keep the existing sidebar available offline. */ }
-      finally { clearTimeout(timer); checkingOverview = false; }
+      finally { clearTimeout(timer); checkingSkland = false; }
     }
-    const row = find('#rm-overview', options);
-    if (row) row.hidden = !overviewAvailable;
+    const links = find('#rm-skland-links', options);
+    if (links) links.parentElement.hidden = !sklandAvailable;
   }
-  function openOverview() {
+  const sklandSelector = '[data-skland-page],[data-skland-view-tabs],[data-skland-account-select],main,[role="status"],[data-skland-compact-layout]';
+  function openSkland(path) {
+    pendingSkland = path;
+    profileTab = page === 'skland' || path !== '/skland' ? path : '';
     if (page !== 'skland') {
       originPage = page;
       navigate('skland');
       return;
     }
     setProfile(false);
-    const area = pageElement();
-    if (!area) return;
-    // The tab switch keeps the same workbench page, so sync() won't see
-    // another page on back. Restore My once before unwinding tab history.
-    overviewFromTab = true;
-    find('#rm-skland-manage', area)?.setAttribute('aria-expanded', 'false');
-    find('[data-skland-view-tabs] a[href="/skland"]:not([aria-selected="true"])', area)?.click();
-    (find('[data-overlayscrollbars-viewport]', area) || area).scrollTop = 0;
+    schedule();
   }
   function bindSkland(area) {
+    // Enter through the guarded workbench first, then use its own tab links.
+    const tabs = find('[data-skland-view-tabs]', area);
+    if (pendingSkland && tabs) {
+      const link = find('a[href="' + pendingSkland + '"]', tabs);
+      pendingSkland = '';
+      find('#rm-skland-manage', area)?.setAttribute('aria-expanded', 'false');
+      if (link && link.getAttribute('aria-selected') !== 'true') link.click();
+      (find('[data-overlayscrollbars-viewport]', area) || area).scrollTop = 0;
+    }
+    const inventory = find('[data-skland-page] [role="tabpanel"] > main', area);
+    if (inventory) bindInventory(inventory);
+    const rooms = find('[data-skland-compact-layout]', area);
+    if (rooms) bindRooms(rooms);
     const header = find('[data-skland-page] > header', area);
     const actions = header && find('[data-status-center-actions]', header);
     const identity = header && find('[data-status-center-identity]', header);
@@ -239,6 +255,132 @@
     if (!actions.id) actions.id = 'rm-skland-accounts';
     manage.setAttribute('aria-controls', actions.id);
     manage.lastElementChild.textContent = t('管理', '管理', 'Manage');
+  }
+  // Keep the site's original inventory controls, estimates and room cards mounted.
+  function sklandFilters(owner, anchor, label, choices, update) {
+    const existing = find('.rm-skland-filters', owner);
+    const keys = choices.map(([key]) => key);
+    if (existing?.lang === root.lang && existing.dataset.keys === keys.join(',')) return;
+    if (!keys.length) {
+      existing?.remove();
+      delete owner.dataset.rmGroup;
+      return;
+    }
+    const nav = document.createElement('nav');
+    nav.className = 'rm-skland-filters';
+    nav.lang = root.lang;
+    nav.dataset.keys = keys.join(',');
+    nav.ariaLabel = label;
+    const select = key => {
+      owner.dataset.rmGroup = key;
+      for (const button of nav.children) button.setAttribute('aria-pressed', String(button.dataset.key === key));
+    };
+    for (const [key, text] of [['all', t('全部','全部','All')], ...choices]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.key = key;
+      button.textContent = text;
+      button.onclick = () => {
+        const scrolled = owner.getBoundingClientRect().top < 56;
+        select(key);
+        update?.();
+        if (scrolled) owner.scrollIntoView({block:'start', behavior:'instant'});
+      };
+      nav.append(button);
+    }
+    select(keys.includes(owner.dataset.rmGroup) ? owner.dataset.rmGroup : 'all');
+    if (existing) existing.replaceWith(nav);
+    else anchor.before(nav);
+  }
+  function bindInventory(main) {
+    const search = find(':scope > div > section > div:first-child > input:not([inputmode="numeric"])', main);
+    if (!search) return;
+    const content = search.parentElement.parentElement;
+    let clear = find('.rm-stock-clear', search.parentElement);
+    if (!clear) {
+      main.setAttribute('data-rm-inventory', '');
+      search.enterKeyHint = 'search';
+      clear = toolButton('rm-stock-clear', 'close', '', () => {
+        // Notify the controlled search field without altering any quantity input.
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, '');
+        search.dispatchEvent(new Event('input', {bubbles: true}));
+        search.focus({preventScroll:true});
+      });
+      search.after(clear);
+      search.addEventListener('input', () => requestAnimationFrame(filterItems));
+    }
+    clear.ariaLabel = t('清空搜索','清空搜尋','Clear search');
+    clear.hidden = !search.value;
+    function filterItems() {
+      clear.hidden = !search.value;
+      const query = search.value.trim().toLocaleLowerCase();
+      let matches = 0;
+      for (const group of content.querySelectorAll('[data-rm-stock]')) {
+        const selected = content.dataset.rmGroup === 'all' || group.dataset.rmStock === content.dataset.rmGroup;
+        let count = 0;
+        // The website already searches materials, but keeps manual fields and
+        // common resources in the list. Only narrow those by the displayed name.
+        for (const item of group.querySelectorAll(':scope > .grid > div')) {
+          const fixed = query && (group.dataset.rmStock === 'resources' || find('input[inputmode="numeric"]', item));
+          const name = fixed && find('.break-words', item);
+          const hide = name && !name.textContent.toLocaleLowerCase().includes(query);
+          item.toggleAttribute('data-rm-filtered', !!hide);
+          if (!hide) count++;
+        }
+        group.toggleAttribute('data-rm-filtered', !selected || !count);
+        if (selected) matches += count;
+      }
+      const empty = find('.rm-stock-empty', content);
+      if (empty) empty.hidden = matches > 0;
+      const count = find('.rm-stock-count', main);
+      if (count) {
+        // The unfiltered total belongs to the server. Manual slots can also
+        // appear when the inventory is empty or could not be loaded.
+        count.hidden = content.dataset.rmGroup === 'all' && !query;
+        count.textContent = t('显示 ' + matches + ' 项', '顯示 ' + matches + ' 項', matches === 1 ? '1 result' : matches + ' results');
+      }
+    }
+    const resources = find('[role="status"]', content)?.parentElement.parentElement;
+    const categories = content.querySelectorAll(':scope > section');
+    if (!resources || categories.length !== 3) return;
+    const heading = find(':scope > div > header h1', main);
+    if (heading && !find('.rm-stock-count', main)) {
+      const count = document.createElement('span');
+      count.className = 'rm-stock-count';
+      heading.parentElement.append(count);
+    }
+    const choices = [
+      ['resources', t('资源','資源','Funds')],
+      ['materials', t('材料','材料','Items')],
+      ['upgrades', t('模组等','模組等','Upgrades')],
+      ['other', t('其他','其他','Other')]
+    ];
+    for (const group of resources.children) {
+      if (find(':scope > h3', group)) group.dataset.rmStock = 'resources';
+    }
+    categories.forEach((group, i) => { group.dataset.rmStock = choices[i + 1][0]; });
+    sklandFilters(content, resources, t('背包分类','背包分類','Inventory categories'), choices, filterItems);
+    let empty = find('.rm-stock-empty', content);
+    if (!empty) {
+      empty = document.createElement('p');
+      empty.className = 'rm-stock-empty';
+      empty.setAttribute('aria-live', 'polite');
+      categories[2].after(empty);
+    }
+    empty.textContent = t('没有符合条件的物品','沒有符合條件的物品','No matching items');
+    filterItems();
+  }
+  function bindRooms(rooms) {
+    const panel = rooms.closest('[role="tabpanel"]');
+    const metrics = panel && find('[data-skland-metric-section="building"]', panel);
+    if (!metrics) return;
+    const choices = [
+      ['production', t('生产','生產','Production'), '[data-skland-compact-column="production"] [data-room-group]'],
+      ['functional', t('功能','功能','Support'), '[data-skland-functional-rooms]'],
+      ['dormitory', t('宿舍','宿舍','Dorms'), '[data-room-group="dormitory"]']
+    ].filter(([, , selector]) => find(selector, rooms));
+    const owner = metrics.parentElement;
+    sklandFilters(owner, metrics, t('基建分区','基建分區','Facilities'), choices);
   }
   function openSettings(target) {
     settingsTarget = target;
@@ -355,8 +497,8 @@
   const entryPath = location.pathname;
   const internalParent = document.referrer.startsWith(location.origin + '/');
   function returnToApp() {
-    if (overviewFromTab && page === 'skland' && !find('[data-skland-view-tabs] a[href="/skland"]:not([aria-selected="true"])')) {
-      overviewFromTab = false;
+    if (profileTab && page === 'skland' && location.pathname === profileTab) {
+      profileTab = '';
       setProfile(true);
       return;
     }
@@ -577,7 +719,8 @@
     if (show) {
       profile.scrollTop = 0;
       title.focus({preventScroll: true});
-      checkOverview();
+      pendingSkland = '';
+      checkSkland();
       refresh();
     } else clearInfo();
   }
@@ -638,7 +781,10 @@
   document.addEventListener('click', event => {
     // A login or unsaved-work dialog can cancel the jump. Keep My open until
     // the workbench actually changes pages, then sync() dismisses it.
-    if (page !== 'skland' && event.target.closest?.('[data-primary-navigation-page="skland"]')) return;
+    if (page !== 'skland' && event.target.closest?.('[data-primary-navigation-page="skland"]')) {
+      if (event.isTrusted) { pendingSkland = ''; profileTab = ''; }
+      return;
+    }
     if (!profile.hidden && event.target.closest?.('[data-primary-navigation-page], [data-sidebar-account-trigger], [data-onboarding-trigger]')) setProfile(false);
   }, true);
 
@@ -835,7 +981,7 @@
     }
     const next = area?.dataset.appScrollArea || publicPage();
     if (page !== next) {
-      overviewFromTab = false;
+      if (next && next !== 'skland') { pendingSkland = ''; profileTab = ''; }
       setProfile(false);
       page = next;
       if (restoring && page && page === originPage) {
@@ -899,8 +1045,8 @@
           record.target.matches?.('[data-workbench-shell],[data-slot="sidebar-inset"],[data-base-ui-portal]') ||
           (record.type === 'childList' && [...record.addedNodes, ...record.removedNodes].some(node =>
               node.nodeType === 1 && (node.matches(dialogs + ',[data-app-scroll-area],[data-app-topbar],[data-workbench-shell]') ||
-              (page === 'skland' && (node.matches('[data-skland-page],[data-skland-account-select]') ||
-                (node.childElementCount && node.querySelector('[data-skland-account-select]')))) ||
+              (page === 'skland' && (node.matches(sklandSelector) ||
+                (node.childElementCount && node.querySelector(sklandSelector)))) ||
               (isTool(page) && (node.matches(toolSelector) || (!toolPanel?.isConnected && node.childElementCount && node.querySelector(toolSelector)))) ||
               (page === 'calculator' && (node.matches(summarySelector) ||
                 (!summary?.isConnected && node.childElementCount && node.querySelector(summarySelector)))) ||
