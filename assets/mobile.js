@@ -806,6 +806,9 @@
     if (target) navigate(target);
   };
   document.addEventListener('click', event => {
+    if (!profile.hidden && page !== 'settings' && event.target.closest?.('[data-sidebar-settings-trigger]')) {
+      originPage = page;
+    }
     // A login or unsaved-work dialog can cancel the jump. Keep My open until
     // the workbench actually changes pages, then sync() dismisses it.
     if ((page !== 'skland' && event.target.closest?.('[data-primary-navigation-page="skland"]')) ||
@@ -813,7 +816,7 @@
       if (event.isTrusted) { pendingSkland = ''; profileTab = ''; }
       return;
     }
-    if (!profile.hidden && event.target.closest?.('[data-primary-navigation-page], [data-sidebar-account-trigger], [data-onboarding-trigger]')) setProfile(false);
+    if (!profile.hidden && event.target.closest?.('[data-primary-navigation-page], [data-onboarding-trigger]')) setProfile(false);
   }, true);
 
   function back() {
@@ -826,6 +829,12 @@
     }
     const modal = Array.from(document.querySelectorAll(dialogs)).pop();
     if (modal) {
+      // The site's menus render in a portal. Close only the open menu, keeping
+      // the drawer and its underlying page in place for the next Back press.
+      if (modal.matches(drawer)) {
+        const expanded = find(':is([data-sidebar-account-trigger],[data-game-switcher])[aria-expanded="true"]', modal);
+        if (expanded) { expanded.click(); return true; }
+      }
       const close = find('[data-slot="dialog-close"],[data-slot="sheet-close"],[data-slot="drawer-handle"] > button', modal) ||
         (modal.matches(drawer) && find('[data-sidebar="trigger"]', modal));
       if (close && !close.disabled) close.click();
@@ -1109,6 +1118,17 @@
   }
 
   const pageChanges = new MutationObserver(schedule);
+  function revealDrawerItem() {
+    if (jump || root.hasAttribute('data-rm-jump')) return;
+    const list = find(drawer + ' [data-beautiful-sidebar] [data-sidebar="content"]');
+    const active = list && find('[data-primary-navigation-page][aria-current="page"]', list);
+    if (!active || list.scrollHeight <= list.clientHeight) return;
+    // Move only the drawer. The underlying schedule keeps its scroll position.
+    const item = active.getBoundingClientRect(), bounds = list.getBoundingClientRect();
+    if (item.bottom > bounds.bottom || item.top < bounds.top) {
+      list.scrollTop += item.top - bounds.top - (bounds.height - item.height) / 2;
+    }
+  }
   function sync() {
     frame = 0;
     finishJump();
@@ -1175,6 +1195,7 @@
     current(me, !profile.hidden || isMine(page));
     const open = !!find(dialogs);
     if (open) brandAccountDialog();
+    if (open && !modalOpen) revealDrawerItem();
     if (open !== modalOpen) root.toggleAttribute('data-rm-modal', open);
     if (!profile.hidden && !open && (modalOpen || changed)) refresh();
     modalOpen = open;
