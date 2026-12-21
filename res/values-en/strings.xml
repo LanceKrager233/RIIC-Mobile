@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="usage_title">Usage statistics</string>
+    <string name="usage_unavailable">This build has no statistics service. It does not create a usage ID or send usage reports.</string>
+    <string name="usage_enable">Agree and enable</string>
+    <string name="usage_disable">Disable and clear ID</string>
+    <string name="usage_details">If enabled, the app sends a random installation ID and APK version to %1$s about every 2 minutes while in the foreground to estimate activity. These reports do not include accounts, game data or hardware IDs.\n\nThe connection reveals your IP address. The database keeps an ID hash, last report time and version until 30 days of inactivity. Disabling stops future reports and clears the local ID. Aggregated counts remain.</string>
     <string name="app_name">RIIC Terminal</string>
     <string name="loading">Connecting to riic.autos…</string>
     <string name="failed">Cannot reach the terminal. Check your connection and try again.</string>

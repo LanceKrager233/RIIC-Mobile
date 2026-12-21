@@ -1,5 +1,5 @@
 // Invoked by MainActivity on trusted RIIC pages.
-(function installMobile(css, keyboardOpen, appVersion, uiVersion) {
+(function installMobile(css, keyboardOpen, appVersion, uiVersion, usageStatus) {
   if (window !== window.top || location.origin !== 'https://riic.autos') return;
   const key = Symbol.for('riic.mobile.ui');
   if (window[key]) { window[key].keyboard(keyboardOpen); return; }
@@ -20,7 +20,7 @@
       if (!hydrated()) return;
       ready.disconnect();
       delete window[key];
-      installMobile(css, keyboardOpen, appVersion, uiVersion);
+      installMobile(css, keyboardOpen, appVersion, uiVersion, usageStatus);
     });
     ready.observe(document.body, {childList:true, subtree:true, attributes:true, attributeFilter:['data-workbench-hydrated','data-app-hydrated']});
     return;
@@ -104,6 +104,12 @@
   let page = '', locale = -1, modalOpen = false, request, jump, frame, observedPage;
   let settingsTarget = '', originPage = '', restoring = false;
   function keyboard(open) { root.toggleAttribute('data-rm-ime', open); }
+  function usage(status) {
+    usageStatus = status;
+    const badge = find('#rm-usage-state', options);
+    if (badge) badge.textContent = status === 'on' ? t('已开启','已開啟','On') :
+      status === 'off' ? t('已关闭','已關閉','Off') : t('未配置','未設定','Unavailable');
+  }
   function current(button, active) {
     if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
@@ -181,6 +187,15 @@
     });
     night.setAttribute('role', 'switch');
     reflectTheme();
+    if (usageStatus) {
+      const link = row(prefs, 'levels', t('使用统计','使用統計','Usage statistics'), 'riic-mobile://usage/settings');
+      link.onclick = null;
+      const state = document.createElement('small');
+      state.id = 'rm-usage-state';
+      state.setAttribute('aria-live', 'polite');
+      link.lastElementChild.before(state);
+      usage(usageStatus);
+    }
     const help = group(t('帮助与关于', '說明與關於', 'Help & information'));
     row(help, 'guide', t('使用指南','使用指南','User guide'), '/docs');
     row(help, 'history', t('更新日志','更新日誌','Changelog'), '/changelog');
@@ -1199,5 +1214,5 @@
   document.addEventListener('visibilitychange', () => { if (!profile.hidden) refresh(); });
   keyboard(keyboardOpen);
   sync();
-  window[key] = {keyboard, back, uiVersion};
+  window[key] = {keyboard, back, uiVersion, usage};
 })

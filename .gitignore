@@ -8,6 +8,9 @@
 *.class
 *.dex
 *.log
+*.sqlite
+*.sqlite-*
+/stats/data/
 
 # Local SDK and editor configuration
 /local.properties

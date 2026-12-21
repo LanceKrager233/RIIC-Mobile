@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="usage_title">使用统计</string>
+    <string name="usage_unavailable">此安装包未配置统计服务，不会生成统计标识或上报使用数据。</string>
+    <string name="usage_enable">同意并开启</string>
+    <string name="usage_disable">关闭并清除标识</string>
+    <string name="usage_details">仅在开启后，应用在前台时约每 2 分钟向 %1$s 发送随机安装标识和 APK 版本，用于估算活跃量。此项统计不读取账号、游戏数据或设备硬件标识。\n\n网络连接会暴露来源 IP。统计库只保留标识摘要、最近上报时间和版本，连续 30 天不活跃后清理。关闭后停止后续上报并清除本机标识，历史汇总保留。</string>
     <string name="app_name">可露希尔基建终端</string>
     <string name="loading">正在连接 riic.autos…</string>
     <string name="failed">暂时无法打开终端，请检查网络后重试。</string>

@@ -2,9 +2,16 @@ param(
     [string] $Sdk = "$env:LOCALAPPDATA\Android\Sdk",
     [string] $BuildTools = "36.1.0",
     [string] $OutDir = "$PSScriptRoot\dist",
-    [int] $RequiredNativeCode = 0
+    [int] $RequiredNativeCode = 0,
+    [string] $UsageOrigin = ""
 )
 $ErrorActionPreference = "Stop"
+if ($UsageOrigin) {
+    if ($UsageOrigin.Length -gt 260 -or $UsageOrigin -cnotmatch '^https://(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}\z') {
+        throw "UsageOrigin must be an HTTPS origin with a DNS name only. Omit it to disable reporting."
+    }
+    $UsageOrigin = $UsageOrigin.ToLowerInvariant()
+}
 $tools = Join-Path $Sdk "build-tools\$BuildTools"
 $android = Join-Path $Sdk "platforms\android-36\android.jar"
 $signer = Join-Path $tools "lib\apksigner.jar"
@@ -59,6 +66,9 @@ try {
     Invoke-BuildTool "$tools\aapt2.exe" @("compile", "--dir", "res", "-o", "$work\resources.zip")
     Invoke-BuildTool "$tools\aapt2.exe" @("link", "-o", "$work\package.apk", "--manifest", "AndroidManifest.xml",
         "-I", $android, "-A", "assets", "--java", "$work\gen", "$work\resources.zip")
+    # The reporting host is fixed by the APK. Web content cannot select or change it.
+    [IO.File]::WriteAllText("$work\gen\UsageConfig.java",
+        'package autos.riic.lite; final class UsageConfig { static final String ORIGIN = "' + $UsageOrigin + '"; }')
     $sources = @(Get-ChildItem -Path "src","$work\gen" -Recurse -Filter "*.java" | ForEach-Object { $_.FullName })
     Invoke-BuildTool "javac" (@("-encoding", "UTF-8", "--release", "8", "-classpath", $android,
         "-d", "$work\classes") + $sources)

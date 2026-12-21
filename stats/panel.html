@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>使用统计 · RIIC Mobile</title>
+  <link rel="stylesheet" href="/panel.css">
+  <script src="/panel.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="wrap top">
+      <div class="brand"><b>RIIC</b> Mobile</div>
+      <h1>使用统计</h1>
+      <div class="sync">
+        <span id="updated">每分钟自动刷新</span>
+        <button id="refresh" type="button" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>
+          刷新
+        </button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <noscript>请启用 JavaScript 查看使用统计。</noscript>
+    <p id="status" role="status"></p>
+    <div id="report" hidden>
+      <p id="demo" hidden><strong>演示模式</strong>使用数据均为示例。下方 GitHub 下载次数来自公开记录。</p>
+      <p id="empty" hidden>尚未收到使用上报。v1.4.6 及更早版本未接入，暂时只能查看 APK 下载次数。</p>
+      <p class="scope">仅统计主动开启使用统计的安装，按随机标识去重。同一个人可能有多个标识。</p>
+      <dl class="metrics">
+        <div class="online"><dt>在线</dt><dd id="online"></dd><dd>近 5 分钟</dd></div>
+        <div><dt>日活</dt><dd id="day"></dd><dd>近 24 小时</dd></div>
+        <div><dt>周活</dt><dd id="week"></dd><dd>近 7 天</dd></div>
+        <div><dt>月活</dt><dd id="month"></dd><dd>近 30 天</dd></div>
+        <div class="total"><dt>累计安装标识</dt><dd id="total"></dd><dd>自开始统计以来</dd></div>
+      </dl>
+      <p class="note">重装、重新开启统计，或超过 30 天未上报后再次使用，可能重复计入累计值。</p>
+
+      <div class="charts">
+        <section>
+          <div class="heading">
+            <div><h2>每日活跃</h2><p>近 14 天 · 北京时间自然日</p></div>
+            <select id="date" aria-label="按日期查看活跃标识数" hidden></select>
+          </div>
+          <div class="plot" id="plot" hidden>
+            <div id="axis" aria-hidden="true"></div>
+            <div id="bars"></div>
+          </div>
+          <p class="empty" id="no-trend">近 14 天暂无活跃记录</p>
+        </section>
+        <section>
+          <h2>APK 版本分布</h2>
+          <p>近 30 天 · 按最后一次上报的版本</p>
+          <ul id="versions" aria-label="各版本活跃标识数和占比"></ul>
+          <p class="empty" id="no-versions">近 30 天暂无版本记录</p>
+        </section>
+      </div>
+
+      <section class="downloads">
+        <div class="heading">
+          <div><h2>GitHub 下载次数</h2><p>仅计算 APK 文件，包含重复下载与测试下载。</p></div>
+          <span id="as-of"></span>
+        </div>
+        <dl id="downloads"></dl>
+        <p class="empty" id="no-downloads"></p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

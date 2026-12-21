@@ -1,4 +1,4 @@
-# 可露希尔基建终端 · Android 轻量版 1.4.6
+# 可露希尔基建终端 · Android 轻量版 1.4.7
 
 本地封装的 RIIC-Web 正式站。安装包名为 `autos.riic.lite`，最低 Android 8.0，使用系统 WebView，需要联网。建议保持 Android 系统 WebView 更新。图标复用 RIIC-Web 的 `apps/arknights/public/icon.png`。
 
@@ -33,6 +33,12 @@
 
 应用只声明联网权限。文件由系统选择器打开或保存。网页生成的 JSON、CSV、TXT、PNG、JPEG、WebP 可另存，单文件上限 8 MiB。多周期文件需逐份确认。打不开网站时可以重试或切换到浏览器。
 
+## 使用统计
+
+在「我的 → 使用统计」查看状态。默认构建显示「未配置」，不会创建统计标识或发送使用报告。接入统计服务的版本默认关闭，只有在原生确认框中点「同意并开启」后才开始。关闭时清除本机标识。新版本如果更换接收地址，需要重新同意。此选项仅控制客户端新增的使用统计，不改变网站会话、网页自身的统计或 GitHub 更新检查。
+
+维护者可查看[本地看板与接入说明](stats/README.md)。现有 v1.4.6 及更早的 APK 无法回溯使用人数。GitHub 的 APK 下载次数包含重复和测试下载。
+
 ## Windows 本地构建
 
 使用 JDK 21、Android SDK Platform 36、Build Tools 36.1.0 和 PowerShell 7。将 JDK 的 bin 目录加入 PATH，在解压后的项目根目录运行。
@@ -41,11 +47,10 @@
 .\build.ps1
 ```
 
-默认 SDK 在 `%LOCALAPPDATA%\Android\Sdk`，其他位置通过 `-Sdk` 指定。安装包和更新包输出到 `dist`，脚本执行签名验证、对齐检查及权限检查。运行脚本测试需要 Node.js 22。
+默认 SDK 在 `%LOCALAPPDATA%\Android\Sdk`，其他位置通过 `-Sdk` 指定。安装包和更新包输出到 `dist`，脚本执行签名验证、对齐检查及权限检查。脚本测试需要 Node.js 22.13 或更新版本和 JDK 21，无需安装 npm 依赖。
 
 ```powershell
-node --check assets/mobile.js
-node --test tests/export.test.cjs
+npm test
 .\tests\test-ui.ps1
 ```
 
@@ -55,8 +60,8 @@ node --test tests/export.test.cjs
 
 1. v1.3.2 及以前的用户需要先覆盖安装一次 v1.4.0 或更新的 APK。每次发布都要递增 `AndroidManifest.xml` 的 `versionCode`，并填写新的三段数字版本名。
 2. 首次发布、修改安卓代码或权限、修改 `assets/export.js` 时使用 `.\build.ps1`。默认要求用户安装本次 APK。
-3. 后续只改 `assets/mobile.css` 和 `assets/mobile.js` 时使用 `.\build.ps1 -RequiredNativeCode 15`，允许已装 v1.4.6 的用户热更新。若界面依赖更高版本的安卓功能，改用对应版本代码。保留安装函数的第四个参数 `uiVersion` 和加载成功标记。
-4. 将同一次构建的 `RIIC-Mobile.ui` 和 `RIIC-Mobile-v1.4.6.apk` 一起上传至 [GitHub Releases](https://github.com/LanceKrager233/RIIC-Mobile/releases)，使用对应标签 `v1.4.6`，标记为最新正式版。APK 文件名与标签里的版本号随发布替换，界面包文件名固定。只推送源码或标签不会通知用户。
+3. 后续只改 `assets/mobile.css` 和 `assets/mobile.js` 时使用 `.\build.ps1 -RequiredNativeCode 16`，允许已装 v1.4.7 的用户热更新。若界面依赖更高版本的安卓功能，改用对应版本代码。保留安装函数参数和加载成功标记。接收地址固定在 APK 中，修改它需要递增版本并重新安装 APK。
+4. 将同一次构建的 `RIIC-Mobile.ui` 和 `RIIC-Mobile-v1.4.7.apk` 一起上传至 [GitHub Releases](https://github.com/LanceKrager233/RIIC-Mobile/releases)，使用对应标签 `v1.4.7`，标记为最新正式版。APK 文件名与标签里的版本号随发布替换，界面包文件名固定。只推送源码或标签不会通知用户。
 
 客户端从 [最新正式版](https://github.com/LanceKrager233/RIIC-Mobile/releases/latest) 获取不超过 512 KiB 的界面包，用已安装 APK 的签名证书验证整个包。界面包包含能在登录和排班页面执行的脚本，请只签署已审核的改动，不要上传私钥或签名密码。加载失败时回退，修复后用更高版本号发布。维护自己的分支时也要修改 `UpdateSource.java` 里的发行仓库。
 
@@ -65,6 +70,8 @@ node --test tests/export.test.cjs
 手机布局仅在应用内对正式站明日方舟工作台和指定站内公开页面生效。页面完成初始化后加载 `assets/mobile.js` 和 `assets/mobile.css`。站点继续负责排班、账号登录、侧栏路由与权限检查。个人信息经网站同源会话接口读取，切页时清除显示内容。若上游调整页面 DOM 标记或会话接口，请重新验证这些入口。
 
 ## 验证范围
+
+1.4.7 在本机使用隔离 SQLite 数据库和临时 HTTPS 服务，验证 Java 上报、重复去重、关闭、后台暂停、更新版本分布、拒绝跳转和非法请求。另检查了本地看板和手机「我的」入口。未部署公网服务，未验证真机对话框与前后台切换。
 
 1.4.6 使用本地 RIIC-Web 和示例数据检查了抽卡菜单与导入弹窗、库存筛选与估算、练卡建议、Mower 工具栏、邀请、许愿和周边页面。预览通过主题消息模拟系统栏变色。旧版升级检查覆盖 v1.4.0 到 v1.4.5，验证提示安装 APK 并保留原有界面缓存。未测试安卓真机、真实云端读写和支付。本地未开放助手和钱包，这两页仅核对源码布局。
 

@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="usage_title">使用統計</string>
+    <string name="usage_unavailable">此安裝包未設定統計服務，不會產生統計識別碼或回報使用資料。</string>
+    <string name="usage_enable">同意並開啟</string>
+    <string name="usage_disable">關閉並清除識別碼</string>
+    <string name="usage_details">僅在開啟後，應用程式在前景時約每 2 分鐘向 %1$s 傳送隨機安裝識別碼與 APK 版本，用來估算活躍量。此項統計不讀取帳號、遊戲資料或裝置硬體識別碼。\n\n網路連線會暴露來源 IP。統計庫只保留識別碼摘要、最近回報時間與版本，連續 30 天未活躍後清理。關閉後停止後續回報並清除本機識別碼，保留歷史彙總。</string>
     <string name="app_name">可露希爾基建終端</string>
     <string name="loading">正在連線至 riic.autos…</string>
     <string name="failed">暫時無法開啟終端，請檢查網路後重試。</string>

@@ -34,6 +34,8 @@ public final class MainActivity extends Activity {
     private ProgressBar progress;
     private Documents files;
     private MobileUpdates updates;
+    private UsageReporting usage;
+    private boolean resumed, pageReady;
     private int navigation;
     private boolean checkedThisLaunch;
     private WebMessagePort port;
@@ -108,14 +110,17 @@ public final class MainActivity extends Activity {
             if ("https".equals(uri.getScheme())) openOutside(uri);
             else Toast.makeText(this, R.string.save_error, Toast.LENGTH_LONG).show();
         });
+        String appVersion = "";
         try {
-            version = org.json.JSONObject.quote(getPackageManager().getPackageInfo(getPackageName(), 0).versionName);
+            appVersion = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            version = org.json.JSONObject.quote(appVersion);
             exportScript = asset("export.js");
             mobileScript = "(" + asset("mobile.js") + ")(" +
                     org.json.JSONObject.quote(asset("mobile.css")) + ",";
         } catch (IOException | android.content.pm.PackageManager.NameNotFoundException e) {
             Toast.makeText(this, R.string.save_error, Toast.LENGTH_LONG).show();
         }
+        usage = new UsageReporting(this, appVersion);
         updates = new MobileUpdates(this);
         updates.prepare(this::startTerminal);
     }
@@ -167,6 +172,8 @@ public final class MainActivity extends Activity {
     }
 
     private void startTerminal() {
+        pageReady = false;
+        usage.foreground(false);
         failed = false;
         cover.setVisibility(View.VISIBLE);
         progress.setVisibility(View.VISIBLE);
@@ -181,6 +188,8 @@ public final class MainActivity extends Activity {
     private void showError() {
         if (failed || isDestroyed()) return;
         failed = true;
+        pageReady = false;
+        usage.foreground(false);
         web.removeCallbacks(timeout);
         web.stopLoading();
         applyBarTheme(coverDark);
@@ -214,7 +223,7 @@ public final class MainActivity extends Activity {
                 "(" + ui.js + ")(" + org.json.JSONObject.quote(ui.css) + ",";
         String uiVersion = ui == null ? version : org.json.JSONObject.quote(ui.versionName);
         if (script == null) return;
-        web.evaluateJavascript(script + keyboardOpen + "," + version + "," + uiVersion + ")", null);
+        web.evaluateJavascript(script + keyboardOpen + "," + version + "," + uiVersion + ",'" + usage.status() + "')", null);
         if (updates.testing()) checkInterface(navigation, uiVersion, 24);
     }
 
@@ -278,6 +287,12 @@ public final class MainActivity extends Activity {
 
     private final class TerminalClient extends WebViewClient {
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+            if (UsageReporting.SETTINGS.equals(req.getUrl().toString())) {
+                if (req.isForMainFrame() && req.hasGesture() && !failed && trusted(view.getUrl())) {
+                    usage.show(MainActivity.this::reflectUsage);
+                }
+                return true;
+            }
             if (MobileUpdates.CHECK.equals(req.getUrl().toString())) {
                 if (req.isForMainFrame() && req.hasGesture() && !failed && trusted(view.getUrl()))
                     updates.check(true);
@@ -298,6 +313,8 @@ public final class MainActivity extends Activity {
 
         @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
             navigation++;
+            pageReady = false;
+            usage.foreground(false);
             disconnect();
             if (!trusted(url)) showError();
         }
@@ -307,6 +324,8 @@ public final class MainActivity extends Activity {
             view.removeCallbacks(timeout);
             cover.setVisibility(View.GONE);
             updates.pageLoaded();
+            pageReady = true;
+            usage.foreground(resumed);
             installInterface();
             attachExports();
             checkForUpdatesOnce();
@@ -338,19 +357,30 @@ public final class MainActivity extends Activity {
 
     @Override public void onBackPressed() { goBack(); }
 
+    private void reflectUsage() {
+        if (pageReady && !isDestroyed() && !failed && trusted(web.getUrl()))
+            web.evaluateJavascript(MOBILE + "?.usage?.('" + usage.status() + "')", null);
+    }
+
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
+        usage.foreground(pageReady && !failed && trusted(web.getUrl()));
+        reflectUsage();
         updates.foreground(true);
         if (checkedThisLaunch && !failed) updates.check(false);
     }
 
     @Override protected void onPause() {
+        resumed = false;
+        usage.foreground(false);
         updates.foreground(false);
         CookieManager.getInstance().flush();
         super.onPause();
     }
 
     @Override protected void onDestroy() {
+        usage.close();
         updates.close();
         web.removeCallbacks(timeout);
         disconnect();
