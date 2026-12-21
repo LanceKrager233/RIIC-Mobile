@@ -811,31 +811,36 @@
       else returnToApp();
       return true;
     }
-    if (find('[data-calculator-more-tools][open]')) { find('[data-calculator-more-tools]').open = false; return true; }
+    const tools = find('[data-calculator-more-tools][open],[data-manual-more-tools][open]');
+    if (tools) { tools.open = false; return true; }
     if (isMine(page)) { returnToApp(); return true; }
     // The site's Escape shortcut can also cancel a running calculation.
     // Use the existing search control to clear the filter and restore focus.
-    if (page === 'calculator' && matchMedia('(max-width: 767px)').matches &&
-        find('[data-calculator-setup-group] > button[aria-expanded="true"]')) {
-      const clear = find('[data-calculator-controls] label > input + button');
+    if (matchMedia('(max-width: 767px)').matches && (page === 'calculator' || page === 'manual')) {
+      const clear = page === 'manual'
+        ? find('[data-manual-schedule-page] > header > div:first-child input + button')
+        : find('[data-calculator-controls] label > input + button');
       if (clear?.getClientRects().length && !clear.disabled) { clear.click(); return true; }
     }
     return false;
   }
   // Keep the original result mounted. Its buttons, drawer and drone controls
   // belong to the site, and must retain their state across folds.
-  const summarySelector = 'section[data-plan-result-summary]';
+  const summarySelector = 'section[data-plan-result-summary],section[data-manual-production-summary]';
   const fold = document.createElement('button');
   fold.type = 'button';
   fold.className = 'rm-summary-toggle';
+  fold.setAttribute('data-html2canvas-ignore', '');
   fold.innerHTML = '<strong></strong><span class="rm-match"></span><span class="rm-fold-label"></span>' + icon('chevron');
   const summaryChanges = new MutationObserver(updateFold);
   let summary = null;
   function updateFold() {
     if (!summary) return;
     const open = summary.dataset.rmSummary === 'open';
-    const name = find('[data-plan-primary-details-trigger] strong', summary)?.textContent.trim() ||
-      t('基建方案', '基建方案', 'Base plan');
+    const name = summary.hasAttribute('data-manual-production-summary')
+      ? t('产出与无人机', '產出與無人機', 'Output & drones')
+      : find('[data-plan-primary-details-trigger] strong', summary)?.textContent.trim() ||
+        t('基建方案', '基建方案', 'Base plan');
     const score = find('[data-shift-comparison] [role="progressbar"]', summary)?.getAttribute('aria-valuenow');
     const match = score ? t('匹配率 ', '匹配率 ', 'Match ') + score + '%' : '';
     const action = open ? t('收起', '收合', 'Collapse') : t('展开', '展開', 'Expand');
@@ -852,7 +857,7 @@
     updateFold();
   };
   function bindSummary(area) {
-    const next = page === 'calculator' ? find(summarySelector, area) : null;
+    const next = area && (page === 'calculator' || page === 'manual') ? find(summarySelector, area) : null;
     if (next !== summary) {
       summaryChanges.disconnect();
       if (summary) delete summary.dataset.rmSummary;
@@ -861,7 +866,8 @@
     }
     if (!summary) return;
     // Only enhance the known layout. Leave a redesigned site fully usable.
-    const grid = find(':scope > [data-animation-revision]', summary);
+    const grid = find(':scope > [data-animation-revision]', summary) ||
+      find(':scope > div > [data-daily-production-summary]', summary)?.parentElement;
     if (fold.parentNode !== summary && grid && find('[data-plan-primary-details-trigger]', grid)) {
       if (!grid.id) grid.id = 'rm-summary-body';
       fold.setAttribute('aria-controls', grid.id);
@@ -870,6 +876,50 @@
       summaryChanges.observe(grid, {childList:true, subtree:true, attributeFilter:['aria-valuenow']});
     }
     updateFold();
+  }
+  // Read the live group headings, including collapsed rooms. Never duplicate
+  // the site's room list or store a separate selection across shifts.
+  const roomJump = document.createElement('label');
+  roomJump.className = 'rm-room-jump';
+  roomJump.setAttribute('data-html2canvas-ignore', '');
+  roomJump.innerHTML = icon('list') + '<span></span><select></select>';
+  const roomSelect = find('select', roomJump);
+  const roomHeading = '[data-plan-board] [data-list-room-group] > div:first-child > button[aria-expanded]';
+  roomSelect.onchange = () => {
+    const group = roomSelect.value;
+    roomSelect.selectedIndex = 0;
+    const board = roomJump.closest('[data-manual-editor-board],[data-app-scroll-area]');
+    const target = Array.from(board.querySelectorAll(roomHeading))
+      .find(el => el.closest('[data-list-room-group]').dataset.listRoomGroup === group);
+    if (!target) return;
+    if (target.getAttribute('aria-expanded') === 'false') target.click();
+    requestAnimationFrame(() => {
+      if (!target.isConnected) return;
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:'start', inline:'nearest'});
+    });
+  };
+  function bindRoomJump(area) {
+    const board = page === 'calculator' ? area : page === 'manual' && area &&
+      find('[data-manual-editor-board][data-board-mode="edit"]', area);
+    const tabs = board && find('[data-schedule-view-controls] [data-shift-tabs]', board)?.parentElement;
+    const groups = tabs && Array.from(board.querySelectorAll(roomHeading));
+    if (!groups || groups.length < 2) { roomJump.remove(); return; }
+    const label = t('定位设施', '定位設施', 'Jump to facility');
+    const options = groups.map(button => [
+      button.closest('[data-list-room-group]').dataset.listRoomGroup,
+      find('h3', button)?.textContent.trim() || button.textContent.trim()
+    ]);
+    const signature = JSON.stringify([label, options]);
+    if (roomSelect.dataset.rooms !== signature) {
+      roomSelect.dataset.rooms = signature;
+      roomSelect.setAttribute('aria-label', label);
+      find('span', roomJump).textContent = t('设施', '設施', 'Rooms');
+      const prompt = new Option(label, '', true, true);
+      prompt.disabled = true;
+      roomSelect.replaceChildren(prompt, ...options.map(([value, name]) => new Option(name, value)));
+    }
+    if (roomJump.parentNode !== tabs) tabs.append(roomJump);
   }
   // Enhance the site's controls in place. Its forms, Box and filters stay mounted.
   const toolSelector = '[data-training-planner],[data-skill-query-page],[data-recruitment-page]';
@@ -1006,6 +1056,7 @@
     const changed = locale !== lang();
     if (changed) { locale = lang(); labels(); }
     bindSummary(area);
+    bindRoomJump(area);
     if (!page) return;
     if (page === 'settings') renderSettings(area);
     if (page === 'skland') bindSkland(area);
@@ -1048,8 +1099,10 @@
               (page === 'skland' && (node.matches(sklandSelector) ||
                 (node.childElementCount && node.querySelector(sklandSelector)))) ||
               (isTool(page) && (node.matches(toolSelector) || (!toolPanel?.isConnected && node.childElementCount && node.querySelector(toolSelector)))) ||
-              (page === 'calculator' && (node.matches(summarySelector) ||
-                (!summary?.isConnected && node.childElementCount && node.querySelector(summarySelector)))) ||
+              ((page === 'calculator' || page === 'manual') &&
+                (node.matches(summarySelector + ',[data-list-room-group],[data-shift-tabs],[data-schedule-view],[data-schedule-toolbar],[data-manual-editor-board]') ||
+                (!summary?.isConnected && node.childElementCount && node.querySelector(summarySelector)) ||
+                (!roomJump.isConnected && node.childElementCount && node.querySelector('[data-shift-tabs],[data-list-room-group]')))) ||
               (!observedPage?.isConnected && (node.matches('main,[data-docs-topbar],#about-content') ||
                 node.querySelector('[data-app-scroll-area],main,#about-content'))))))) {
         schedule();
