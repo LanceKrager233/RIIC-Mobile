@@ -32,6 +32,7 @@
   const t = (cn, tw, en) => [cn, tw, en][lang()];
   const glyph = {
     calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7.5 3v4M16.5 3v4M3 10.5h18M7.5 15h3M14 15h2.5M7.5 18h3"/>',
+    overview: '<rect x="3" y="3" width="7" height="10" rx="1.5"/><rect x="14" y="3" width="7" height="6" rx="1.5"/><rect x="3" y="17" width="7" height="4" rx="1.5"/><rect x="14" y="13" width="7" height="8" rx="1.5"/>',
     person: '<circle cx="12" cy="7.5" r="4.2"/><path d="M4.5 21v-1.5a5.5 5.5 0 0 1 5.5-5.4h4a5.5 5.5 0 0 1 5.5 5.4V21"/>',
     menu: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
     eye: '<path d="M2 12s3.4-7 10-7 10 7 10 7-3.4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
@@ -93,7 +94,8 @@
     find('[data-agent-chat] [data-sidebar="trigger"]') || find('[data-sidebar="trigger"]');
   const isSchedule = page => ['calculator', 'manual', 'mower'].includes(page);
   const isTool = page => ['account-health', 'training-planner', 'mastery', 'recruitment', 'skill-query'].includes(page);
-  const isMine = page => ['settings', 'changelog'].includes(page) || publicPages.includes(page);
+  const isMine = page => ['settings', 'changelog', 'skland'].includes(page) || publicPages.includes(page);
+  let overviewAvailable, checkingOverview = false, overviewFromTab = false;
   let page = '', locale = -1, modalOpen = false, request, jump, frame, observedPage;
   let settingsTarget = '', originPage = '', restoring = false;
   function keyboard(open) { root.toggleAttribute('data-rm-ime', open); }
@@ -144,7 +146,13 @@
       parent.append(item);
       return item;
     }
-    const prefs = group(t('常用设置', '常用設定', 'Preferences'));
+    const prefs = group(t('常用功能', '常用功能', 'Shortcuts'));
+    const overview = row(prefs, 'overview', t('概览','概覽','Overview'), openOverview);
+    overview.id = 'rm-overview';
+    overview.hidden = !overviewAvailable;
+    const source = document.createElement('small');
+    source.textContent = t('森空岛','森空島','Skland');
+    overview.lastElementChild.before(source);
     row(prefs, 'settings', t('账号与设置','帳號與設定','Account & settings'), () => openSettings('top'));
     row(prefs, 'sliders', t('排班与导出','排班與匯出','Schedule & export'), () => openSettings('scheduling'));
     const night = row(prefs, 'moon', t('夜间模式','夜間模式','Dark mode'), () => {
@@ -175,6 +183,63 @@
     find('[role="switch"]', options)?.setAttribute('aria-checked', String(root.classList.contains('dark')));
   }
   new MutationObserver(reflectTheme).observe(root, {attributes:true, attributeFilter:['class']});
+  // Mobile sidebars are unmounted while closed. Check the site's public feature
+  // flags once if there is no visible Skland control, without requesting player data.
+  async function checkOverview() {
+    if (page === 'skland' || find('[data-skland-account-control],[data-primary-navigation-page="skland"]')) {
+      overviewAvailable = true;
+    } else if (overviewAvailable === undefined && !checkingOverview) {
+      checkingOverview = true;
+      const cancel = new AbortController();
+      const timer = setTimeout(() => cancel.abort(), 5000);
+      try {
+        const res = await fetch('/api/readiness', {credentials:'omit', signal:cancel.signal});
+        if (!res.ok) return;
+        const body = await res.json();
+        // A disabled feature omits skland. A temporary outage still has a status page.
+        if (body?.success && body.data && !overviewAvailable)
+          overviewAvailable = typeof body.data.skland?.available === 'boolean';
+      } catch { /* Keep the existing sidebar available offline. */ }
+      finally { clearTimeout(timer); checkingOverview = false; }
+    }
+    const row = find('#rm-overview', options);
+    if (row) row.hidden = !overviewAvailable;
+  }
+  function openOverview() {
+    if (page !== 'skland') {
+      originPage = page;
+      navigate('skland');
+      return;
+    }
+    setProfile(false);
+    const area = pageElement();
+    if (!area) return;
+    // The tab switch keeps the same workbench page, so sync() won't see
+    // another page on back. Restore My once before unwinding tab history.
+    overviewFromTab = true;
+    find('#rm-skland-manage', area)?.setAttribute('aria-expanded', 'false');
+    find('[data-skland-view-tabs] a[href="/skland"]:not([aria-selected="true"])', area)?.click();
+    (find('[data-overlayscrollbars-viewport]', area) || area).scrollTop = 0;
+  }
+  function bindSkland(area) {
+    const header = find('[data-skland-page] > header', area);
+    const actions = header && find('[data-status-center-actions]', header);
+    const identity = header && find('[data-status-center-identity]', header);
+    if (!actions || !identity || !find('[data-skland-account-select]', actions)) return;
+    let manage = find('#rm-skland-manage', identity);
+    if (!manage) {
+      manage = toolButton('rm-tool-toggle', 'sliders', '', () => {
+        const expand = manage.getAttribute('aria-expanded') !== 'true';
+        manage.setAttribute('aria-expanded', String(expand));
+      });
+      manage.id = 'rm-skland-manage';
+      manage.setAttribute('aria-expanded', 'false');
+      identity.append(manage);
+    }
+    if (!actions.id) actions.id = 'rm-skland-accounts';
+    manage.setAttribute('aria-controls', actions.id);
+    manage.lastElementChild.textContent = t('管理', '管理', 'Manage');
+  }
   function openSettings(target) {
     settingsTarget = target;
     if (page !== 'settings') originPage = page;
@@ -290,6 +355,11 @@
   const entryPath = location.pathname;
   const internalParent = document.referrer.startsWith(location.origin + '/');
   function returnToApp() {
+    if (overviewFromTab && page === 'skland' && !find('[data-skland-view-tabs] a[href="/skland"]:not([aria-selected="true"])')) {
+      overviewFromTab = false;
+      setProfile(true);
+      return;
+    }
     // History length includes forward entries. Reaching the first document
     // after visiting a child must still provide a way back to the workbench.
     const inAppHistory = internalParent || originPage || location.pathname !== entryPath;
@@ -302,13 +372,13 @@
   previous.type = 'button';
   previous.id = 'rm-previous';
   previous.innerHTML = icon('chevron');
-  previous.onclick = returnToApp;
+  previous.onclick = () => page === 'skland' ? back() : returnToApp();
   function pageNavigation(bar) {
     let host;
     if (page === 'docs') host = find('[data-docs-topbar]');
     else if (page === 'about') host = find('main > header > .app-content-track');
     else if (page === 'terms' || page === 'privacy') host = find('main > article > div:first-child');
-    else if (page === 'settings' || page === 'changelog' || isTool(page)) host = bar;
+    else if (page === 'settings' || page === 'changelog' || page === 'skland' || isTool(page)) host = bar;
     if (!host) { previous.remove(); return; }
     previous.ariaLabel = t('返回', '返回', 'Back');
     if (page === 'terms' || page === 'privacy') host.dataset.rmTitle = find('main > article h1')?.textContent || '';
@@ -507,6 +577,7 @@
     if (show) {
       profile.scrollTop = 0;
       title.focus({preventScroll: true});
+      checkOverview();
       refresh();
     } else clearInfo();
   }
@@ -565,11 +636,14 @@
     if (target) navigate(target);
   };
   document.addEventListener('click', event => {
+    // A login or unsaved-work dialog can cancel the jump. Keep My open until
+    // the workbench actually changes pages, then sync() dismisses it.
+    if (page !== 'skland' && event.target.closest?.('[data-primary-navigation-page="skland"]')) return;
     if (!profile.hidden && event.target.closest?.('[data-primary-navigation-page], [data-sidebar-account-trigger], [data-onboarding-trigger]')) setProfile(false);
   }, true);
 
   function back() {
-    if ((page === 'settings' || isTool(page)) && find('[data-slot="combobox-content"]')) {
+    if ((page === 'settings' || page === 'skland' || isTool(page)) && find('[data-slot="combobox-content"]')) {
       const input = find('[role="combobox"][aria-expanded="true"]');
       if (input) {
         input.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}));
@@ -585,7 +659,7 @@
     }
     if (find('[data-agent-floating-panel]')) { find('[data-agent-floating-trigger]')?.click(); return true; }
     if (!profile.hidden) { setProfile(false); return true; }
-    if (isTool(page)) {
+    if (isTool(page) || page === 'skland') {
       const disclosure = find('.rm-tool-toggle[aria-expanded="true"]');
       if (disclosure && disclosure.getClientRects().length) disclosure.click();
       else returnToApp();
@@ -761,19 +835,20 @@
     }
     const next = area?.dataset.appScrollArea || publicPage();
     if (page !== next) {
+      overviewFromTab = false;
       setProfile(false);
       page = next;
       if (restoring && page && page === originPage) {
         restoring = false;
         originPage = '';
         setProfile(true);
-      } else if (page && page !== 'settings') {
+      } else if (page && page !== 'settings' && page !== 'skland') {
         settingsTarget = '';
         originPage = '';
         restoring = false;
       }
       surface.hidden = !page;
-      root.toggleAttribute('data-rm-tool', isTool(page));
+      root.toggleAttribute('data-rm-tool', isTool(page) || page === 'skland');
       root.toggleAttribute('data-rm-reader', publicPages.includes(page) && page !== 'docs');
       if (page) root.dataset.rmPage = page;
       else root.removeAttribute('data-rm-page');
@@ -787,6 +862,7 @@
     bindSummary(area);
     if (!page) return;
     if (page === 'settings') renderSettings(area);
+    if (page === 'skland') bindSkland(area);
     bindTools(area);
     positionSettings();
     const bar = area && find('[data-app-topbar] > .app-content-track', area);
@@ -823,6 +899,8 @@
           record.target.matches?.('[data-workbench-shell],[data-slot="sidebar-inset"],[data-base-ui-portal]') ||
           (record.type === 'childList' && [...record.addedNodes, ...record.removedNodes].some(node =>
               node.nodeType === 1 && (node.matches(dialogs + ',[data-app-scroll-area],[data-app-topbar],[data-workbench-shell]') ||
+              (page === 'skland' && (node.matches('[data-skland-page],[data-skland-account-select]') ||
+                (node.childElementCount && node.querySelector('[data-skland-account-select]')))) ||
               (isTool(page) && (node.matches(toolSelector) || (!toolPanel?.isConnected && node.childElementCount && node.querySelector(toolSelector)))) ||
               (page === 'calculator' && (node.matches(summarySelector) ||
                 (!summary?.isConnected && node.childElementCount && node.querySelector(summarySelector)))) ||
