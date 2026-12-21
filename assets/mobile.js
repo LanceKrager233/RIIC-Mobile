@@ -103,7 +103,11 @@
   let sklandAvailable, checkingSkland = false, pendingSkland = '', profileTab = '';
   let page = '', locale = -1, modalOpen = false, request, jump, frame, observedPage;
   let settingsTarget = '', originPage = '', restoring = false;
-  function keyboard(open) { root.toggleAttribute('data-rm-ime', open); }
+  let lastSchedule = 'calculator', profileScroll = 0, pendingScroll = 0;
+  function keyboard(open) {
+    root.toggleAttribute('data-rm-ime', open);
+    if (page === 'manual') requestAnimationFrame(fitManualMenu);
+  }
   function usage(status) {
     usageStatus = status;
     const badge = find('#rm-usage-state', options);
@@ -148,7 +152,9 @@
         item.href = action;
         item.onclick = () => {
           // Keep this marker on the originating entry, not in shared tab storage.
-          try { history.replaceState({...history.state, riicMobileProfile: page}, ''); } catch {}
+          try {
+            history.replaceState({...history.state, riicMobileProfile: page, riicMobileScroll: profile.scrollTop}, '');
+          } catch {}
         };
       } else {
         item.type = 'button';
@@ -168,7 +174,10 @@
       skland.append(toolButton('rm-skland-link', symbol, label, () => openSkland(path)));
     }
     skland.append(toolButton('rm-skland-link', 'history', t('抽卡','抽卡','Pulls'), () => {
-      if (page === 'gacha') return setProfile(false);
+      if (page === 'gacha') {
+        profileTab = location.pathname;
+        return setProfile(false);
+      }
       originPage = page;
       navigate('gacha');
     }));
@@ -233,6 +242,7 @@
     }
     const links = find('#rm-skland-links', options);
     if (links) links.parentElement.hidden = !sklandAvailable;
+    restoreProfileScroll();
   }
   const sklandSelector = '[data-skland-page],[data-skland-view-tabs],[data-skland-account-select],main,[role="status"],[data-skland-compact-layout]';
   function openSkland(path) {
@@ -407,6 +417,7 @@
   function openSettings(target) {
     settingsTarget = target;
     if (page !== 'settings') originPage = page;
+    else profileTab = location.pathname;
     setProfile(false);
     if (page === 'settings') positionSettings();
     else navigate('settings');
@@ -494,11 +505,12 @@
   // Restore the profile when returning from a separate document in WebView.
   if (performance.getEntriesByType('navigation')[0]?.type === 'back_forward') {
     originPage = history.state?.riicMobileProfile || '';
+    if (originPage && Number.isFinite(history.state?.riicMobileScroll)) profileScroll = history.state.riicMobileScroll;
     restoring = !!originPage;
   }
   function clearReturnMarker() {
     if (!history.state?.riicMobileProfile) return;
-    const {riicMobileProfile, ...state} = history.state;
+    const {riicMobileProfile, riicMobileScroll, ...state} = history.state;
     try { history.replaceState(state, ''); } catch {}
   }
   clearReturnMarker();
@@ -519,9 +531,9 @@
   const entryPath = location.pathname;
   const internalParent = document.referrer.startsWith(location.origin + '/');
   function returnToApp() {
-    if (profileTab && page === 'skland' && location.pathname === profileTab) {
+    if (profileTab && isMine(page) && location.pathname === profileTab) {
       profileTab = '';
-      setProfile(true);
+      setProfile(true, true);
       return;
     }
     // History length includes forward entries. Reaching the first document
@@ -709,7 +721,18 @@
     request = null;
     info.replaceChildren();
   }
+  // Session and shortcut rows can arrive separately. Stop trying to restore
+  // the prior position once the user starts scrolling or interacting.
+  function restoreProfileScroll() {
+    if (profile.hidden || !pendingScroll) return;
+    profile.scrollTop = pendingScroll;
+    if (Math.abs(profile.scrollTop - pendingScroll) < 1) pendingScroll = 0;
+  }
+  for (const event of ['pointerdown','wheel','keydown']) {
+    profile.addEventListener(event, () => { pendingScroll = 0; }, {passive: true});
+  }
   async function refresh() {
+    if (!profile.hidden && !pendingScroll) pendingScroll = profile.scrollTop;
     clearInfo();
     if (profile.hidden || document.hidden) return;
     const controller = request = new AbortController();
@@ -735,18 +758,26 @@
       if (controller !== request) return;
       card(t('网站账号','網站帳號','Website account'), t('加载失败','載入失敗','Unavailable'));
       action(t('重试','重試','Retry'), refresh);
-    } finally { clearTimeout(timer); }
+    } finally {
+      clearTimeout(timer);
+      if (controller === request) restoreProfileScroll();
+    }
   }
-  function setProfile(show) {
+  function setProfile(show, resume = false) {
     if (show === !profile.hidden) return;
+    if (!show) {
+      profileScroll = profile.scrollTop;
+      pendingScroll = 0;
+    }
     root.toggleAttribute('data-rm-profile', show);
     profile.hidden = !show;
     current(plan, !show && isSchedule(page));
     current(me, show || isMine(page));
     if (show) {
       profile.scrollTop = 0;
+      pendingScroll = resume ? profileScroll : 0;
       title.focus({preventScroll: true});
-      pendingSkland = '';
+      pendingSkland = profileTab = '';
       checkSkland();
       refresh();
     } else clearInfo();
@@ -782,7 +813,8 @@
     settingsTarget = '';
     const wasProfile = !profile.hidden;
     setProfile(false);
-    if (!isSchedule(page) || page === 'mower') navigate('calculator');
+    if (page === 'mower') navigate('calculator');
+    else if (!isSchedule(page)) navigate(lastSchedule);
     else if (!wasProfile) {
       const area = pageElement();
       const scroller = area && (find('[data-overlayscrollbars-viewport]', area) || area);
@@ -792,7 +824,7 @@
   me.onclick = () => {
     if (publicPages.includes(page)) return home(true);
     if (profile.hidden) setProfile(true);
-    else profile.scrollTop = 0;
+    else { pendingScroll = 0; profile.scrollTop = 0; }
   };
   menu.onclick = () => {
     const trigger = originalMenu();
@@ -805,7 +837,33 @@
     const target = event.target.closest('button')?.dataset.mode;
     if (target) navigate(target);
   };
+  // The search row can wrap or move when the keyboard opens. Measure the
+  // available space only while the native details menu is open.
+  function fitManualMenu() {
+    const list = find('[data-manual-more-tools][open] > div');
+    if (!list || !list.getClientRects().length) return;
+    const bottom = innerHeight - plan.parentElement.offsetHeight - 8;
+    const room = () => Math.floor(bottom - list.getBoundingClientRect().top);
+    const scroller = list.closest('[data-overlayscrollbars-viewport],[data-app-scroll-area]');
+    const missing = Math.min(114, list.scrollHeight + 2) - room();
+    if (scroller && missing > 0) {
+      // On short landscape screens move the search row out of the way, but
+      // leave the button used to dismiss this menu below the sticky header.
+      const top = find('[data-app-topbar]', scroller)?.getBoundingClientRect().bottom ?? 56;
+      const shift = list.parentElement.getBoundingClientRect().top - top - 4;
+      if (shift > 0) scroller.scrollBy({top: Math.min(shift, missing), behavior: 'instant'});
+    }
+    list.style.setProperty('--rm-menu-height', Math.max(60, room()) + 'px');
+  }
+  document.addEventListener('toggle', event => {
+    if (event.target.matches?.('[data-manual-more-tools][open]')) fitManualMenu();
+  }, true);
+  window.addEventListener('resize', fitManualMenu);
   document.addEventListener('click', event => {
+    if (page === 'manual' && !event.target.closest?.('[data-manual-more-tools]')) {
+      const tools = find('[data-manual-more-tools][open]');
+      if (tools) tools.open = false;
+    }
     if (!profile.hidden && page !== 'settings' && event.target.closest?.('[data-sidebar-settings-trigger]')) {
       originPage = page;
     }
@@ -829,6 +887,8 @@
     }
     const modal = Array.from(document.querySelectorAll(dialogs)).pop();
     if (modal) {
+      const filters = find('.rm-roster-toggle[aria-expanded="true"]', modal);
+      if (filters?.getClientRects().length) { filters.click(); return true; }
       // The site's menus render in a portal. Close only the open menu, keeping
       // the drawer and its underlying page in place for the next Back press.
       if (modal.matches(drawer)) {
@@ -840,8 +900,10 @@
       if (close && !close.disabled) close.click();
       return true;
     }
-    if (find('[data-agent-floating-panel]')) { find('[data-agent-floating-trigger]')?.click(); return true; }
     if (!profile.hidden) { setProfile(false); return true; }
+    if (find('[data-agent-floating-panel]')) { find('[data-agent-floating-trigger]')?.click(); return true; }
+    const dismissSync = find('.rm-dismiss-sync');
+    if (dismissSync?.getClientRects().length) { dismissSync.click(); return true; }
     if (page === 'gacha') {
       const menu = find('[data-gacha-history] [data-expanded="true"][data-html2canvas-ignore] > button[aria-expanded="true"]');
       if (menu?.getClientRects().length) { menu.click(); return true; }
@@ -1019,9 +1081,106 @@
     }
     if (roomJump.parentNode !== tabs) tabs.append(roomJump);
   }
-  // Enhance the site's controls in place. Its forms, Box and filters stay mounted.
-  const toolSelector = '[data-training-planner],[data-skill-query-page],[data-recruitment-page]';
-  let toolPanel;
+  // Training sync errors persist until dismissed with Escape on the website.
+  // Give touch users the same action without starting another sync.
+  function bindTrainingNotice() {
+    const notice = find('[data-slot="live-activity"][data-training-sync]');
+    if (!notice) return;
+    let close = find('.rm-dismiss-sync', notice);
+    if (!close) {
+      close = toolButton('rm-dismiss-sync', 'close', '', () => {
+        notice.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}));
+      });
+      notice.append(close);
+    }
+    close.ariaLabel = t('关闭同步提示','關閉同步提示','Dismiss sync notice');
+  }
+
+  // The site owns the selection. Keep its last visible name next to Confirm
+  // when the user searches again and the selected card leaves the grid.
+  function masterySelection(dialog, body) {
+    const footer = find('[data-slot="dialog-footer"]', dialog);
+    if (!footer) return;
+    const status = document.createElement('span');
+    status.className = 'rm-master-selected';
+    status.setAttribute('role', 'status');
+    footer.prepend(status);
+    function update() {
+      const name = find('button[aria-pressed="true"] .truncate', body)?.textContent.trim();
+      if (name) status.textContent = t('已选','已選','Selected') + ' · ' + name;
+    }
+    new MutationObserver(update).observe(body, {subtree:true, childList:true, attributeFilter:['aria-pressed']});
+    update();
+  }
+
+  // Only enhance the two native roster dialogs. Selection, paging and the
+  // distinction between adding a goal and confirming a trainee stay with RIIC.
+  function selectedFilters(scope) {
+    return [...scope.querySelectorAll('[role="tab"][aria-selected="true"]')]
+      .filter(tab => tab !== find('[role="tab"]', tab.parentElement));
+  }
+  function filterLabel(count, open) {
+    const title = open ? t('收起','收合','Hide') : t('筛选','篩選','Filters');
+    return title + (count ? ' · ' + count : '');
+  }
+  function emptyNote(text) {
+    const note = document.createElement('p');
+    note.className = 'rm-no-matches';
+    note.setAttribute('role', 'status');
+    note.textContent = text;
+    return note;
+  }
+  function bindRoster() {
+    const training = page === 'training-planner';
+    if (!training && page !== 'mastery') return;
+    const dialog = find(training
+      ? '[data-slot="dialog-content"]:has([data-search-control] + [data-slot="tabs"])'
+      : '[data-mastery-target-picker]');
+    if (!dialog || find('.rm-roster-toggle', dialog)) return;
+    const body = find('[data-slot="dialog-body"]', dialog);
+    const search = body && find('[data-search-control]', body);
+    if (!search) return;
+    const groups = training ? [search.nextElementSibling, search.parentElement.nextElementSibling]
+      : [search.nextElementSibling];
+    if (groups.some(group => !group || !find('[role="tablist"]', group))) return;
+    const list = training && find(':scope > .overflow-y-auto', body);
+    if (training && !list) return;
+    dialog.dataset.rmRoster = page;
+    const toggle = toolButton('rm-roster-toggle', 'sliders', '', () => {
+      dialog.toggleAttribute('data-rm-expanded');
+      update();
+      body.scrollTop = 0;
+    });
+    groups.forEach((group, i) => {
+      if (!group.id) group.id = 'rm-' + page + '-filter-' + i;
+      group.setAttribute('data-rm-roster-filter', '');
+    });
+    toggle.setAttribute('aria-controls', groups.map(group => group.id).join(' '));
+    function update() {
+      const active = groups.flatMap(selectedFilters);
+      const open = dialog.hasAttribute('data-rm-expanded');
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.toggleAttribute('data-rm-active', active.length > 0);
+      toggle.lastElementChild.textContent = filterLabel(active.length, open);
+    }
+    search.after(toggle);
+    if (list) {
+      list.classList.add('rm-roster-list');
+      list.prepend(emptyNote(t('没有匹配的干员，试试其他名字或筛选条件。','沒有符合的幹員，試試其他名字或篩選條件。','No matches. Try another name or change the filters.')));
+    } else masterySelection(dialog, body);
+    update();
+    // Observe only tabs, not the growing operator grid or the entire document.
+    const tabs = new MutationObserver(update);
+    for (const group of groups) tabs.observe(group, {subtree:true, attributeFilter:['aria-selected']});
+    const resetList = () => {
+      if (toggle.getClientRects().length) body.scrollTop = 0;
+    };
+    search.addEventListener('input', resetList);
+    search.addEventListener('click', e => { if (e.target.closest('button')) resetList(); });
+  }
+
+  const toolSelector = '[data-training-planner],[data-skill-query-page],[data-recruitment-page],[data-training-filters]';
+  let toolPanel, stopTrackingTraining;
   const selectionChanges = new MutationObserver(updateToolSelection);
   function toolButton(type, glyph, label, action) {
     const button = document.createElement('button');
@@ -1033,10 +1192,16 @@
     return button;
   }
   function toolToggle(panel, label, target) {
-    const toggle = toolButton('rm-tool-toggle', page === 'skill-query' ? 'sliders' : 'about', label, () => {
+    const toggle = toolButton('rm-tool-toggle', page === 'recruitment' ? 'about' : 'sliders', label, () => {
       const expanded = toggle.getAttribute('aria-expanded') !== 'true';
       toggle.setAttribute('aria-expanded', String(expanded));
       panel.toggleAttribute('data-rm-expanded', expanded);
+      if (page === 'training' || page === 'skill-query') {
+        updateToolSelection();
+        if (panel.getBoundingClientRect().top < 56) {
+          panel.scrollIntoView({block:'start', behavior:'instant'});
+        }
+      }
     });
     if (!target.id) target.id = 'rm-' + page + '-options';
     toggle.setAttribute('aria-controls', target.id);
@@ -1045,11 +1210,19 @@
   }
   function updateToolSelection() {
     if (!toolPanel) return;
-    if (page === 'skill-query') {
-      const active = [...toolPanel.querySelectorAll('[data-skill-filters] [role="tab"][aria-selected="true"]')]
-        .filter(tab => tab !== find('[role="tab"]', tab.parentElement));
-      const label = find('.rm-tool-toggle span', toolPanel);
-      if (label) label.textContent = t('筛选', '篩選', 'Filters') + (active.length ? ' · ' + active.length : '');
+    if (page === 'skill-query' || page === 'training') {
+      const active = selectedFilters(find('[data-skill-filters]', toolPanel) || toolPanel);
+      const button = find('.rm-tool-toggle', toolPanel);
+      if (!button) return;
+      const value = filterLabel(active.length, toolPanel.hasAttribute('data-rm-expanded'));
+      button.toggleAttribute('data-rm-active', active.length > 0);
+      if (button.lastElementChild.textContent !== value) button.lastElementChild.textContent = value;
+      const summary = find('.rm-filter-summary', toolPanel);
+      if (summary) {
+        const names = active.map(tab => tab.textContent.trim()).join(' · ') ||
+          t('全部星级 · 全部职业','全部星級 · 全部職業','All rarities · All classes');
+        if (summary.textContent !== names) summary.textContent = names;
+      }
     } else if (page === 'recruitment') {
       const result = find('.rm-show-results', toolPanel);
       if (!result) return;
@@ -1063,11 +1236,30 @@
     const changed = next !== toolPanel;
     if (changed) {
       selectionChanges.disconnect();
+      stopTrackingTraining?.();
+      stopTrackingTraining = undefined;
       toolPanel = next;
     }
     if (!next) return;
     if (page === 'training-planner') return trainingLinks(next);
     if (!changed && next.dataset.rmTools === root.lang && find('.rm-tool-toggle', next)) return;
+    if (page === 'training') {
+      const rows = [...next.querySelectorAll('[data-skill-filter-row]')];
+      if (!rows.length) return;
+      const line = document.createElement('header');
+      line.className = 'rm-advice-toggle';
+      const title = document.createElement('span');
+      title.className = 'rm-filter-summary';
+      const control = toolToggle(next, '', rows[0]);
+      control.setAttribute('aria-controls', rows.map((row,i) => row.id ||= 'rm-advice-row-' + i).join(' '));
+      line.append(control, title);
+      find('.rm-advice-toggle', next)?.remove();
+      next.prepend(line);
+      next.dataset.rmTools = root.lang;
+      selectionChanges.observe(next, {subtree:true, attributeFilter:['aria-selected']});
+      updateToolSelection();
+      return;
+    }
     const skills = page === 'skill-query';
     const options = find(skills ? '[data-skill-filters]' : '#recruitment-heading + p', next);
     const tags = find('[aria-describedby="recruitment-tag-count"]', next);
@@ -1078,6 +1270,20 @@
     next.querySelectorAll('.rm-tool-toggle,.rm-show-results,.rm-show-tags').forEach(button => button.remove());
     if (skills) {
       options.previousElementSibling.prepend(toolToggle(next, '', options));
+      const search = find('[data-search-control]', next);
+      if (search && !search.hasAttribute('data-rm-reset')) {
+        search.setAttribute('data-rm-reset', '');
+        const reset = () => {
+          if (next.getBoundingClientRect().top < 56 && find('.rm-tool-toggle', next)?.getClientRects().length) {
+            next.scrollIntoView({block:'start', behavior:'instant'});
+          }
+        };
+        search.addEventListener('input', reset);
+        search.addEventListener('click', e => { if (e.target.closest('button')) reset(); });
+        options.previousElementSibling.addEventListener('click', e => {
+          if (e.target.closest('button:not(.rm-tool-toggle)')) reset();
+        });
+      }
     } else {
       const help = toolToggle(next, t('招募说明', '招募說明', 'How it works'), options);
       options.parentElement.prepend(help);
@@ -1093,7 +1299,8 @@
   // Leave all form controls and the inventory/plan state in the workbench.
   function trainingLinks(planner) {
     const existing = find('#rm-training-links', planner);
-    if (existing?.lang === root.lang) return;
+    if (existing?.lang === root.lang && stopTrackingTraining) return;
+    stopTrackingTraining?.();
     const links = document.createElement('nav');
     links.id = 'rm-training-links';
     links.lang = root.lang;
@@ -1115,6 +1322,48 @@
     }
     if (existing) existing.replaceWith(links);
     else planner.prepend(links);
+
+    const materials = find('[aria-labelledby="training-stock-heading"] details > div', planner);
+    const search = materials && find(':scope > label input', materials);
+    const reset = () => {
+      if (links.getClientRects().length && materials.getBoundingClientRect().top < links.getBoundingClientRect().bottom) {
+        materials.scrollIntoView({block:'start', behavior:'instant'});
+      }
+    };
+    if (search && find(':scope > .grid', materials)) {
+      find('.rm-no-matches', materials)?.remove();
+      materials.append(emptyNote(t('没有匹配的素材，试试其他名称。','沒有符合的素材，試試其他名稱。','No matching materials. Try another name.')));
+      search.addEventListener('input', reset);
+    }
+
+    // Track the two boundaries within this workbench only. Layout can also
+    // change without a scroll when a goal or the material list expands.
+    const scroller = planner.closest('[data-app-scroll-area]');
+    const stock = find('#training-stock-heading', planner);
+    const results = find('#training-results-heading', planner);
+    let frame = 0;
+    const refresh = () => {
+      frame = 0;
+      if (!links.getClientRects().length) return;
+      const edge = links.getBoundingClientRect().bottom + 20;
+      const index = results?.getBoundingClientRect().top <= edge ? 2 :
+        stock?.getBoundingClientRect().top <= edge ? 1 : 0;
+      const current = find('[aria-current]', links);
+      if (current === links.children[index]) return;
+      current?.removeAttribute('aria-current');
+      links.children[index].setAttribute('aria-current', 'location');
+    };
+    const queue = () => { if (!frame) frame = requestAnimationFrame(refresh); };
+    const resize = new ResizeObserver(queue);
+    resize.observe(planner);
+    scroller.addEventListener('scroll', queue, {passive:true});
+    stopTrackingTraining = () => {
+      search?.removeEventListener('input', reset);
+      resize.disconnect();
+      cancelAnimationFrame(frame);
+      scroller.removeEventListener('scroll', queue);
+    };
+    queue();
   }
 
   const pageChanges = new MutationObserver(schedule);
@@ -1143,10 +1392,11 @@
       if (next && next !== 'skland') { pendingSkland = ''; profileTab = ''; }
       setProfile(false);
       page = next;
+      if (page === 'manual' || page === 'calculator') lastSchedule = page;
       if (restoring && page && page === originPage) {
         restoring = false;
         originPage = '';
-        setProfile(true);
+        setProfile(true, true);
       } else if (page && page !== 'settings' && page !== 'skland' && page !== 'gacha') {
         settingsTarget = '';
         originPage = '';
@@ -1175,6 +1425,7 @@
       if (inventory) bindInventory(inventory);
     }
     bindTools(area);
+    if (page === 'training') bindTrainingNotice();
     positionSettings();
     const bar = area && find('[data-app-topbar] > .app-content-track', area);
     pageNavigation(bar);
@@ -1194,7 +1445,7 @@
     current(plan, profile.hidden && isSchedule(page));
     current(me, !profile.hidden || isMine(page));
     const open = !!find(dialogs);
-    if (open) brandAccountDialog();
+    if (open) { brandAccountDialog(); bindRoster(); }
     if (open && !modalOpen) revealDrawerItem();
     if (open !== modalOpen) root.toggleAttribute('data-rm-modal', open);
     if (!profile.hidden && !open && (modalOpen || changed)) refresh();
@@ -1212,6 +1463,7 @@
           record.target.matches?.('[data-workbench-shell],[data-slot="sidebar-inset"],[data-base-ui-portal]') ||
           (record.type === 'childList' && [...record.addedNodes, ...record.removedNodes].some(node =>
               node.nodeType === 1 && (node.matches(dialogs + ',[data-app-scroll-area],[data-app-topbar],[data-workbench-shell]') ||
+              (page === 'training' && (node.matches('[data-training-sync]') || node.querySelector('[data-training-sync]'))) ||
               ((page === 'skland' || page === 'inventory') && (node.matches(sklandSelector) ||
                 (node.childElementCount && node.querySelector(sklandSelector)))) ||
               (page === 'agent' && (node.matches(agentHeader) || node.querySelector(agentHeader))) ||
