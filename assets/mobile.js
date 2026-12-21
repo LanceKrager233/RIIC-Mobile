@@ -887,7 +887,7 @@
     }
     const modal = Array.from(document.querySelectorAll(dialogs)).pop();
     if (modal) {
-      const filters = find('.rm-roster-toggle[aria-expanded="true"]', modal);
+      const filters = find('.rm-roster-toggle[aria-expanded="true"],.rm-bulk-toggle[aria-expanded="true"]', modal);
       if (filters?.getClientRects().length) { filters.click(); return true; }
       // The site's menus render in a portal. Close only the open menu, keeping
       // the drawer and its underlying page in place for the next Back press.
@@ -1179,6 +1179,114 @@
     search.addEventListener('click', e => { if (e.target.closest('button')) resetList(); });
   }
 
+  // Only the setup wizard has a disabled Next button while editing the Box.
+  // Forward a deliberate footer tap to the site's own apply button. Never
+  // interpret stages, submit the form, or bypass its disabled state.
+  const schedulePicker = '[data-manual-operator-picker],[data-dorm-operator-grid],[data-manual-operbox-picker]';
+  let boxFooter;
+  function syncBoxFooter(box) {
+    const apply = box && find('[data-manual-operbox-apply]', box);
+    const footer = box && find('[data-setup-footer]', box.closest('[data-setup-dialog]'));
+    if (boxFooter) {
+      if (apply === boxFooter.apply && boxFooter.button.parentElement === footer) return;
+      boxFooter.watch.disconnect();
+      boxFooter.button.remove();
+      boxFooter = null;
+    }
+    if (!apply || !footer || footer.children.length !== 2 || !footer.lastElementChild.disabled) return;
+    const button = toolButton('rm-box-apply', 'check', '', () => {
+      if (apply.isConnected && !apply.disabled && button.getClientRects().length) apply.click();
+    });
+    const count = find('[aria-live="polite"] strong', box);
+    const update = () => {
+      button.disabled = apply.disabled;
+      button.lastElementChild.textContent = apply.textContent.trim();
+      if (count) button.ariaDescription = count.textContent;
+    };
+    const watch = new MutationObserver(update);
+    watch.observe(apply, {attributeFilter:['disabled'], childList:true, subtree:true, characterData:true});
+    if (count) watch.observe(count, {childList:true, subtree:true, characterData:true});
+    update();
+    footer.append(button);
+    boxFooter = {apply, button, watch};
+  }
+
+  // Keep the native choices, dorm selection order, filters and pagination.
+  function bindSchedulePickers() {
+    const box = find('[data-setup-dialog] #setup-import-options [data-manual-operbox-picker][data-density="compact"]');
+    syncBoxFooter(box);
+    if (box) pickControls(box, 'box');
+    for (const body of document.querySelectorAll('[data-manual-operator-picker],[data-slot="dialog-body"]:has([data-dorm-operator-grid])')) {
+      pickControls(body, body.hasAttribute('data-manual-operator-picker') ? 'room' : 'dorm');
+    }
+  }
+  function pickControls(body, kind) {
+    if (find('.rm-roster-toggle', body)) return;
+    const box = kind === 'box';
+    const search = find('[data-search-control]', body);
+    const scroller = body.closest('[data-slot="scroll-area-viewport"]');
+    const actions = box && find('[data-manual-operbox-actions]', body);
+    const rows = [...body.querySelectorAll(box
+      ? '[data-manual-operbox-rarity-filter],[data-manual-operbox-profession-filter]' : '[data-skill-filter-row]')];
+    if (!search || !scroller || !rows.length || (box && (!actions || actions.children.length !== 4))) return;
+    body.dataset.rmPick = kind;
+    search.parentElement.classList.add('rm-pick-tools');
+    const summary = document.createElement('span');
+    summary.className = 'rm-pick-summary';
+    const toggle = toolButton('rm-roster-toggle', 'sliders', '', () => {
+      body.removeAttribute('data-rm-bulk');
+      body.toggleAttribute('data-rm-expanded');
+      update();
+      reset();
+    });
+    search.after(toggle);
+    rows.forEach((row,i) => { if (!row.id) row.id = 'rm-' + kind + '-row-' + i; });
+    toggle.setAttribute('aria-controls', rows.map(row => row.id).join(' '));
+    let bulk;
+    if (box) {
+      const edits = [...actions.children].slice(1);
+      bulk = toolButton('rm-bulk-toggle', 'edit', t('批量操作','批量操作','Bulk edit'), () => {
+        body.removeAttribute('data-rm-expanded');
+        body.toggleAttribute('data-rm-bulk');
+        update();
+        reset();
+      });
+      edits.forEach((button,i) => { if (!button.id) button.id = 'rm-box-edit-' + i; });
+      bulk.setAttribute('aria-controls', edits.map(b => b.id).join(' '));
+      actions.firstElementChild.after(bulk);
+      actions.after(summary);
+    } else {
+      const room = kind === 'room' && find('.flex:has(> div > [data-skill-filter-row])', body);
+      if (room) room.prepend(summary);
+      else body.firstElementChild.after(summary);
+    }
+    function update() {
+      const active = rows.flatMap(selectedFilters);
+      const expanded = body.hasAttribute('data-rm-expanded');
+      const editing = body.hasAttribute('data-rm-bulk');
+      toggle.setAttribute('aria-expanded', String(expanded));
+      toggle.toggleAttribute('data-rm-active', !!active.length);
+      toggle.lastElementChild.textContent = filterLabel(active.length, expanded);
+      summary.textContent = active.map(tab => tab.textContent.trim()).join(' · ');
+      if (bulk) bulk.setAttribute('aria-expanded', String(editing));
+    }
+    function reset() {
+      if (!toggle.getClientRects().length) return;
+      if (box) {
+        const top = search.parentElement.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+        scroller.scrollTop += top - 6;
+      } else scroller.scrollTop = 0;
+    }
+    const changes = new MutationObserver(update);
+    for (const row of rows) changes.observe(row, {subtree:true,childList:true,attributeFilter:['aria-selected']});
+    update();
+    search.addEventListener('input', reset);
+    search.addEventListener('click', e => { if (e.target.closest('button')) reset(); });
+    if (box) requestAnimationFrame(() => {
+      if (toggle.getClientRects().length) body.scrollIntoView({block:'start', behavior:'instant'});
+    });
+  }
+
   const toolSelector = '[data-training-planner],[data-skill-query-page],[data-recruitment-page],[data-training-filters]';
   let toolPanel, stopTrackingTraining;
   const selectionChanges = new MutationObserver(updateToolSelection);
@@ -1446,6 +1554,8 @@
     current(me, !profile.hidden || isMine(page));
     const open = !!find(dialogs);
     if (open) { brandAccountDialog(); bindRoster(); }
+    if (open && isSchedule(page)) bindSchedulePickers();
+    else if (boxFooter) syncBoxFooter(null);
     if (open && !modalOpen) revealDrawerItem();
     if (open !== modalOpen) root.toggleAttribute('data-rm-modal', open);
     if (!profile.hidden && !open && (modalOpen || changed)) refresh();
@@ -1464,6 +1574,8 @@
           (record.type === 'childList' && [...record.addedNodes, ...record.removedNodes].some(node =>
               node.nodeType === 1 && (node.matches(dialogs + ',[data-app-scroll-area],[data-app-topbar],[data-workbench-shell]') ||
               (page === 'training' && (node.matches('[data-training-sync]') || node.querySelector('[data-training-sync]'))) ||
+              (isSchedule(page) && modalOpen && (node.matches(schedulePicker) ||
+                (node.childElementCount && node.querySelector(schedulePicker)))) ||
               ((page === 'skland' || page === 'inventory') && (node.matches(sklandSelector) ||
                 (node.childElementCount && node.querySelector(sklandSelector)))) ||
               (page === 'agent' && (node.matches(agentHeader) || node.querySelector(agentHeader))) ||
