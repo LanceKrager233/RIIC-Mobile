@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="plate">#F2F3F4</color>
+    <color name="paper_light">#FFFFFF</color>
+    <color name="paper_dark">#191B1F</color>
+    <color name="plate">@color/paper_light</color>
     <color name="ink">#1A1C1E</color>
+    <color name="muted">#51575D</color>
+    <bool name="light_bars">true</bool>
     <color name="signal">#FFD429</color>
     <style name="TerminalBase" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/plate</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/light_bars</item>
         <item name="android:statusBarColor">@color/plate</item>
         <item name="android:navigationBarColor">@color/plate</item>
         <item name="android:colorAccent">@color/ink</item>

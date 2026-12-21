@@ -5,12 +5,15 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.*;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -27,6 +30,7 @@ public final class MainActivity extends Activity {
     private static final String START = ORIGIN + "/?auth=signin";
     private WebView web;
     private View cover;
+    private boolean coverDark;
     private ProgressBar progress;
     private Documents files;
     private MobileUpdates updates;
@@ -75,6 +79,8 @@ public final class MainActivity extends Activity {
         findViewById(R.id.browser).setOnClickListener(v -> openOutside(Uri.parse(START)));
         files = new Documents(this);
         web = findViewById(R.id.web);
+        coverDark = !getResources().getBoolean(R.bool.light_bars);
+        applyBarTheme(coverDark);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -121,6 +127,37 @@ public final class MainActivity extends Activity {
         }
     }
 
+    // API 30+ draws the padded root behind both system bars. Keep those insets
+    // for the cutout, gesture area and keyboard, changing only the surface.
+    @SuppressWarnings("deprecation")
+    private void applyBarTheme(boolean dark) {
+        int paper = getColor(dark ? R.color.paper_dark : R.color.paper_light);
+        findViewById(R.id.root).setBackgroundColor(paper);
+        web.setBackgroundColor(paper);
+        Window window = getWindow();
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.setNavigationBarContrastEnforced(false);
+            window.setStatusBarContrastEnforced(false);
+        }
+        if (Build.VERSION.SDK_INT < 35) {
+            int bar = Build.VERSION.SDK_INT >= 30 ? Color.TRANSPARENT : paper;
+            window.setStatusBarColor(bar);
+            window.setNavigationBarColor(bar);
+            if (Build.VERSION.SDK_INT >= 28) window.setNavigationBarDividerColor(Color.TRANSPARENT);
+        }
+        WindowInsetsController controller = Build.VERSION.SDK_INT >= 30 ? window.getInsetsController() : null;
+        if (controller != null) {
+            int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                    | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            controller.setSystemBarsAppearance(dark ? 0 : mask, mask);
+        } else {
+            View decor = window.getDecorView();
+            int flags = decor.getSystemUiVisibility();
+            int mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            decor.setSystemUiVisibility(dark ? flags & ~mask : flags | mask);
+        }
+    }
+
     private void onKeyboard(boolean visible) {
         if (visible == keyboardOpen) return;
         keyboardOpen = visible;
@@ -146,6 +183,7 @@ public final class MainActivity extends Activity {
         failed = true;
         web.removeCallbacks(timeout);
         web.stopLoading();
+        applyBarTheme(coverDark);
         cover.setVisibility(View.VISIBLE);
         progress.setVisibility(View.GONE);
         findViewById(R.id.actions).setVisibility(View.VISIBLE);
@@ -227,7 +265,11 @@ public final class MainActivity extends Activity {
             port = pair[0];
             port.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
                 @Override public void onMessage(WebMessagePort from, WebMessage message) {
-                    if (from == port && !failed && trusted(web.getUrl())) files.offer(message.getData());
+                    if (from != port || failed || isDestroyed() || !trusted(web.getUrl())) return;
+                    String data = message.getData();
+                    if ("riic:theme:dark".equals(data)) applyBarTheme(true);
+                    else if ("riic:theme:light".equals(data)) applyBarTheme(false);
+                    else files.offer(data);
                 }
             });
             web.postWebMessage(new WebMessage("riic:export", new WebMessagePort[]{pair[1]}), ORIGIN);

@@ -21,7 +21,7 @@
                     android:layout_width="wrap_content" android:layout_height="wrap_content"/>
             </LinearLayout>
             <TextView android:id="@+id/message" android:text="@string/loading" android:gravity="center"
-                android:textSize="14sp" android:layout_marginTop="10dp" android:textColor="#51575D"
+                android:textSize="14sp" android:layout_marginTop="10dp" android:textColor="@color/muted"
                 android:accessibilityLiveRegion="polite"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"/>
             <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
@@ -31,7 +31,7 @@
                 android:orientation="vertical" android:layout_marginTop="20dp"
                 android:layout_width="wrap_content" android:layout_height="wrap_content">
                 <Button android:id="@+id/retry" android:text="@string/retry" android:textAllCaps="false"
-                    android:textColor="#FFFFFF" android:backgroundTint="@color/ink"
+                    android:textColor="@color/plate" android:backgroundTint="@color/ink"
                     android:layout_width="216dp" android:layout_height="56dp"/>
                 <Button android:id="@+id/browser" android:text="@string/browser" android:textAllCaps="false"
                     style="?android:attr/borderlessButtonStyle" android:textColor="@color/ink"

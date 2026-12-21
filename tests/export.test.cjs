@@ -11,6 +11,17 @@ function page(site = origin, frame = false) {
   const events = {};
   const reads = [];
   const sent = [];
+  const themes = [];
+  const classes = new Set();
+  const documentElement = { classList: { contains: name => classes.has(name) } };
+  class MutationObserver {
+    constructor(callback) { this.callback = callback; }
+    observe(element, options) {
+      assert.equal(element, documentElement);
+      assert.deepEqual([...options.attributeFilter], ["class"]);
+      listen("class", this.callback);
+    }
+  }
   const urls = new Set();
   const listen = (key, fn) => { (events[key] ??= []).push(fn); };
   const emit = (key, event) => events[key]?.forEach(fn => fn(event));
@@ -41,17 +52,40 @@ function page(site = origin, frame = false) {
   const window = { addEventListener: listen };
   window.top = frame ? {} : window;
   const context = vm.createContext({
-    window, location: { origin: site }, document: { addEventListener: listen },
+    window, location: { origin: site }, document: { addEventListener: listen, documentElement }, MutationObserver,
     URL, Blob, HTMLAnchorElement: Anchor, FileReader
   });
   const inject = () => script.runInContext(context);
   const connect = (overrides = {}) => emit("message", {
     data: "riic:export", source: null, isTrusted: true,
-    ports: [{ postMessage: value => sent.push(value), close() {} }], ...overrides
+    ports: [{ postMessage: value => (value.startsWith("riic:theme:") ? themes : sent).push(value), close() {} }], ...overrides
   });
   const link = (name, blob) => new Anchor(name, URL.createObjectURL(blob));
-  return { Anchor, URL, link, connect, inject, sent, reads, emit, events, urls };
+  return { Anchor, URL, link, connect, inject, sent, reads, emit, events, urls, classes, themes };
 }
+
+test("system bars sync on connection, theme changes and port replacement only", () => {
+  const p = page();
+  p.inject();
+  p.inject();
+  assert.equal(p.events.class.length, 1);
+  p.connect({ isTrusted: false });
+  p.classes.add("dark");
+  p.emit("class");
+  assert.deepEqual(p.themes, []);
+  p.connect();
+  p.classes.add("hydrated");
+  p.emit("class");
+  p.classes.delete("dark");
+  p.emit("class");
+  const next = [];
+  p.connect({ ports: [{ postMessage: value => next.push(value) }] });
+  p.classes.add("dark");
+  p.emit("class");
+  assert.deepEqual(p.themes, ["riic:theme:dark", "riic:theme:light"]);
+  assert.deepEqual(next, ["riic:theme:light", "riic:theme:dark"]);
+  assert.deepEqual(p.sent, []);
+});
 
 test("only installs in the top-level production document", () => {
   for (const p of [page(origin + ".example"), page("http://riic.autos"), page(origin, true)]) {

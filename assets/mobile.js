@@ -68,6 +68,7 @@
   document.head.append(style);
   const surface = document.createElement('div');
   surface.id = 'rm';
+  surface.setAttribute('data-html2canvas-ignore', '');
   surface.hidden = true;
   surface.innerHTML =
     '<section id="rm-profile" aria-labelledby="rm-title" hidden>' +
@@ -96,8 +97,9 @@
   const originalMenu = () => find('[data-app-topbar] [data-sidebar="trigger"]') ||
     find('[data-agent-chat] [data-sidebar="trigger"]') || find('[data-sidebar="trigger"]');
   const isSchedule = page => ['calculator', 'manual', 'mower'].includes(page);
-  const isTool = page => ['account-health', 'training-planner', 'mastery', 'recruitment', 'skill-query'].includes(page);
-  const isMine = page => ['settings', 'changelog', 'skland'].includes(page) || publicPages.includes(page);
+  const isTool = page => ['account-health', 'training', 'training-planner', 'mastery', 'recruitment', 'skill-query', 'agent', 'mower'].includes(page);
+  const isPersonalPage = page => ['skland', 'gacha', 'inventory', 'account', 'billing', 'referral'].includes(page);
+  const isMine = page => ['settings', 'changelog'].includes(page) || isPersonalPage(page) || publicPages.includes(page);
   let sklandAvailable, checkingSkland = false, pendingSkland = '', profileTab = '';
   let page = '', locale = -1, modalOpen = false, request, jump, frame, observedPage;
   let settingsTarget = '', originPage = '', restoring = false;
@@ -159,6 +161,11 @@
     ]) {
       skland.append(toolButton('rm-skland-link', symbol, label, () => openSkland(path)));
     }
+    skland.append(toolButton('rm-skland-link', 'history', t('抽卡','抽卡','Pulls'), () => {
+      if (page === 'gacha') return setProfile(false);
+      originPage = page;
+      navigate('gacha');
+    }));
     const prefs = group(t('常用功能', '常用功能', 'Shortcuts'));
     row(prefs, 'settings', t('账号与设置','帳號與設定','Account & settings'), () => openSettings('top'));
     row(prefs, 'sliders', t('排班与导出','排班與匯出','Schedule & export'), () => openSettings('scheduling'));
@@ -193,7 +200,7 @@
   // Mobile sidebars are unmounted while closed. Check the site's public feature
   // flags once if there is no visible Skland control, without requesting player data.
   async function checkSkland() {
-    if (page === 'skland' || find('[data-skland-account-control],[data-primary-navigation-page="skland"]')) {
+    if (page === 'skland' || page === 'gacha' || find('[data-skland-account-control],[data-primary-navigation-page="skland"]')) {
       sklandAvailable = true;
     } else if (sklandAvailable === undefined && !checkingSkland) {
       checkingSkland = true;
@@ -513,14 +520,19 @@
   const previous = document.createElement('button');
   previous.type = 'button';
   previous.id = 'rm-previous';
+  previous.setAttribute('data-html2canvas-ignore', '');
   previous.innerHTML = icon('chevron');
-  previous.onclick = () => page === 'skland' ? back() : returnToApp();
+  previous.onclick = back;
+  const agentHeader = '[data-agent-chat]:not([data-agent-compact]) [data-agent-header]';
   function pageNavigation(bar) {
     let host;
     if (page === 'docs') host = find('[data-docs-topbar]');
     else if (page === 'about') host = find('main > header > .app-content-track');
     else if (page === 'terms' || page === 'privacy') host = find('main > article > div:first-child');
-    else if (page === 'settings' || page === 'changelog' || page === 'skland' || isTool(page)) host = bar;
+    else if (page === 'plan') host = find('[data-plan-artifact-page] > header');
+    else if (page === 'plush' || page === 'wishes') host = find('main');
+    else if (page === 'agent') host = find(agentHeader) || bar;
+    else if (isMine(page) || isTool(page)) host = bar;
     if (!host) { previous.remove(); return; }
     previous.ariaLabel = t('返回', '返回', 'Back');
     if (page === 'terms' || page === 'privacy') host.dataset.rmTitle = find('main > article h1')?.textContent || '';
@@ -755,7 +767,7 @@
     settingsTarget = '';
     const wasProfile = !profile.hidden;
     setProfile(false);
-    if (!isSchedule(page)) navigate('calculator');
+    if (!isSchedule(page) || page === 'mower') navigate('calculator');
     else if (!wasProfile) {
       const area = pageElement();
       const scroller = area && (find('[data-overlayscrollbars-viewport]', area) || area);
@@ -781,7 +793,8 @@
   document.addEventListener('click', event => {
     // A login or unsaved-work dialog can cancel the jump. Keep My open until
     // the workbench actually changes pages, then sync() dismisses it.
-    if (page !== 'skland' && event.target.closest?.('[data-primary-navigation-page="skland"]')) {
+    if ((page !== 'skland' && event.target.closest?.('[data-primary-navigation-page="skland"]')) ||
+        (page !== 'gacha' && event.target.closest?.('[data-primary-navigation-page="gacha"]'))) {
       if (event.isTrusted) { pendingSkland = ''; profileTab = ''; }
       return;
     }
@@ -789,8 +802,7 @@
   }, true);
 
   function back() {
-    if ((page === 'settings' || page === 'skland' || isTool(page) || page === 'manual' || page === 'calculator') &&
-        find('[data-slot="combobox-content"]')) {
+    if (page && !publicPages.includes(page) && find('[data-slot="combobox-content"]')) {
       const input = find('[role="combobox"][aria-expanded="true"]');
       if (input) {
         input.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}));
@@ -806,6 +818,10 @@
     }
     if (find('[data-agent-floating-panel]')) { find('[data-agent-floating-trigger]')?.click(); return true; }
     if (!profile.hidden) { setProfile(false); return true; }
+    if (page === 'gacha') {
+      const menu = find('[data-gacha-history] [data-expanded="true"][data-html2canvas-ignore] > button[aria-expanded="true"]');
+      if (menu?.getClientRects().length) { menu.click(); return true; }
+    }
     if (isTool(page) || page === 'skland') {
       const disclosure = find('.rm-tool-toggle[aria-expanded="true"]');
       if (disclosure && disclosure.getClientRects().length) disclosure.click();
@@ -1096,13 +1112,13 @@
         restoring = false;
         originPage = '';
         setProfile(true);
-      } else if (page && page !== 'settings' && page !== 'skland') {
+      } else if (page && page !== 'settings' && page !== 'skland' && page !== 'gacha') {
         settingsTarget = '';
         originPage = '';
         restoring = false;
       }
       surface.hidden = !page;
-      root.toggleAttribute('data-rm-tool', isTool(page) || page === 'skland');
+      root.toggleAttribute('data-rm-tool', isTool(page) || isPersonalPage(page));
       root.toggleAttribute('data-rm-reader', publicPages.includes(page) && page !== 'docs');
       if (page) root.dataset.rmPage = page;
       else root.removeAttribute('data-rm-page');
@@ -1119,6 +1135,10 @@
     if (!page) return;
     if (page === 'settings') renderSettings(area);
     if (page === 'skland') bindSkland(area);
+    if (page === 'inventory') {
+      const inventory = find('main', area);
+      if (inventory) bindInventory(inventory);
+    }
     bindTools(area);
     positionSettings();
     const bar = area && find('[data-app-topbar] > .app-content-track', area);
@@ -1132,7 +1152,8 @@
       if (switcher.isConnected) switcher.remove();
       if (bar) {
         const heading = page === 'settings' && find('[data-settings-header] h1', area);
-        bar.dataset.rmLabel = heading?.textContent || document.title.split(' · ')[0] || 'RIIC';
+        bar.dataset.rmLabel = page === 'inventory' ? t('背包','背包','Inventory') :
+          heading?.textContent || document.title.split(' · ')[0] || 'RIIC';
       }
     }
     current(plan, profile.hidden && isSchedule(page));
@@ -1155,8 +1176,9 @@
           record.target.matches?.('[data-workbench-shell],[data-slot="sidebar-inset"],[data-base-ui-portal]') ||
           (record.type === 'childList' && [...record.addedNodes, ...record.removedNodes].some(node =>
               node.nodeType === 1 && (node.matches(dialogs + ',[data-app-scroll-area],[data-app-topbar],[data-workbench-shell]') ||
-              (page === 'skland' && (node.matches(sklandSelector) ||
+              ((page === 'skland' || page === 'inventory') && (node.matches(sklandSelector) ||
                 (node.childElementCount && node.querySelector(sklandSelector)))) ||
+              (page === 'agent' && (node.matches(agentHeader) || node.querySelector(agentHeader))) ||
               (isTool(page) && (node.matches(toolSelector) || (!toolPanel?.isConnected && node.childElementCount && node.querySelector(toolSelector)))) ||
               (page === 'manual' && (node.matches(posterSelector + ',.poster-preview') ||
                 (node.childElementCount && node.querySelector(posterSelector)))) ||

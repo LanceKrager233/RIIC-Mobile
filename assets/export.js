@@ -3,12 +3,23 @@
   const installed = Symbol.for("riic.mobile.export");
   if (window[installed]) return true;
 
-  let port;
+  // The native bar background follows the same class as the mobile header and dock.
+  let port, lastTheme;
+  function syncTheme() {
+    if (!port) return;
+    const theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
+    if (lastTheme === theme) return;
+    port.postMessage("riic:theme:" + theme);
+    lastTheme = theme;
+  }
+  new MutationObserver(syncTheme).observe(document.documentElement, { attributeFilter: ["class"] });
   window.addEventListener("message", event => {
     if (!event.isTrusted || (event.source && event.source !== window)) return;
     if (event.data !== "riic:export" || event.ports.length !== 1) return;
     if (port) port.close();
     port = event.ports[0];
+    lastTheme = undefined;
+    syncTheme();
   });
 
   // downloadText revokes its URL immediately after a detached anchor's click.

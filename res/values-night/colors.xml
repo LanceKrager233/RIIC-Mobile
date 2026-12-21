@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="plate">@color/paper_dark</color>
+    <color name="ink">#F3F4F6</color>
+    <color name="muted">#C1C5CA</color>
+    <bool name="light_bars">false</bool>
+</resources>
