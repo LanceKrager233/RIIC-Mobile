@@ -1,5 +1,5 @@
 // The local viewer runs only the packaged guide and never mounts the workbench.
-(function installMobile(css, keyboardOpen, appVersion, uiVersion, usageStatus, offlineStatus, localGuide = false) {
+(function installMobile(css, keyboardOpen, appVersion, uiVersion, usageStatus, offlineStatus, localGuide = false, canSaveToAlbum = true) {
   if (window !== window.top) return;
   if (localGuide ? location.href !== 'file:///android_asset/offline-guide.html'
                  : location.origin !== 'https://riic.autos') return;
@@ -26,7 +26,7 @@
       if (!hydrated()) return;
       ready.disconnect();
       delete window[key];
-      installMobile(css, keyboardOpen, appVersion, uiVersion, usageStatus, offlineStatus);
+      installMobile(css, keyboardOpen, appVersion, uiVersion, usageStatus, offlineStatus, localGuide, canSaveToAlbum);
     });
     ready.observe(document.body, {childList:true, subtree:true, attributes:true, attributeFilter:['data-workbench-hydrated','data-app-hydrated']});
     return;
@@ -1016,6 +1016,17 @@
       {id: 'tools', title: ['常用工具', '常用工具', 'Tools']},
       {id: 'faq', title: ['设置与答疑', '設定與解答', 'Settings & help']}
     ];
+    const saveFolder = {
+      title: ['另存到文件夹', '另存到資料夾', 'Save to a folder'],
+      body: ['点「选择文件夹」，选好位置，再点「保存」。', '點「選擇資料夾」，選好位置，再點「儲存」。', 'Tap Choose folder, pick a location, then tap Save.'],
+      queries: ['改名', '重命名', '选择文件夹', '选文件夹', '另存', '自选位置', '保存位置', '文件夹', '選擇資料夾', '重新命名', '資料夾', 'folder', 'rename', 'choose folder']
+    };
+    const exportRange = {
+      title: ['按钮显示「维护中」？', '按鈕顯示「維護中」？', 'Under maintenance?'],
+      body: ['在「我的」里打开「排班与导出」，把「导出图片范围」改成「一班」。', '在「我的」裡開啟「排班與匯出」，把「匯出圖片範圍」改成「一班」。', 'In Me, open Schedule & export and set the image range to One shift.'],
+      queries: ['维护中', '维护中怎么办', '导出图片显示维护中', '导出维护中', '导出图片范围', '全班', '全部班次', '維護中', '匯出圖片範圍', 'under maintenance', 'maintenance', 'all shifts'],
+      action: {href: '/settings#riic-mobile-scheduling', label: ['去设置导出范围', '前往設定匯出範圍', 'Open export settings']}
+    };
     const DOC_ARTICLES = [
       {
         id: 'first-import', group: 'start',
@@ -1117,17 +1128,19 @@
       },
       {
         id: 'save-image', group: 'schedule',
-        title: ['把排班图保存到相册', '將排班圖儲存到相簿', 'Save a shift to your gallery'],
-        summary: ['每个班次可以保存为一张 PNG 长图。', '每個班次都能存成一張 PNG 長圖。', 'Save each shift as a single PNG image.'],
+        title: canSaveToAlbum ? ['把排班图保存到相册', '將排班圖儲存到相簿', 'Save a shift to your gallery']
+          : ['保存排班图', '儲存排班圖', 'Save a shift image'],
+        summary: ['每班存一张长图。', '每班存一張長圖。', 'Save each shift as a single image.'],
+        format: 'PNG',
         keywords: '维护中 維護中 under maintenance 导出图片 保存图片 保存相册 存到相册 保存到手机 基建排班 排班图片 保存到相册 相簿 图库 图库里找不到 图片在哪 图片保存在哪 保存排班 导出长图 保存长图 下载排班图 下载图片 选文件夹 保存位置 找不到 截图 图片导出 一班 全部班次 儲存圖片 下載圖片 儲存相簿 相片 排班圖 匯出圖片 png export download save gallery album photos Pictures/RIIC',
         steps: [
-          ['在「我的」里打开「排班与导出」，把「导出图片范围」设为「一班」。', '在「我的」裡開啟「排班與匯出」，把「匯出圖片範圍」設為「一班」。', 'In Me, open Schedule & export and set the image range to One shift.'],
-          ['回到「自动排班」，选好班次，点「导出图片」。', '回到「自動排班」，選好班次，點「匯出圖片」。', 'In Auto, choose a shift and tap Export image.'],
-          ['点「保存到相册」，就能在手机相册里看到排班图。', '點「儲存到相簿」，就能在手機相簿裡看到排班圖。', 'Tap Save to gallery to see your schedule in your photos.']
+          ['在「自动排班」里选好班次。', '在「自動排班」裡選好班次。', 'Choose a shift in Auto.'],
+          ['点「导出图片」。', '點「匯出圖片」。', 'Tap Export image.'],
+          canSaveToAlbum
+            ? ['点「保存到相册」，就能在手机相册里看到排班图。', '點「儲存到相簿」，就能在手機相簿裡看到排班圖。', 'Tap Save to gallery to see your schedule in your photos.']
+            : ['选好文件夹，点「保存」。', '選好資料夾，點「儲存」。', 'Choose a folder and tap Save.']
         ],
-        tipTitle: ['另存到文件夹', '另存到資料夾', 'Save to a folder instead'],
-        tip: ['点「选择文件夹」，选好位置，再点「保存」。', '點「選擇資料夾」，選好位置，再點「儲存」。', 'Tap Choose folder, pick a location, then tap Save.'],
-        action: {href: '/settings#riic-mobile-scheduling', label: ['检查导出图片范围', '檢查匯出圖片範圍', 'Check image export settings']},
+        extras: canSaveToAlbum ? [saveFolder, exportRange] : [exportRange],
         related: ['first-schedule', 'manual-schedule', 'maa-import']
       },
       {
@@ -1153,7 +1166,9 @@
           ['切到「手动排班」。已有排班就点「导入排班文件」，从头创建就点「配置 Box 与布局」。', '切到「手動排班」。已有排班就點「匯入排班檔案」，從頭建立就點「配置 Box 與佈局」。', 'Switch to Manual. Import a schedule file, or start a new plan with Box & Layout.'],
           ['在「排班编辑」选好班次，点房间空位。搜干员名或技能，点头像选人。', '在「排班編輯」選好班次，點房間空位。搜尋幹員名或技能，點頭像選人。', 'In the editor, choose a shift and tap an empty slot. Search by operator or skill, or use filters, then tap a portrait.'],
           ['点「宿舍安排」，按入住顺序选人。选错了再点一次，选好后点「应用宿舍安排」。', '點「宿舍安排」，按入住順序選人。選錯了再點一次，選好後點「套用宿舍安排」。', 'Open Dorm assignments and tap operators in the desired order. Tap again to deselect. Review the order, then apply it.'],
-          ['打开「作业图」，点「导出一页 PNG」，再点「保存到相册」。', '開啟「作業圖」，點「匯出一頁 PNG」，再點「儲存到相簿」。', 'Open the poster and tap 2× to zoom. Drag to inspect it. Tap Export single-page PNG, then Save to gallery or Choose folder.']
+          canSaveToAlbum
+            ? ['打开「作业图」，点「导出一页 PNG」，再点「保存到相册」。', '開啟「作業圖」，點「匯出一頁 PNG」，再點「儲存到相簿」。', 'Open the poster. Tap Export single-page PNG, then Save to gallery.']
+            : ['打开「作业图」，点「导出一页 PNG」，选好文件夹后点「保存」。', '開啟「作業圖」，點「匯出一頁 PNG」，選好資料夾後點「儲存」。', 'Open the poster. Tap Export single-page PNG, choose a folder and tap Save.']
         ],
         tip: ['点「2×」放大作业图，拖动就能看清每个房间。', '點「2×」放大作業圖，拖曳就能看清每個房間。', 'To leave the dorm list without applying your selection, tap Cancel.'],
         action: {href: '/manual', label: ['打开手动排班', '開啟手動排班', 'Open Manual Schedule']},
@@ -1423,7 +1438,8 @@
       'room-products': [['rooms', 38, 25], ['recipe', 57, 50], ['orders', 34, 30]],
       'sample-plan': [['sidebar', 91, 30], ['sample', 74, 32], ['collapsed', 25]],
       'production': [['collapsed', 17, 80], ['production', 32], ['details', 23]],
-      'save-image': [['settings', 36, 77], ['collapsed', 40, 76], ['album', 46], ['save-image', 93, 83]],
+      'save-image': [['collapsed', 30.3, 30], ['collapsed', 44.5, 76],
+        ...(canSaveToAlbum ? [['album', 46]] : []), ['save-image', 93, 83], ['settings', 36, 77]],
       'shifts': [['collapsed', 28], ['production', 59, 20], ['production', 59, 75]],
       'skland-sync': [['profile', 31]],
       'maa-import': [['setup', 13], ['manual', 46]],
@@ -1541,6 +1557,9 @@
     button.className = 'rm-guide-image';
     if (file === 'save-image') button.classList.add('rm-guide-save');
     if (file === 'album') button.classList.add('rm-guide-album');
+    if (article.id === 'save-image' && file === 'collapsed') {
+      button.classList.add(index === 0 ? 'rm-guide-choose' : 'rm-guide-export');
+    }
     if (article.id === 'dorm-beds') button.classList.add(file === 'bed-room' ? 'rm-guide-shifts' : 'rm-guide-beds');
     const n = index + 1;
     const step = label || t('第 ' + n + ' 步', '第 ' + n + ' 步', 'Step ' + n);
@@ -1639,7 +1658,8 @@
   }
   function openDoc(slug, recordHistory = true) {
     if (recordHistory && slug !== docsSlug) {
-      docsHistory.push({slug: docsSlug, scroll: docsView.scrollTop});
+      const expanded = Array.from(docsBody.querySelectorAll('.rm-doc-extra'), el => el.hasAttribute('open'));
+      docsHistory.push({slug: docsSlug, scroll: docsView.scrollTop, expanded});
       if (docsHistory.length > 40) docsHistory.shift();
     }
     if (!slug) docsHistory = [];
@@ -1647,7 +1667,9 @@
     setDocsUrl(slug, slug ? '' : docsIssue);
     renderDocs(true);
     docsView.scrollTop = 0;
-    docsTitle.focus({preventScroll: true});
+    const answer = find('.rm-doc-extra[open]', docsBody);
+    if (answer) answer.scrollIntoView({block: 'start'});
+    (answer ? find('summary', answer) : docsTitle).focus({preventScroll: true});
   }
   function docsBack() {
     if (docsHistory.length) {
@@ -1655,6 +1677,7 @@
       docsSlug = entry.slug;
       setDocsUrl(docsSlug, docsSlug ? '' : docsIssue);
       renderDocs(true);
+      docsBody.querySelectorAll('.rm-doc-extra').forEach((el, i) => el.toggleAttribute('open', entry.expanded[i]));
       docsView.scrollTop = entry.scroll;
       docsTitle.focus({preventScroll: true});
       return true;
@@ -1697,7 +1720,9 @@
         const translated = guideSearchText(item.title.join(' '));
         const summary = guideSearchText(item.summary[L]);
         const keywords = guideSearchText(item.keywords);
-        const detail = guideSearchText([item.tip?.[L], ...item.steps.map(step => step[L])].join(' '));
+        const detail = guideSearchText([item.tip?.[L], ...item.steps.map(step => step[L]),
+          ...(item.extras || []).map(x => [x.title[L], x.body[L], ...x.queries].join(' '))].join(' '));
+        if (matchingExtra(item, terms)) score += 6;
         for (const term of terms) {
           if (title.includes(term)) score += 8;
           else if (keywords.includes(term)) score += 4;
@@ -1718,6 +1743,13 @@
       groups.get(item.group).push(item);
     }
     return groups;
+  }
+  function matchingExtra(article, terms) {
+    // A general search like "导出图片" should always open at step one.
+    if (!terms.length || !article.extras) return;
+    const query = terms.join(' ');
+    return article.extras.find(extra => extra.queries.includes(query) ||
+      extra.title.some(label => guideQuery(label) === query));
   }
   function guideHighlight(node, text, terms) {
     const lower = text.toLowerCase();
@@ -1769,21 +1801,39 @@
         const tip = document.createElement('div');
         tip.className = 'rm-doc-tip';
         tip.innerHTML = icon('about') + '<div><strong></strong><p></p></div>';
-        const title = article.tipTitle?.[L] || t('手机端提示', '手機端提示', 'Mobile tip');
+        const title = t('手机端提示', '手機端提示', 'Mobile tip');
         find('strong', tip).textContent = title;
         find('p', tip).textContent = article.tip[L];
         addGuideImage(tip, article, article.steps.length, title);
         wrap.append(tip);
       }
 
-      if (article.action && !localGuide) {
+      function addAction(parent, action) {
+        if (!action || localGuide) return;
         const cta = document.createElement('a');
         cta.className = 'rm-doc-cta';
-        guideAction(cta, article.action.href);
-        cta.textContent = article.action.label[L];
+        guideAction(cta, action.href);
+        cta.textContent = action.label[L];
         cta.insertAdjacentHTML('beforeend', icon('arrow'));
-        wrap.append(cta);
+        parent.append(cta);
       }
+      if (article.extras) {
+        const match = matchingExtra(article, guideQuery(docsQuery).split(/\s+/).filter(Boolean));
+        article.extras.forEach((extra, i) => {
+          const panel = document.createElement('details');
+          panel.className = 'rm-doc-acc rm-doc-extra';
+          panel.innerHTML = '<summary class="rm-doc-acc-head"><strong></strong>' + icon('chevron') +
+            '</summary><div><p></p></div>';
+          find('strong', panel).textContent = extra.title[L];
+          const content = find('div', panel);
+          find('p', content).textContent = extra.body[L];
+          addGuideImage(content, article, article.steps.length + i, extra.title[L]);
+          addAction(content, extra.action);
+          if (extra === match) panel.setAttribute('open', '');
+          wrap.append(panel);
+        });
+      }
+      addAction(wrap, article.action);
 
       const rel = (article.related || []).map(id => DOC_ARTICLES.find(a => a.id === id)).filter(Boolean);
       if (rel.length) {
@@ -2002,7 +2052,9 @@
           btn.className = 'rm-doc-item';
           btn.innerHTML = '<span><strong></strong><small></small></span>' + icon('chevron');
           guideHighlight(find('strong', btn), item.title[L], terms);
-          guideHighlight(find('small', btn), item.summary[L], terms);
+          const extra = matchingExtra(item, terms);
+          const format = item.format && terms.includes(item.format.toLowerCase()) ? ' · ' + item.format : '';
+          guideHighlight(find('small', btn), (extra ? extra.title[L] : item.summary[L]) + format, terms);
           btn.onclick = () => openDoc(item.id);
           cardList.append(btn);
         }

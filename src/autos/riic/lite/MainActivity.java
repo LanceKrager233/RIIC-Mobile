@@ -412,7 +412,7 @@ public final class MainActivity extends Activity {
         String uiVersion = ui == null ? version : org.json.JSONObject.quote(ui.versionName);
         if (script == null) { showError(R.string.failed_assets); return; }
         web.evaluateJavascript(script + keyboardOpen + "," + version + "," + uiVersion + ",'" +
-                usage.status() + "','" + offlineIcons.status() + "')", null);
+                usage.status() + "','" + offlineIcons.status() + "',false," + Documents.supportsAlbum() + ")", null);
         if (updates.testing() || cover.getVisibility() == View.VISIBLE) {
             // The initial page has its own 30 s deadline. Slow devices should
             // not fail early while React is still mounting. Keep the shorter
@@ -646,7 +646,7 @@ public final class MainActivity extends Activity {
                 String language = getResources().getConfiguration().getLocales().get(0).toLanguageTag();
                 String setup = "document.documentElement.lang=" + org.json.JSONObject.quote(language) + ";" + guideTheme();
                 view.evaluateJavascript(setup + mobileScript + "false," + version + "," + version +
-                        ",'unavailable','off',true)", ready -> {
+                        ",'unavailable','off',true," + Documents.supportsAlbum() + ")", ready -> {
                     if (!"true".equals(ready)) guideError(view);
                 });
             }

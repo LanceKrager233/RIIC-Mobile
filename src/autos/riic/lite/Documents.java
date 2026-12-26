@@ -46,6 +46,8 @@ final class Documents {
 
     boolean hasPrompt() { return saving || upload != null; }
 
+    static boolean supportsAlbum() { return Build.VERSION.SDK_INT >= 29; }
+
     private void toast(int message) {
         if (!activity.isDestroyed()) Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
     }
@@ -127,7 +129,7 @@ final class Documents {
                 || activity.isFinishing() || activity.isDestroyed()) return;
         Export file = queue.peek();
         saving = true;
-        if (Build.VERSION.SDK_INT >= 29 && file.type.startsWith("image/")) {
+        if (supportsAlbum() && file.type.startsWith("image/")) {
             chooseImageDestination(file);
         } else {
             chooseFile(file);

@@ -3815,7 +3815,14 @@ html[data-rm-ime] #rm-docs { bottom: 0; }
   width: 18px; height: 18px; flex: none; color: var(--rm-muted);
   transform: rotate(90deg); transition: transform 150ms ease;
 }
-.rm-doc-acc-head[aria-expanded="true"] svg { transform: rotate(-90deg); }
+.rm-doc-acc-head[aria-expanded="true"] svg, .rm-doc-extra[open] > summary svg { transform: rotate(-90deg); }
+.rm-doc-extra > summary { cursor: pointer; list-style: none; }
+.rm-doc-extra > summary::-webkit-details-marker { display: none; }
+.rm-doc-extra > div {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px;
+  border-top: 1px solid var(--rm-line); padding: 12px 14px;
+}
+.rm-doc-extra p { margin: 0; font-size: .9375rem; line-height: 1.65; overflow-wrap: anywhere; }
 .rm-doc-acc .rm-doc-list {
   border: 0; border-top: 1px solid var(--rm-line); border-radius: 0;
 }
@@ -3832,6 +3839,7 @@ html[data-rm-ime] #rm-docs { bottom: 0; }
 }
 .rm-doc-item > span { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .rm-doc-item strong { font-size: .9375rem; font-weight: 620; line-height: 1.4; overflow-wrap: anywhere; }
+.rm-doc-item strong, .rm-doc-head h2, .rm-doc-acc-head strong, .rm-doc-pager strong { text-wrap: balance; }
 .rm-doc-item mark {
   color: var(--rm-text); background: color-mix(in srgb, var(--rm-accent) 32%, transparent); border-radius: 3px;
 }
@@ -3887,7 +3895,7 @@ html[data-rm-page] footer.rm-site-links > .rm-site-toggle[aria-expanded="false"]
 }
 .rm-doc-steps li > p {
   margin: 0; flex: 1; min-width: 0; font-size: .9375rem; line-height: 1.7;
-  color: var(--rm-text); overflow-wrap: anywhere;
+  color: var(--rm-text); overflow-wrap: anywhere; text-wrap: pretty;
 }
 #rm-docs .rm-doc-steps li.rm-illustrated {
   display: grid; grid-template-columns: auto minmax(0,1fr); align-items: start; column-gap: 10px;
@@ -3905,14 +3913,20 @@ html[data-rm-page] footer.rm-site-links > .rm-site-toggle[aria-expanded="false"]
 .rm-guide-image svg { width: 18px; height: 18px; }
 /* Keep the zoom icon clear of Save, the room picker and the fifth lock. */
 .rm-guide-image.rm-guide-save { aspect-ratio: 3.5; }
-.rm-guide-image.rm-guide-album { aspect-ratio: 1.68; }
+.rm-guide-image.rm-guide-album { aspect-ratio: 2; }
 .rm-guide-image.rm-guide-shifts { aspect-ratio: 3.1; }
+.rm-guide-image:is(.rm-guide-choose, .rm-guide-export) { aspect-ratio: 6.35; min-height: 44px; }
+:is(.rm-guide-choose, .rm-guide-export) img { width: calc(100% - 38px); }
+:is(.rm-guide-choose, .rm-guide-export) > span {
+  right: 5px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px;
+}
+.rm-doc-steps li:has(.rm-guide-album) > p { text-wrap: balance; }
 :is(.rm-guide-save,.rm-guide-shifts,.rm-guide-beds) > span {
   top: 5px; bottom: auto; width: 28px; height: 28px;
 }
 /* The upper right of a bed card contains the destructive Clear control. */
 .rm-guide-beds > span { right: 44%; }
-#rm-docs button:focus-visible, .rm-guide-viewer button:focus-visible {
+#rm-docs button:focus-visible, .rm-doc-extra > summary:focus-visible, .rm-guide-viewer button:focus-visible {
   outline: 2px solid #3183da; outline-offset: -3px;
 }
 dialog.rm-guide-viewer[open] {

@@ -15,7 +15,7 @@ function parseAttrs(raw) {
   return attrs;
 }
 
-function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "zh-CN", workbenchArea = "", settings = null, preloadPref = null, savedIcons = null, saveData = false, offlineStatus = "off", popupPref = null, storageReadOnly = false, arrange = null, localGuide = false, documentUrl = "" } = {}) {
+function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "zh-CN", workbenchArea = "", settings = null, preloadPref = null, savedIcons = null, saveData = false, offlineStatus = "off", popupPref = null, storageReadOnly = false, arrange = null, localGuide = false, documentUrl = "", canSaveToAlbum } = {}) {
   const listeners = new Map();
   const addListener = (target, type, fn) => {
     let map = listeners.get(target);
@@ -557,7 +557,7 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
   });
 
   const fn = mobileScript.runInContext(ctx);
-  fn("/* css */", false, "1.5.1", "1.5.1", "off", offlineStatus, localGuide);
+  fn("/* css */", false, "1.5.1", "1.5.1", "off", offlineStatus, localGuide, canSaveToAlbum);
   const api = windowObj[Symbol.for("riic.mobile.ui")];
   return {
     api, docEl, body, loc, history, storageData, loadedImages, historyCalls, locationCalls, observers, sizes,
@@ -802,20 +802,90 @@ test("day and night instructions cover every bundled screenshot, including offli
   assert.deepEqual([...seen].sort(), readdirSync(dir).filter(name => name.endsWith(".png")).sort());
 });
 
-test("image guide shows the localized album and the Android folder picker", t => {
+test("image guide starts with the shift and keeps optional instructions collapsed", t => {
   const h = createDomHarness(t, { pathname: "/docs", search: "?guide=save-image" });
   const guide = h.body.querySelector(".rm-doc-article");
   assert.match(guide.querySelector("h2").textContent, /保存到相册/);
-  assert.match(guide.querySelector(".rm-doc-head p").textContent, /PNG/);
-  assert.equal(guide.querySelector(".rm-doc-cta").href, "/settings#riic-mobile-scheduling");
+  assert.equal(guide.querySelector(".rm-doc-head p").textContent, "每班存一张长图。");
   const steps = guide.querySelectorAll(".rm-doc-steps li");
   assert.equal(steps.length, 3);
+  assert.equal(steps[0].querySelector("p").textContent, "在「自动排班」里选好班次。");
+  assert.equal(steps[1].querySelector("p").textContent, "点「导出图片」。");
+  assert.ok(steps[0].querySelector(".rm-guide-choose img"));
+  assert.ok(steps[1].querySelector(".rm-guide-export img"));
   assert.equal(steps[2].querySelector("p").textContent, "点「保存到相册」，就能在手机相册里看到排班图。");
   assert.equal(steps[2].querySelector("img").src, "/.riic-mobile/guide/album.png");
-  const folder = guide.querySelector(".rm-doc-tip");
+  const [folder, range] = guide.querySelectorAll("details.rm-doc-extra");
+  assert.equal(guide.querySelector("details[open]"), null);
   assert.match(folder.textContent, /另存到文件夹.*选择文件夹.*保存/);
   assert.equal(folder.querySelector("img").src, "/.riic-mobile/guide/save-image.png");
   assert.doesNotMatch(folder.querySelector("button").ariaLabel, /第 4 步/);
+  assert.match(range.textContent, /维护中.*导出图片范围.*一班/);
+  assert.equal(range.querySelector("img").src, "/.riic-mobile/guide/settings.png");
+  assert.equal(range.querySelector(".rm-doc-cta").href, "/settings#riic-mobile-scheduling");
+});
+
+test("only direct searches open the matching save instructions, including offline", t => {
+  for (const localGuide of [true, false]) {
+    const h = createDomHarness(t, localGuide
+      ? { localGuide, documentUrl: "file:///android_asset/offline-guide.html" } : { pathname: "/docs" });
+    const root = h.body.querySelector("#rm-docs");
+    for (const [query, expected] of [["维护中", /导出图片范围/], ["重命名", /选择文件夹/], ["导出图片", null]]) {
+      const input = root.querySelector(".rm-doc-search input");
+      input.value = query;
+      input.dispatchEvent({ type: "input" });
+      root.querySelector(".rm-doc-item").click();
+      assert.match(root.querySelector(".rm-doc-head h2").textContent, /保存到相册/);
+      const open = root.querySelectorAll("details[open]");
+      assert.equal(open.length, expected ? 1 : 0);
+      if (expected) assert.match(open[0].textContent, expected);
+      if (localGuide) assert.equal(root.querySelector("a"), null);
+      root.querySelector("details").setAttribute("open", "");
+      root.scrollTop = 408;
+      root.querySelector(".rm-doc-rel .rm-doc-item").click();
+      assert.equal(h.api.back(), true);
+      assert.equal(root.querySelector("details").hasAttribute("open"), true);
+      assert.equal(root.scrollTop, 408);
+      assert.equal(h.api.back(), true);
+      assert.equal(root.querySelector(".rm-doc-search input").value, query);
+    }
+  }
+});
+
+test("folder-only devices get an accurate last step for both automatic and manual images", t => {
+  for (const localGuide of [true, false]) {
+    const h = createDomHarness(t, { canSaveToAlbum: false, localGuide,
+      ...(localGuide ? { documentUrl: "file:///android_asset/offline-guide.html" } : { pathname: "/docs" }) });
+    const root = h.body.querySelector("#rm-docs");
+    const input = root.querySelector(".rm-doc-search input");
+    input.value = "保存到相册";
+    input.dispatchEvent({ type: "input" });
+    root.querySelector(".rm-doc-item").click();
+    const guide = root.querySelector(".rm-doc-article");
+    assert.equal(guide.querySelector("h2").textContent, "保存排班图");
+    const last = guide.querySelectorAll(".rm-doc-steps li")[2];
+    assert.equal(last.querySelector("p").textContent, "选好文件夹，点「保存」。");
+    assert.match(last.querySelector("img").src, /\/save-image\.png$/);
+    assert.equal(guide.querySelectorAll("details").length, 1);
+    assert.doesNotMatch(guide.textContent, /保存到相册|另存到文件夹/);
+    guide.querySelectorAll(".rm-doc-rel .rm-doc-item")[1].click();
+    assert.match(root.querySelector(".rm-doc-steps").textContent, /作业图.*选好文件夹后点「保存」/);
+    assert.doesNotMatch(root.querySelector(".rm-doc-steps").textContent, /保存到相册/);
+  }
+});
+
+test("specific folder searches lead to the image instructions even when other guides mention folders", t => {
+  for (const [lang, query, label] of [["en", "folder", /Save to a folder/],
+    ["en", "under maintenance", /Under maintenance/], ["zh-TW", "維護中", /按鈕顯示/]]) {
+    const h = createDomHarness(t, { pathname: "/docs", lang });
+    const guide = h.body.querySelector("#rm-docs");
+    const field = guide.querySelector(".rm-doc-search input");
+    field.value = query;
+    field.dispatchEvent({ type: "input" });
+    guide.querySelector(".rm-doc-item").click();
+    assert.equal(h.loc.search, "?guide=save-image");
+    assert.match(guide.querySelector(".rm-doc-extra[open] summary").textContent, label);
+  }
 });
 
 test("theme changes swap album screenshots without resetting the guide, search or magnification", t => {
