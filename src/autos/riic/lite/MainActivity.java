@@ -5,6 +5,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -33,6 +35,7 @@ public final class MainActivity extends Activity {
     private static final Uri ORIGIN = Uri.parse("https://riic.autos");
     // The site waits for its session check before deciding whether to open sign-in.
     private static final String START = ORIGIN + "/?auth=signin";
+    private static final String OFFLINE_GUIDE = "file:///android_asset/offline-guide.html";
     private WebView web;
     private View cover;
     private boolean coverDark, pageDark;
@@ -110,14 +113,7 @@ public final class MainActivity extends Activity {
         });
         findViewById(R.id.browser).setOnClickListener(v -> openOutside(Uri.parse(START)));
         findViewById(R.id.guide_open).setOnClickListener(v -> openGuide());
-        findViewById(R.id.connection_help).setOnClickListener(v -> {
-            if (connectionHelp != null || isFinishing()) return;
-            connectionHelp = newPrompt().setTitle(R.string.connection_help)
-                    .setMessage(R.string.connection_steps)
-                    .setPositiveButton(android.R.string.ok, null)
-                    .setOnDismissListener(dialog -> connectionHelp = null)
-                    .show();
-        });
+        findViewById(R.id.connection_help).setOnClickListener(v -> showConnectionHelp(null));
         files = new Documents(this);
         coverDark = !getResources().getBoolean(R.bool.light_bars);
         applyBarTheme(coverDark);
@@ -266,6 +262,58 @@ public final class MainActivity extends Activity {
     // Resolve the panel and its action colors from the same palette.
     AlertDialog.Builder newPrompt() {
         return new AlertDialog.Builder(this, pageDark ? R.style.PromptDark : R.style.PromptLight);
+    }
+
+    private void showConnectionHelp(Bundle state) {
+        if (connectionHelp != null || isFinishing()) return;
+        connectionHelp = newPrompt().setTitle(R.string.connection_help)
+                .setMessage(R.string.connection_steps)
+                .setPositiveButton(android.R.string.ok, null)
+                .setOnDismissListener(dialog -> {
+                    if (connectionHelp == dialog) connectionHelp = null;
+                })
+                .show();
+        if (state != null) connectionHelp.onRestoreInstanceState(state);
+    }
+
+    // uiMode is handled in place. Only the cover and local reader follow Android
+    // directly. The live workbench may have an explicit light or dark preference.
+    @Override public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        boolean dark = !getResources().getBoolean(R.bool.light_bars);
+        if (coverDark == dark || cover == null) return;
+        coverDark = dark;
+        int paper = getColor(R.color.plate);
+        int ink = getColor(R.color.ink);
+        cover.setBackgroundColor(paper);
+        for (int id : new int[]{R.id.cover_title, R.id.percentage, R.id.browser, R.id.guide_open}) {
+            ((TextView) findViewById(id)).setTextColor(ink);
+        }
+        for (int id : new int[]{R.id.message, R.id.failure, R.id.connection_help}) {
+            ((TextView) findViewById(id)).setTextColor(getColor(R.color.muted));
+        }
+        TextView retry = findViewById(R.id.retry);
+        retry.setTextColor(paper);
+        retry.setBackgroundTintList(ColorStateList.valueOf(ink));
+        progress.setProgressBackgroundTintList(ColorStateList.valueOf(getColor(R.color.track)));
+        if (pageReady || cover.getVisibility() != View.VISIBLE) return;
+        applyBarTheme(dark);
+        if (guide != null) {
+            ((View) guide.getParent()).setBackgroundColor(paper);
+            ((TextView) findViewById(R.id.guide_close)).setTextColor(ink);
+            guide.setBackgroundColor(paper);
+            if (OFFLINE_GUIDE.equals(guide.getUrl())) guide.evaluateJavascript(guideTheme(), null);
+        }
+        if (connectionHelp != null && connectionHelp.isShowing()) {
+            Bundle state = connectionHelp.onSaveInstanceState();
+            connectionHelp.dismiss();
+            connectionHelp = null;
+            showConnectionHelp(state);
+        }
+    }
+
+    private String guideTheme() {
+        return "document.documentElement.classList.toggle('dark'," + coverDark + ");";
     }
 
     // Rotation is handled in-place to preserve the site and any open draft.
@@ -584,7 +632,6 @@ public final class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setDomStorageEnabled(false);
         settings.setJavaScriptEnabled(true);
-        final String url = "file:///android_asset/offline-guide.html";
         viewer.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return true;
@@ -592,13 +639,12 @@ public final class MainActivity extends Activity {
 
             @Override public void onPageFinished(WebView view, String loaded) {
                 if (guide != view || isDestroyed()) return;
-                if (!url.equals(loaded) || !url.equals(view.getUrl())) {
+                if (!OFFLINE_GUIDE.equals(loaded) || !OFFLINE_GUIDE.equals(view.getUrl())) {
                     guideError(view);
                     return;
                 }
                 String language = getResources().getConfiguration().getLocales().get(0).toLanguageTag();
-                String setup = "document.documentElement.lang=" + org.json.JSONObject.quote(language)
-                        + ";document.documentElement.classList.toggle('dark'," + coverDark + ");";
+                String setup = "document.documentElement.lang=" + org.json.JSONObject.quote(language) + ";" + guideTheme();
                 view.evaluateJavascript(setup + mobileScript + "false," + version + "," + version +
                         ",'unavailable','off',true)", ready -> {
                     if (!"true".equals(ready)) guideError(view);
@@ -612,7 +658,7 @@ public final class MainActivity extends Activity {
         cover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         root.addView(panel);
         viewer.requestFocus();
-        viewer.loadUrl(url);
+        viewer.loadUrl(OFFLINE_GUIDE);
     }
 
     private void guideError(WebView viewer) {

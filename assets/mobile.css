@@ -3925,12 +3925,19 @@ dialog.rm-guide-viewer[open] {
   display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 4px 6px 4px 14px;
   background: #191b1f; border-bottom: 1px solid #32363c;
 }
-.rm-guide-viewer strong { flex: 1; font-size: .875rem; line-height: 1.35; overflow-wrap: anywhere; }
+.rm-guide-viewer strong { flex: 1; font-size: .875rem; line-height: 1.35; overflow-wrap: anywhere; text-wrap: balance; }
 .rm-guide-viewer button {
   width: 44px; height: 44px; display: grid; place-items: center; flex: none; font-weight: 620;
   color: white; border-radius: 12px; background: #32363c; touch-action: manipulation;
 }
-.rm-guide-viewer [aria-pressed] { width: auto; min-width: 44px; padding-inline: 8px; font-size: .875rem; }
+/* Android text zoom may enlarge glyphs without changing em-based widths. */
+.rm-guide-viewer [aria-pressed] {
+  width: auto; min-width: 44px; padding-inline: 8px; font-size: .875rem; white-space: nowrap;
+}
+.rm-guide-viewer [aria-pressed] > span { grid-area: 1 / 1; }
+.rm-guide-viewer [aria-pressed]::before {
+  grid-area: 1 / 1; content: attr(data-size-label); visibility: hidden;
+}
 .rm-guide-viewer [aria-pressed="true"] { background: var(--rm-accent); color: #191b1f; }
 .rm-guide-pan { display: flex; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; container-type: size; }
 .rm-guide-pan img { display: block; margin: auto; flex: none; width: auto; height: auto; max-width: 100%; max-height: 100%; cursor: zoom-in; }

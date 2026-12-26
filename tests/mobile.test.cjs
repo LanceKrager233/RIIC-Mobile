@@ -473,7 +473,7 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
   const observers = [];
   class MutationObserver {
     constructor(cb) { this.cb = cb; observers.push(this); }
-    observe() {}
+    observe(target, options) { this.target = target; this.options = options; }
     disconnect() {}
   }
 
@@ -816,6 +816,69 @@ test("image guide shows the localized album and the Android folder picker", t =>
   assert.match(folder.textContent, /另存到文件夹.*选择文件夹.*保存/);
   assert.equal(folder.querySelector("img").src, "/.riic-mobile/guide/save-image.png");
   assert.doesNotMatch(folder.querySelector("button").ariaLabel, /第 4 步/);
+});
+
+test("theme changes swap album screenshots without resetting the guide, search or magnification", t => {
+  for (const localGuide of [true, false]) {
+    const h = createDomHarness(t, localGuide
+      ? { documentUrl: "file:///android_asset/offline-guide.html", localGuide, storageReadOnly: true }
+      : { pathname: "/docs" });
+    const root = h.body.querySelector("#rm-docs");
+    const search = root.querySelector(".rm-doc-search input");
+    search.value = "第 2 班排班图 (1).png";
+    search.dispatchEvent({ type: "input" });
+    root.querySelector(".rm-doc-item").click();
+    const shot = root.querySelectorAll(".rm-doc-steps li")[2].querySelector("img");
+    root.scrollTop = 532;
+    shot.naturalWidth = 720;
+    shot.parentElement.click();
+    const dialog = h.body.querySelector("dialog.rm-guide-viewer[open]");
+    const pan = dialog.querySelector(".rm-guide-pan");
+    const image = pan.querySelector("img");
+    const zoom = dialog.querySelector("[aria-pressed]");
+    const heading = dialog.querySelector("strong");
+    const resize = h.sizes.get(dialog);
+    dialog.clientWidth = pan.clientWidth = 320;
+    dialog.clientHeight = 615;
+    pan.clientHeight = 563;
+    heading.offsetHeight = 190;
+    image.naturalWidth = 720;
+    image.getBoundingClientRect = () => ({ width: 260, height: 563 });
+    pan.getBoundingClientRect = () => ({ width: pan.clientWidth, height: pan.clientHeight });
+    image.onload();
+    assert.equal(heading.textContent, "第 3 步");
+    assert.match(dialog.getAttribute("aria-label"), /保存到相册/);
+    zoom.click();
+    pan.scrollTop = 143;
+    pan.scrollLeft = 45;
+    for (const dark of [true, false]) {
+      h.docEl.classList.toggle("dark", dark);
+      for (const obs of h.observers) {
+        if (obs.target === h.docEl && obs.options.attributeFilter?.includes("class")) {
+          obs.cb([{ target: h.docEl, type: "attributes", attributeName: "class" }]);
+        }
+      }
+      image.onload?.();
+      resize();
+      const base = localGuide ? "file:///android_asset/guide/" : "/.riic-mobile/guide/";
+      assert.equal(shot.src, base + (dark ? "album-night.png" : "album.png"));
+      assert.equal(image.src, shot.src);
+      assert.equal(image.isConnected, true);
+      assert.equal(zoom.getAttribute("aria-pressed"), "true");
+      assert.deepEqual([pan.scrollTop, pan.scrollLeft, root.scrollTop], [143, 45, 532]);
+    }
+    dialog.clientWidth = pan.clientWidth = 615;
+    dialog.clientHeight = 320;
+    pan.clientHeight = 268;
+    heading.offsetHeight = 40;
+    resize();
+    assert.match(heading.textContent, /保存到相册/);
+    assert.equal(image.style.width, "615px");
+    assert.equal(h.api.back(), true);
+    assert.equal(h.sizes.has(dialog), false);
+    assert.equal(h.api.back(), true);
+    assert.equal(root.querySelector(".rm-doc-search input").value, search.value);
+  }
 });
 
 test("opening help from Me leaves the current draft, history and profile scroll in place", t => {

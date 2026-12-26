@@ -112,6 +112,7 @@
     docsIssueScroll = null;
     openDoc('', false);
   };
+  new MutationObserver(reflectTheme).observe(root, {attributes:true, attributeFilter:['class']});
   if (localGuide) {
     root.dataset.rmPage = 'docs';
     find('#rm-nav', surface).remove();
@@ -295,9 +296,12 @@
   }
 
   function reflectTheme() {
-    find('#rm-dark-switch', options)?.setAttribute('aria-checked', String(root.classList.contains('dark')));
+    if (!localGuide) find('#rm-dark-switch', options)?.setAttribute('aria-checked', String(root.classList.contains('dark')));
+    // Keep the reader, its scroll position and any enlarged image in place.
+    if (!docsView.hidden) {
+      for (const img of surface.querySelectorAll('img[data-rm-guide-file]')) setGuideImage(img, img.dataset.rmGuideFile);
+    }
   }
-  new MutationObserver(reflectTheme).observe(root, {attributes:true, attributeFilter:['class']});
 
   function offlineIcons(status) {
     const changed = status !== offlineStatus;
@@ -1449,20 +1453,31 @@
     viewer.remove();
     return true;
   }
-  function viewGuideImage(src, caption, position, horizontal) {
+  function setGuideImage(img, file) {
+    const night = root.classList.contains('dark') && file !== 'sample' && file !== 'dark';
+    const base = localGuide ? 'file:///android_asset/guide/' : '/.riic-mobile/guide/';
+    const src = base + file + (night ? '-night' : '') + '.png';
+    if (img.getAttribute('src') === src) return;
+    img.dataset.rmGuideFile = file;
+    img.src = src;
+  }
+  function viewGuideImage(file, caption, step, position, horizontal) {
     if (zoomView) return;
     const viewer = document.createElement('dialog');
     viewer.className = 'rm-guide-viewer';
     viewer.setAttribute('aria-label', caption);
-    viewer.innerHTML = '<div><strong></strong><button type="button" aria-pressed="false">2×</button>' +
+    viewer.innerHTML = '<div><strong></strong><button type="button" aria-pressed="false"><span>2×</span></button>' +
       '<button type="button" autofocus>' + icon('close') + '</button></div>' +
       '<div class="rm-guide-pan"><img alt=""></div>';
-    find('strong', viewer).textContent = caption;
+    const heading = find('strong', viewer);
+    heading.textContent = caption;
     const pan = find('.rm-guide-pan', viewer);
     const img = find('img', pan);
-    img.src = src;
+    setGuideImage(img, file);
     img.alt = caption;
     const zoom = find('[aria-pressed]', viewer);
+    const zoomText = find('span', zoom);
+    zoom.dataset.sizeLabel = t('全图', '全圖', 'Fill');
     const zoomLabel = t('放大两倍', '放大兩倍', 'Zoom to 2×');
     zoom.ariaLabel = zoomLabel;
     const exit = find('[autofocus]', viewer);
@@ -1476,7 +1491,7 @@
       img.style.removeProperty('width');
       const area = pan.getBoundingClientRect();
       zoom.setAttribute('aria-pressed', String(expanded));
-      zoom.textContent = expanded ? t('全图','全圖','Fit') : wide ? t('适宽','適寬','Fill') : '2×';
+      zoomText.textContent = expanded ? t('全图','全圖','Fit') : wide ? t('适宽','適寬','Fill') : '2×';
       zoom.ariaLabel = expanded ? t('恢复全图', '恢復全圖', 'Fit to screen') :
         wide ? t('按屏幕宽度显示', '依螢幕寬度顯示', 'Fit to width') : zoomLabel;
       if (expanded) {
@@ -1488,8 +1503,15 @@
         pan.scrollTo(0, 0);
       }
     }
+    let fittedWidth, fittedHeight;
     function fitScreen() {
       if (!img.naturalWidth || zoomView !== viewer) return;
+      const {clientWidth: width, clientHeight: height} = viewer;
+      if (width && width === fittedWidth && height === fittedHeight) return;
+      fittedWidth = width;
+      fittedHeight = height;
+      heading.textContent = caption;
+      if (height && heading.offsetHeight > height / 4) heading.textContent = step;
       wide = pan.clientWidth > pan.clientHeight;
       scale(wide);
     }
@@ -1502,10 +1524,11 @@
     surface.append(viewer);
     zoomView = viewer;
     viewer.showModal();
-    img.onload = fitScreen;
+    // Both themes have the same dimensions. Fit on first load or resize only.
+    img.onload = () => { img.onload = null; fitScreen(); };
     if (typeof ResizeObserver !== 'undefined') {
       zoomResize = new ResizeObserver(fitScreen);
-      zoomResize.observe(pan);
+      zoomResize.observe(viewer);
     }
     fitScreen();
   }
@@ -1520,18 +1543,17 @@
     if (file === 'album') button.classList.add('rm-guide-album');
     if (article.id === 'dorm-beds') button.classList.add(file === 'bed-room' ? 'rm-guide-shifts' : 'rm-guide-beds');
     const n = index + 1;
-    const caption = (label || t('第 ' + n + ' 步', '第 ' + n + ' 步', 'Step ' + n)) + ' · ' + article.title[lang()];
+    const step = label || t('第 ' + n + ' 步', '第 ' + n + ' 步', 'Step ' + n);
+    const caption = step + ' · ' + article.title[lang()];
     button.ariaLabel = t('查看截图', '查看螢幕截圖', 'View screenshot') + ' ' + caption;
     button.setAttribute('aria-haspopup','dialog');
     button.innerHTML = '<img alt="" loading="lazy" decoding="async"><span>' + icon('enlarge') + '</span>';
     const img = find('img', button);
     img.style.objectPosition = 'center ' + position + '%';
     img.onerror = () => button.remove();
-    const night = root.classList.contains('dark') && file !== 'sample' && file !== 'dark';
-    const base = localGuide ? 'file:///android_asset/guide/' : '/.riic-mobile/guide/';
-    img.src = base + file + (night ? '-night' : '') + '.png';
+    setGuideImage(img, file);
     button.onclick = () => {
-      if (img.naturalWidth) viewGuideImage(img.src, caption, position, horizontal);
+      if (img.naturalWidth) viewGuideImage(file, caption, step, position, horizontal);
     };
     item.classList.add('rm-illustrated');
     item.append(button);
