@@ -561,6 +561,7 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
   const api = windowObj[Symbol.for("riic.mobile.ui")];
   return {
     api, docEl, body, loc, history, storageData, loadedImages, historyCalls, locationCalls, observers, sizes,
+    popstate() { dispatch(windowObj, { type: "popstate" }); },
     resizeWithFocus(field) {
       documentObj.activeElement = field;
       dispatch(windowObj, { type: "resize" });
@@ -978,6 +979,71 @@ test("opening help from Me leaves the current draft, history and profile scroll 
   assert.equal(guide.hidden, true);
   assert.equal(profile.hidden, true);
   assert.equal(h.body.querySelector("[data-app-scroll-area]"), area);
+});
+
+test("Back from settings resumes the original guide and its expanded instructions only when opened there", t => {
+  for (const original of ["manual", "settings"]) {
+    const pathname = "/" + original;
+    const h = createDomHarness(t, { pathname, workbenchArea: original, arrange({area}) {
+      area.insertAdjacentHTML("beforeend", '<button data-primary-navigation-page="settings"></button>' +
+        '<div data-user-settings-page><section data-settings-group="scheduling"><h3>排班与导出</h3>' +
+        '<p>说明</p><div><button>setting</button></div></section></div>');
+    } });
+    const area = h.body.querySelector("[data-app-scroll-area]");
+    const docs = h.body.querySelector("#rm-docs");
+    const profile = h.body.querySelector("#rm-profile");
+    const link = area.querySelector("[data-primary-navigation-page]");
+    link.onclick = () => {
+      h.loc.pathname = "/settings";
+      area.dataset.appScrollArea = "settings";
+      h.observers.find(obs => obs.target === area && obs.options.attributeFilter.includes("data-app-scroll-area")).cb([]);
+    };
+    function leaveSettings() {
+      assert.equal(h.docEl.dataset.rmPage, "settings");
+      assert.equal(docs.hidden, true);
+      assert.equal(h.api.back(), true);
+      if (original !== "settings") {
+        assert.deepEqual(h.historyCalls.at(-1), ["back"]);
+        h.loc.pathname = pathname;
+        area.dataset.appScrollArea = original;
+        h.popstate();
+      }
+    }
+    h.body.querySelector("#rm-me").click();
+    profile.scrollTop = 546;
+    h.body.querySelector("#rm-open-guide").click();
+    const input = docs.querySelector(".rm-doc-search input");
+    input.value = "第 2 班排班图.png";
+    input.dispatchEvent({ type: "input" });
+    docs.querySelector(".rm-doc-item").click();
+    const details = docs.querySelectorAll("details")[1];
+    details.setAttribute("open", "");
+    docs.scrollTop = 713;
+    // An account refresh may temporarily shorten the list underneath the reader.
+    profile.scrollTop = 74;
+    details.querySelector(".rm-doc-cta").click();
+    leaveSettings();
+    assert.equal(profile.hasAttribute("inert"), true);
+    assert.equal(docs.hidden, false);
+    assert.equal(docs.scrollTop, 713);
+    assert.match(docs.querySelector("details[open] summary").textContent, /维护中/);
+    profile.scrollTop = 87;
+    assert.equal(h.api.back(), true);
+    assert.equal(docs.querySelector(".rm-doc-search input").value, input.value);
+    assert.equal(h.api.back(), true);
+    assert.equal(h.api.back(), true);
+    assert.equal(docs.hidden, true);
+    assert.equal(profile.hidden, false);
+    assert.equal(profile.scrollTop, 546);
+    const row = profile.querySelectorAll("button.rm-row").find(el => el.textContent === "排班与导出");
+    row.click();
+    leaveSettings();
+    assert.equal(docs.hidden, true);
+    assert.equal(profile.hidden, false);
+    assert.equal(profile.hasAttribute("inert"), false);
+    assert.equal(h.loc.pathname, pathname);
+    assert.doesNotMatch(JSON.stringify([h.historyCalls, ...h.storageData]), /排班图/);
+  }
 });
 
 test("guide answers follow the selected question, with separate Back steps for answer and search", t => {

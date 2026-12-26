@@ -102,7 +102,7 @@
   const docsBody = find('#rm-docs-body', docsView);
   const { DOC_GROUPS, DOC_ARTICLES, DOC_ISSUES, DOC_SLUG_MAP, DOC_ISSUE_MAP, webArticles, guideScreens } = guideCatalog();
   let zoomView = null, zoomResize = null;
-  let profileGuide = false;
+  let profileGuide = false, settingsReader = null;
   let docsRendered = false, docsLocale = -1, docsSlug = '', docsQuery = '', docsHistory = [];
   let docsIssue = '', docsIssueScroll = null, autoIssue = true;
   const docsOpenGroups = new Set();
@@ -282,7 +282,7 @@
       usage(usageStatus);
     }
     const help = group(t('帮助与关于', '說明與關於', 'Help & information'));
-    const guide = row(help, 'guide', t('使用指南','使用指南','User guide'), openProfileGuide);
+    const guide = row(help, 'guide', t('使用指南','使用指南','User guide'), () => openProfileGuide());
     guide.id = 'rm-open-guide';
     guide.setAttribute('aria-controls', 'rm-docs');
     row(help, 'history', t('更新日志','更新日誌','Changelog'), '/changelog');
@@ -1579,18 +1579,24 @@
   }
   // Reading from Me keeps the live workbench and unsaved editor mounted.
   // A real /docs deep link still has independent URL and Back behavior.
-  function openProfileGuide() {
+  function openProfileGuide(saved) {
     if (profileGuide || profile.hidden) return;
     profileGuide = true;
     profile.setAttribute('inert', '');
     docsView.hidden = false;
-    docsOpenGroups.clear();
-    docsHistory = [];
-    docsSlug = docsQuery = docsIssue = '';
-    docsIssueScroll = null;
+    if (!saved) {
+      // Keep the position from before the guide opened. The inactive profile
+      // can shrink while its account card is reloading after a settings visit.
+      profileScroll = pendingScroll || profile.scrollTop;
+      docsOpenGroups.clear();
+      docsHistory = [];
+      docsSlug = docsQuery = docsIssue = '';
+      docsIssueScroll = null;
+    }
     pageNavigation();
     renderDocs(true);
-    docsView.scrollTop = 0;
+    if (saved) restoreGuidePosition(saved);
+    else docsView.scrollTop = 0;
     docsTitle.focus({preventScroll:true});
   }
   function closeProfileGuide(refocus = true) {
@@ -1601,6 +1607,8 @@
     docsRendered = false;
     docsBody.replaceChildren();
     profile.removeAttribute('inert');
+    pendingScroll = profileScroll;
+    restoreProfileScroll();
     if (refocus) find('#rm-open-guide', options)?.focus({preventScroll:true});
     schedule();
   }
@@ -1620,6 +1628,9 @@
       })[href];
       if (!target || (target !== page && !originalMenu() && !find('[data-primary-navigation-page="' + target + '"]'))) return;
       event.preventDefault();
+      // Keep reading state only for the in-app settings round trip. Do not
+      // put searches or the current article in the URL or persistent storage.
+      if (target === 'settings') settingsReader = guidePosition();
       closeProfileGuide(false);
       if (target === 'settings') openSettings(href.includes('#') ? 'scheduling' : 'top');
       else if (target === 'skland') openSkland('/skland');
@@ -1656,10 +1667,17 @@
       history.replaceState(history.state, '', nextUrl);
     } catch {}
   }
+  function guidePosition() {
+    return {slug: docsSlug, scroll: docsView.scrollTop,
+      expanded: Array.from(docsBody.querySelectorAll('.rm-doc-extra'), el => el.hasAttribute('open'))};
+  }
+  function restoreGuidePosition(entry) {
+    docsBody.querySelectorAll('.rm-doc-extra').forEach((el, i) => el.toggleAttribute('open', entry.expanded[i]));
+    docsView.scrollTop = entry.scroll;
+  }
   function openDoc(slug, recordHistory = true) {
     if (recordHistory && slug !== docsSlug) {
-      const expanded = Array.from(docsBody.querySelectorAll('.rm-doc-extra'), el => el.hasAttribute('open'));
-      docsHistory.push({slug: docsSlug, scroll: docsView.scrollTop, expanded});
+      docsHistory.push(guidePosition());
       if (docsHistory.length > 40) docsHistory.shift();
     }
     if (!slug) docsHistory = [];
@@ -1677,8 +1695,7 @@
       docsSlug = entry.slug;
       setDocsUrl(docsSlug, docsSlug ? '' : docsIssue);
       renderDocs(true);
-      docsBody.querySelectorAll('.rm-doc-extra').forEach((el, i) => el.toggleAttribute('open', entry.expanded[i]));
-      docsView.scrollTop = entry.scroll;
+      restoreGuidePosition(entry);
       docsTitle.focus({preventScroll: true});
       return true;
     }
@@ -2345,7 +2362,7 @@
     if (!show) closeProfileGuide(false);
     if (show === !profile.hidden) return;
     if (!show) {
-      profileScroll = profile.scrollTop;
+      profileScroll = pendingScroll || profile.scrollTop;
       pendingScroll = 0;
     }
     root.toggleAttribute('data-rm-profile', show);
@@ -2353,6 +2370,8 @@
     current(plan, !show && isSchedule(page));
     current(me, show || isMine(page));
     if (show) {
+      const saved = resume && settingsReader;
+      settingsReader = null;
       profile.scrollTop = 0;
       pendingScroll = resume ? profileScroll : 0;
       title.focus({preventScroll: true});
@@ -2360,6 +2379,7 @@
       reflectPreload();
       checkSkland();
       refresh();
+      if (saved) openProfileGuide(saved);
     } else clearInfo();
   }
 
@@ -2389,6 +2409,7 @@
   }
   plan.onclick = () => {
     if (publicPages.includes(page)) return home(false);
+    settingsReader = null;
     originPage = '';
     settingsTarget = '';
     const wasProfile = !profile.hidden;
@@ -3105,11 +3126,12 @@
       else root.removeAttribute('data-rm-page');
       if (page === 'docs') {
         initDocsFromLocation();
-      } else {
+      } else if (!profileGuide) {
         closeGuideImage();
         docsView.hidden = true;
         docsRendered = false;
       }
+      if (page && page !== 'settings') settingsReader = null;
       if (isSchedule(page) && location.hash === mineHash) {
         history.replaceState(history.state, '', location.pathname + location.search);
         setProfile(true);
@@ -3121,7 +3143,7 @@
     }
     const changed = locale !== lang();
     if (changed) { locale = lang(); labels(); }
-    if (profileGuide && changed) renderDocs(true);
+    if (profileGuide && changed) renderDocs(false);
     if (page === 'docs') {
       docsView.hidden = false;
       renderDocs(changed || pageChanged || !docsRendered);
