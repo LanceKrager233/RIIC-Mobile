@@ -846,6 +846,40 @@ test("opening help from Me leaves the current draft, history and profile scroll 
   assert.equal(h.body.querySelector("[data-app-scroll-area]"), area);
 });
 
+test("guide answers follow the selected question, with separate Back steps for answer and search", t => {
+  const h = createDomHarness(t, { pathname: "/docs" });
+  const root = h.body.querySelector("#rm-docs");
+  const input = root.querySelector(".rm-doc-search input");
+  input.value = "排班";
+  input.dispatchEvent({ type: "input" });
+  const buttons = () => root.querySelectorAll(".rm-doc-issue-btn");
+  assert.ok(buttons().length > 1);
+  root.scrollTop = 126;
+  buttons()[0].click();
+  const selected = buttons()[0];
+  const solution = root.querySelector(".rm-doc-solution");
+  assert.equal(selected.nextElementSibling, solution);
+  assert.equal(selected.getAttribute("aria-controls"), solution.id);
+  assert.equal(solution.getAttribute("aria-labelledby"), selected.id);
+  assert.equal(selected.getAttribute("aria-expanded"), "true");
+  root.scrollTop = 273;
+  buttons()[1].click();
+  assert.equal(buttons()[0].getAttribute("aria-expanded"), "false");
+  assert.equal(buttons()[1].nextElementSibling, root.querySelector(".rm-doc-solution"));
+  assert.equal(h.api.back(), true);
+  assert.equal(root.querySelector(".rm-doc-solution"), null);
+  assert.equal(root.scrollTop, 126);
+  assert.equal(root.querySelector(".rm-doc-search input").value, "排班");
+  assert.equal(h.api.back(), true);
+  assert.equal(root.querySelector(".rm-doc-search input").value, "");
+  assert.equal(root.scrollTop, 0);
+  buttons()[4].click();
+  root.scrollTop = 187;
+  buttons()[4].click();
+  assert.equal(root.querySelector(".rm-doc-solution"), null);
+  assert.equal(root.scrollTop, 0);
+});
+
 test("guide search narrows topics, can collapse a single suggested issue and clears stale links", t => {
   const h = createDomHarness(t, { pathname: "/docs/faq", search: "?issue=busy" });
   const input = h.body.querySelector(".rm-doc-search input");

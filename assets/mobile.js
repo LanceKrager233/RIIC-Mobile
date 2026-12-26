@@ -104,12 +104,12 @@
   let zoomView = null, zoomResize = null;
   let profileGuide = false;
   let docsRendered = false, docsLocale = -1, docsSlug = '', docsQuery = '', docsHistory = [];
-  let docsIssue = '', docsIssueUserPicked = false, autoIssue = true;
+  let docsIssue = '', docsIssueScroll = null, autoIssue = true;
   const docsOpenGroups = new Set();
   docsHomeBtn.onclick = () => {
     docsIssue = '';
     docsQuery = '';
-    docsIssueUserPicked = false;
+    docsIssueScroll = null;
     openDoc('', false);
   };
   if (localGuide) {
@@ -1063,9 +1063,9 @@
         steps: [
           ['登录已验证的网站账号，在「配置 Box 与布局」的第 1 步点「MAA」，按提示导入干员数据。', '登入已驗證的網站帳號，在「配置 Box 與佈局」的第 1 步點「MAA」，依提示匯入幹員資料。', 'Sign in with a verified account, tap MAA in step 1 of Box & Layout and follow the prompts to import operators.'],
           ['在「手动排班」点「导入排班文件」。已经开始编辑的话，先打开「更多工具」。', '在「手動排班」點「匯入排班檔案」。已經開始編輯的話，先開啟「更多工具」。', 'To import a MAA or Mower schedule, select Import schedule file in Manual. If already editing, look under More tools.'],
-          ['选好保存位置，点「保存」。有多个周期，就逐份保存。', '選好儲存位置，點「儲存」。有多個週期，就逐份儲存。', 'When exporting, choose a folder and filename, then tap Save. Save each cycle separately. Each file can be up to 8 MiB.']
+          ['点「导出到 MAA」，选好位置再点「保存」。有多个周期就逐份保存。', '點「匯出到 MAA」，選好位置再點「儲存」。有多個週期就逐份儲存。', 'Tap Export to MAA, choose a folder, then tap Save. Save each cycle separately.']
         ],
-        tip: ['每个文件最多 8 MB。想保存排班图，点「导出图片」。', '每個檔案最多 8 MB。想儲存排班圖，點「匯出圖片」。', 'Choose a file in the system picker for schedule imports and exports. On Android 10 or later, you can also save images to your gallery.'],
+        tip: ['导出的文件每份最多 8 MB。想保存排班图，点「导出图片」。', '匯出的檔案每份最多 8 MB。想儲存排班圖，點「匯出圖片」。', 'Each export can be up to 8 MiB. Tap Export image to save a picture of your schedule.'],
         action: {href: '/manual', label: ['打开手动排班', '開啟手動排班', 'Open Manual Schedule']},
         related: ['first-import', 'manual-schedule', 'save-image']
       },
@@ -1546,7 +1546,7 @@
     docsOpenGroups.clear();
     docsHistory = [];
     docsSlug = docsQuery = docsIssue = '';
-    docsIssueUserPicked = false;
+    docsIssueScroll = null;
     pageNavigation();
     renderDocs(true);
     docsView.scrollTop = 0;
@@ -1598,7 +1598,7 @@
     docsOpenGroups.clear();
     docsHistory = [];
     docsQuery = '';
-    docsIssueUserPicked = false;
+    docsIssueScroll = null;
     if (mappedIssue && (rawSlug === 'faq' || rawSlug === 'faq-box-not-applied' || rawSlug === 'faq-saved-box' || rawSlug === 'faq-sync' || rawSlug === 'faq-busy' || issueParam)) {
       docsSlug = '';
       docsIssue = mappedIssue;
@@ -1637,20 +1637,21 @@
       docsTitle.focus({preventScroll: true});
       return true;
     }
+    if (!docsSlug && docsIssueScroll !== null) {
+      const scroll = docsIssueScroll;
+      docsIssueScroll = null;
+      docsIssue = '';
+      setDocsUrl('', '');
+      renderDocs(true);
+      docsView.scrollTop = scroll;
+      return true;
+    }
     if (!docsSlug && docsQuery) {
       docsQuery = '';
       docsIssue = '';
-      docsIssueUserPicked = false;
       setDocsUrl('', '');
       renderDocs(true);
       docsView.scrollTop = 0;
-      return true;
-    }
-    if (!docsSlug && docsIssue && docsIssueUserPicked) {
-      docsIssue = '';
-      docsIssueUserPicked = false;
-      setDocsUrl('', '');
-      renderDocs(true);
       return true;
     }
     return false;
@@ -1874,15 +1875,30 @@
           b.type = 'button';
           b.className = 'rm-doc-issue-btn';
           const pressed = activeIssue?.id === issue.id;
+          b.id = 'rm-doc-issue-' + issue.id;
           b.setAttribute('aria-pressed', String(pressed));
+          b.setAttribute('aria-expanded', String(pressed));
+          if (pressed) b.setAttribute('aria-controls', 'rm-doc-answer');
           b.textContent = issue.label[L];
           b.onclick = () => {
+            const scroll = docsIssueScroll ?? docsView.scrollTop;
             docsIssue = pressed ? '' : issue.id;
             autoIssue = false;
-            docsIssueUserPicked = !!docsIssue;
+            docsIssueScroll = pressed ? null : scroll;
             setDocsUrl('', docsIssue);
             renderIndex();
-            listHost.querySelectorAll('.rm-doc-issue-btn')[matchedIssues.indexOf(issue)]?.focus({preventScroll: true});
+            const button = find('#' + b.id, listHost);
+            button.focus({preventScroll: true});
+            if (pressed) {
+              docsView.scrollTop = scroll;
+              return;
+            }
+            // Keep the question visible above its answer, even under the sticky search bar.
+            const top = Math.max(docsHeader.getBoundingClientRect().bottom, searchRow.getBoundingClientRect().bottom);
+            if (button.getBoundingClientRect().top < top ||
+                button.nextElementSibling.getBoundingClientRect().bottom > docsView.getBoundingClientRect().bottom) {
+              button.scrollIntoView({block: 'start', behavior: 'instant'});
+            }
           };
           pills.append(b);
         }
@@ -1890,7 +1906,9 @@
         if (activeIssue) {
           const sol = document.createElement('div');
           sol.className = 'rm-doc-solution';
+          sol.id = 'rm-doc-answer';
           sol.setAttribute('role', 'region');
+          sol.setAttribute('aria-labelledby', 'rm-doc-issue-' + activeIssue.id);
           sol.innerHTML = '<p class="rm-doc-cause"></p><ol class="rm-doc-steps"></ol><div class="rm-doc-sol-actions"></div>';
           find('.rm-doc-cause', sol).textContent = activeIssue.cause[L];
           const ol = find('ol', sol);
@@ -1917,7 +1935,7 @@
             more.onclick = () => openDoc(activeIssue.guide);
             actions.append(more);
           }
-          diag.append(sol);
+          find('.rm-doc-issue-btn[aria-pressed="true"]', pills).after(sol);
         }
         listHost.append(diag);
       }
@@ -1998,7 +2016,7 @@
       docsQuery = searchInput.value;
       if (docsIssue) setDocsUrl('', '');
       docsIssue = '';
-      docsIssueUserPicked = false;
+      docsIssueScroll = null;
       autoIssue = true;
       renderIndex();
       docsView.scrollTop = 0;

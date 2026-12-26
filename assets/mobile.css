@@ -3674,6 +3674,7 @@ html[data-rm-page="docs"] [data-docs-shell] { display: none !important; }
   z-index: 46;
   inset: 0 0 var(--rm-dock);
   overflow-y: auto;
+  scroll-padding-top: 64px;
   scrollbar-width: none;
   overscroll-behavior: contain;
   background-color: var(--rm-bg);
@@ -3764,7 +3765,8 @@ html[data-rm-ime] #rm-docs { bottom: 0; }
 .rm-doc-diag > h2::before, .rm-doc-cat-title::before, .rm-doc-rel h3::before {
   content: ""; width: 4px; height: 14px; border-radius: 1px; background: var(--rm-accent);
 }
-.rm-doc-issues { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+/* Fill the other half of the selected row before its full-width answer. */
+.rm-doc-issues { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 8px; }
 .rm-doc-issue-btn {
   min-height: 48px; padding: 8px 10px; border-radius: 12px;
   background: var(--rm-bg); border: 1px solid var(--rm-line); color: var(--rm-text);
@@ -3774,7 +3776,7 @@ html[data-rm-ime] #rm-docs { bottom: 0; }
   background: var(--rm-accent); color: #191b1f; border-color: transparent; font-weight: 750;
 }
 .rm-doc-solution {
-  display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--rm-line);
+  grid-column: 1 / -1; display: grid; gap: 10px; padding-block: 6px 8px;
 }
 .rm-doc-cause {
   margin: 0; font-size: .875rem; line-height: 1.6; color: var(--rm-muted); overflow-wrap: anywhere;
