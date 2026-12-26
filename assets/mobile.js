@@ -1975,7 +1975,19 @@
   }
 
   // Sign-in, recovery and registration share the site's live dialog. Only
-  // add the masthead. All fields, actions and focus handling stay with it.
+  // adjust presentation. Keep the site's fields, actions and focus intact.
+  (window.visualViewport || window).addEventListener('resize', () => {
+    if (!loginDialog?.isConnected) return;
+    const field = document.activeElement;
+    if (field?.tagName !== 'INPUT' || !loginDialog.contains(field)) return;
+    // Let the site resize the dialog first. Rotation may have changed which
+    // container scrolls, even though the same input still owns focus.
+    requestAnimationFrame(() => {
+      if (field.isConnected && field === document.activeElement) {
+        field.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+      }
+    });
+  });
   function brandAccountDialog(dialog) {
     if (!dialog || find('.rm-auth-brand', dialog)) return;
     const brand = document.createElement('div');
@@ -1984,6 +1996,19 @@
     brand.innerHTML = '<b>RIIC</b><strong>' + t('可露希尔','可露希爾','RIIC') +
       '<span>' + t('基建终端','基建終端','Terminal') + '</span></strong><i></i>';
     dialog.prepend(brand);
+    // The site reuses this scroll area for sign-in, registration and recovery.
+    // Reset it only when switching forms, never during typing or validation.
+    dialog.addEventListener('click', event => {
+      const control = event.target.closest('[data-auth-action="secondary"], label + button');
+      const form = control?.closest('[data-auth-wizard][data-auth-step="details"]');
+      if (!form) return;
+      requestAnimationFrame(() => {
+        if (!form.isConnected) return;
+        form.scrollTop = 0;
+        const fields = find('[data-yeye-scroll]', form);
+        if (fields) fields.scrollTop = 0;
+      });
+    }, true);
   }
 
   // Use the live, translated about article. Keep project URLs, descriptions,

@@ -354,6 +354,10 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
       return out;
     }
     querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
+    contains(node) {
+      for (let cur = node; cur; cur = cur.parentNode) if (cur === this) return true;
+      return false;
+    }
     matches(selector) { return matchSelector(this, selector); }
     closest(selector) {
       let cur = this;
@@ -550,6 +554,10 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
   const api = windowObj[Symbol.for("riic.mobile.ui")];
   return {
     api, docEl, body, loc, history, storageData, loadedImages, historyCalls, locationCalls, observers,
+    resizeWithFocus(field) {
+      documentObj.activeElement = field;
+      dispatch(windowObj, { type: "resize" });
+    },
     network(online, saveData) {
       windowObj.navigator.onLine = online;
       windowObj.navigator.connection.saveData = saveData;
@@ -1007,6 +1015,48 @@ test("icon preloader stays inactive when showImages is false, saveData is true, 
   assert.equal(h.storageData.get("riic-mobile-icon-preload"), "on");
   await h.flushTimers(300);
   assert.ok(h.loadedImages.length > 0);
+});
+
+test("account rotation keeps focus in view and only form changes reset scrolling", t => {
+  const h = createDomHarness(t, {
+    workbenchArea: "calculator",
+    arrange({ body, createElement }) {
+      const dialog = createElement("div");
+      dialog.setAttribute("data-slot", "dialog-content");
+      dialog.setAttribute("data-website-account-dialog", "");
+      dialog.innerHTML = '<div data-auth-wizard="" data-auth-step="details"><form>' +
+        '<div data-yeye-scroll="auto"><input type="email"></div>' +
+        '<button data-auth-action="secondary"><span>创建账号</span></button>' +
+        '<button data-auth-action="primary">登录</button></form></div>';
+      body.append(dialog, createElement("input"));
+    }
+  });
+  const dialog = h.body.querySelector("[data-website-account-dialog]");
+  const wizard = dialog.querySelector("[data-auth-wizard]");
+  const fields = wizard.querySelector("[data-yeye-scroll]");
+  const email = fields.querySelector("input");
+  const other = h.body.querySelectorAll("input").find(node => !dialog.contains(node));
+  const scrolled = [];
+  email.scrollIntoView = options => scrolled.push(options.block);
+  other.scrollIntoView = () => scrolled.push("outside");
+  h.resizeWithFocus(other);
+  h.resizeWithFocus(email);
+  assert.deepEqual(scrolled, ["center"]);
+  wizard.scrollTop = 42;
+  fields.scrollTop = 98;
+  const click = target => dialog.dispatchEvent({ type: "click", target });
+  click(email);
+  click(wizard.querySelector('[data-auth-action="primary"]'));
+  assert.deepEqual([wizard.scrollTop, fields.scrollTop], [42, 98]);
+  click(wizard.querySelector("span"));
+  assert.deepEqual([wizard.scrollTop, fields.scrollTop], [0, 0]);
+  wizard.dataset.authStep = "verify";
+  fields.scrollTop = 25;
+  click(wizard.querySelector('[data-auth-action="secondary"]'));
+  assert.equal(fields.scrollTop, 25);
+  dialog.remove();
+  h.resizeWithFocus(email);
+  assert.deepEqual(scrolled, ["center"]);
 });
 
 test("image warmup pauses during login, typing and data saver, then resumes on the corresponding event", async t => {
