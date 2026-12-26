@@ -12,6 +12,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewStub;
+import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -43,8 +45,8 @@ public final class MainActivity extends Activity {
     private UsageReporting usage;
     private OfflineIcons offlineIcons;
     private boolean resumed, pageReady;
-    // Completion callbacks for the packaged interface, icon manifest and
-    // cached update all run on the main thread before the first navigation.
+    // The browser, packaged interface, icon manifest and cached update all
+    // report readiness on the main thread before the first navigation.
     private int startupPending;
     private int navigation;
     private boolean checkedThisLaunch;
@@ -58,7 +60,7 @@ public final class MainActivity extends Activity {
     private final Runnable timeout = () -> showError(openingWorkspace ?
             R.string.failed_workspace : R.string.failed_timeout);
 
-    @Override @SuppressLint("SetJavaScriptEnabled")
+    @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.main);
@@ -106,9 +108,37 @@ public final class MainActivity extends Activity {
                     .show();
         });
         files = new Documents(this);
-        web = findViewById(R.id.web);
         coverDark = !getResources().getBoolean(R.bool.light_bars);
         applyBarTheme(coverDark);
+        String appVersion = "";
+        try {
+            appVersion = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            Toast.makeText(this, R.string.save_error, Toast.LENGTH_LONG).show();
+        }
+        version = org.json.JSONObject.quote(appVersion);
+        usage = new UsageReporting(this, appVersion);
+        updates = new MobileUpdates(this);
+        offlineIcons = new OfflineIcons(this);
+        prepareAssets(4);
+        offlineIcons.prepare(this::prepared);
+        updates.prepare(this::prepared);
+
+        // Submit the first progress frame before loading the system WebView.
+        cover.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                cover.getViewTreeObserver().removeOnPreDrawListener(this);
+                cover.post(MainActivity.this::prepareBrowser);
+                return true;
+            }
+        });
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void prepareBrowser() {
+        if (isDestroyed() || isFinishing()) return;
+        web = (WebView) ((ViewStub) findViewById(R.id.web_slot)).inflate();
+        web.setBackgroundColor(getColor(coverDark ? R.color.paper_dark : R.color.paper_light));
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -139,19 +169,7 @@ public final class MainActivity extends Activity {
             if ("https".equals(uri.getScheme())) openOutside(uri);
             else Toast.makeText(this, R.string.save_error, Toast.LENGTH_LONG).show();
         });
-        String appVersion = "";
-        try {
-            appVersion = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
-            Toast.makeText(this, R.string.save_error, Toast.LENGTH_LONG).show();
-        }
-        version = org.json.JSONObject.quote(appVersion);
-        usage = new UsageReporting(this, appVersion);
-        updates = new MobileUpdates(this);
-        offlineIcons = new OfflineIcons(this);
-        prepareAssets(3);
-        offlineIcons.prepare(this::prepared);
-        updates.prepare(this::prepared);
+        prepared();
     }
 
     private void prepareAssets(int pending) {
@@ -200,7 +218,7 @@ public final class MainActivity extends Activity {
         pageDark = dark;
         int paper = getColor(dark ? R.color.paper_dark : R.color.paper_light);
         findViewById(R.id.root).setBackgroundColor(paper);
-        web.setBackgroundColor(paper);
+        if (web != null) web.setBackgroundColor(paper);
         Window window = getWindow();
         if (Build.VERSION.SDK_INT >= 29) {
             window.setNavigationBarContrastEnforced(false);
@@ -274,7 +292,7 @@ public final class MainActivity extends Activity {
         cover.setAlpha(1f);
         cover.setVisibility(View.VISIBLE);
         cover.scrollTo(0, 0);
-        web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        if (web != null) web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         findViewById(R.id.loading_panel).setVisibility(error ? View.GONE : View.VISIBLE);
         findViewById(R.id.actions).setVisibility(error ? View.VISIBLE : View.GONE);
     }
@@ -613,7 +631,7 @@ public final class MainActivity extends Activity {
             });
             return;
         }
-        if (failed || !trusted(web.getUrl())) { finish(); return; }
+        if (web == null || failed || !trusted(web.getUrl())) { finish(); return; }
         // Close only the active UI layer. Escape can cancel a running schedule.
         web.evaluateJavascript(MOBILE + "?.back()", handled -> {
             if (isDestroyed() || isFinishing() || "true".equals(handled)) return;
@@ -660,7 +678,7 @@ public final class MainActivity extends Activity {
         usage.foreground(false);
         offlineIcons.foreground(false);
         updates.foreground(false);
-        CookieManager.getInstance().flush();
+        if (web != null) CookieManager.getInstance().flush();
         super.onPause();
     }
 
@@ -670,11 +688,13 @@ public final class MainActivity extends Activity {
         usage.close();
         offlineIcons.close();
         updates.close();
-        web.removeCallbacks(timeout);
         disconnect();
         files.release();
-        ((android.view.ViewGroup) web.getParent()).removeView(web);
-        web.destroy();
+        if (web != null) {
+            web.removeCallbacks(timeout);
+            ((android.view.ViewGroup) web.getParent()).removeView(web);
+            web.destroy();
+        }
         super.onDestroy();
     }
 }
