@@ -1065,7 +1065,7 @@
           ['已有 MAA 或 Mower 排班文件时，点「手动排班」→「导入排班文件」。正在编辑时，入口在「更多工具」里。', '已有 MAA 或 Mower 排班檔案時，點「手動排班」→「匯入排班檔案」。正在編輯時，入口在「更多工具」裡。', 'To import a MAA or Mower schedule, select Import schedule file in Manual. If already editing, look under More tools.'],
           ['导出时，在系统窗口选择文件夹，确认文件名后点「保存」。多周期排班需逐份保存，每个文件最大 8 MiB。', '匯出時，在系統視窗選擇資料夾，確認檔名後點「儲存」。多週期排班需逐份儲存，每個檔案最大 8 MiB。', 'When exporting, choose a folder and filename, then tap Save. Save each cycle separately. Each file can be up to 8 MiB.']
         ],
-        tip: ['应用通过系统文件选择器读写你选定的文件。支持导出 JSON、CSV、TXT、PNG、JPEG 和 WebP。', '應用程式透過系統檔案選擇器讀寫你選定的檔案。支援匯出 JSON、CSV、TXT、PNG、JPEG 和 WebP。', 'The app uses the system picker to access files you select. Supported exports include JSON, CSV, TXT, PNG, JPEG and WebP.'],
+        tip: ['导入和导出排班文件时，用系统文件选择器指定位置。导出图片时，Android 10 及以上还可直接保存到相册。', '匯入和匯出排班檔案時，用系統檔案選擇器指定位置。匯出圖片時，Android 10 以上也可直接儲存到相簿。', 'Choose a file in the system picker for schedule imports and exports. On Android 10 or later, you can also save images to your gallery.'],
         action: {href: '/manual', label: ['打开手动排班', '開啟手動排班', 'Open Manual Schedule']},
         related: ['first-import', 'manual-schedule', 'save-image']
       },
@@ -1113,15 +1113,16 @@
       },
       {
         id: 'save-image', group: 'schedule',
-        title: ['把排班保存为 PNG 长图', '將排班儲存為 PNG 長圖', 'Save a shift as a PNG image'],
-        summary: ['选好班次后在系统窗口保存图片。找不到文件或按钮显示「维护中」时，也可以按这里排查。', '選好班次後在系統視窗儲存圖片。找不到檔案或按鈕顯示「維護中」時，也可以依此排查。', 'Save a shift in the Android file picker, find your image, or check why export says Under maintenance.'],
-        keywords: '导出图片 保存图片 保存排班 导出长图 下载图片 文件 保存位置 保存在哪 找不到 相册 截图 图片导出 一班 全部班次 png export download save gallery',
+        title: ['把排班 PNG 长图保存到相册', '將排班 PNG 長圖儲存到相簿', 'Save a shift to your gallery as a PNG'],
+        summary: ['把一个班次导出为 PNG 长图，存到 RIIC 相册或自己选择的文件夹。', '將一個班次匯出為 PNG 長圖，存到 RIIC 相簿或自選資料夾。', 'Export a shift as a PNG to the RIIC album or a folder you choose.'],
+        keywords: '导出图片 保存图片 存到相册 保存到相册 相簿 图库 图库里找不到 图片在哪 保存排班 导出长图 下载图片 文件 保存位置 保存在哪 找不到 相册 截图 图片导出 一班 全部班次 png export download save gallery album photos Pictures/RIIC',
         steps: [
           ['打开「我的」→「排班与导出」，确认「导出图片范围」选了「一班」。如按钮显示「维护中」，也可在这里切回「一班」。', '開啟「我的」→「排班與匯出」，確認「匯出圖片範圍」選了「一班」。若按鈕顯示「維護中」，也可在這裡切回「一班」。', 'In Me → Schedule & export, select One shift for image export. This also works if the all-shifts option is under maintenance.'],
-          ['返回「自动排班」，切到要保存的班次，点「导出图片」。看到「导出中」时，请等系统保存窗口出现。', '返回「自動排班」，切到要儲存的班次，點「匯出圖片」。看到「匯出中」時，請等系統儲存視窗出現。', 'In Auto, choose a shift and tap Export image. Wait for the Android save window while the image is being prepared.'],
-          ['选择文件夹，确认文件名，点「保存」。看到「文件已保存」后，在手机的文件管理器里打开刚才的文件夹。', '選擇資料夾，確認檔名，點「儲存」。看到「檔案已儲存」後，在手機的檔案管理員裡開啟剛才的資料夾。', 'Pick a folder, check the filename and tap Save. After the confirmation appears, open that folder in your phone’s Files app.']
+          ['回到「自动排班」，选中要保存的班次，点「导出图片」。等长图生成后，会出现保存窗口。', '回到「自動排班」，選擇要儲存的班次，點「匯出圖片」。等長圖產生後，會出現儲存視窗。', 'In Auto, select a shift and tap Export image. Wait for the save options to appear.'],
+          ['Android 10 及以上，点「保存到相册」。看到「已保存到相册」后，打开手机相册，找到 RIIC。也可以在文件管理器里打开 Pictures/RIIC。', 'Android 10 以上，點「儲存到相簿」。看到「已儲存到相簿」後，開啟手機相簿，找到 RIIC。也可以在檔案管理員裡開啟 Pictures/RIIC。', 'On Android 10 or later, tap Save to gallery. After the confirmation, open the RIIC album in your gallery or find Pictures/RIIC in Files.'],
+          ['想自己命名或保存到「下载」时，改点「选择文件夹」，在系统窗口确认文件名，再点「保存」。Android 8 和 9 会直接打开系统窗口，可选 Pictures 文件夹。', '想自己命名或儲存到「下載」時，改點「選擇資料夾」，在系統視窗確認檔名，再點「儲存」。Android 8 和 9 會直接開啟系統視窗，可選 Pictures 資料夾。', 'To rename the image or save it to Downloads, tap Choose folder instead, confirm the name, then tap Save. On Android 8 and 9, the picker opens directly. You can choose Pictures there.']
         ],
-        tip: ['示例保存在「下载」文件夹。按系统返回键可取消保存。要导出横向作业图，请看「手动选人、安排宿舍与导出作业图」。', '範例儲存在「下載」資料夾。按系統返回鍵可取消儲存。要匯出橫向作業圖，請看「手動選人、安排宿舍與匯出作業圖」。', 'The example uses Downloads. Press Back to cancel. For a landscape poster, see the manual editor guide.'],
+        tip: ['如果相册写入失败，可以重试或改选文件夹。点「取消」或按系统返回键会放弃这次保存。', '如果相簿寫入失敗，可以重試或改選資料夾。點「取消」或按系統返回鍵會放棄這次儲存。', 'If the gallery save fails, retry or choose another folder. Tap Cancel or press Back to discard this export.'],
         action: {href: '/settings#riic-mobile-scheduling', label: ['检查导出图片范围', '檢查匯出圖片範圍', 'Check image export settings']},
         related: ['first-schedule', 'manual-schedule', 'maa-import']
       },
@@ -1148,7 +1149,7 @@
           ['切到「手动排班」。已有排班就点「导入排班文件」，从头创建就点「配置 Box 与布局」。', '切到「手動排班」。已有排班就點「匯入排班檔案」，從頭建立就點「配置 Box 與佈局」。', 'Switch to Manual. Import a schedule file, or start a new plan with Box & Layout.'],
           ['在「排班编辑」中选好班次，点房间空位。输入干员名或技能，也可以点「筛选」缩小范围，再点头像选人。', '在「排班編輯」中選好班次，點房間空位。輸入幹員名或技能，也可以點「篩選」縮小範圍，再點頭像選人。', 'In the editor, choose a shift and tap an empty slot. Search by operator or skill, or use filters, then tap a portrait.'],
           ['打开「宿舍安排」，按入住顺序点选干员。再点一次可以取消选中。确认顺序后点「应用宿舍安排」。', '開啟「宿舍安排」，依入住順序點選幹員。再點一次可取消選取。確認順序後點「套用宿舍安排」。', 'Open Dorm assignments and tap operators in the desired order. Tap again to deselect. Review the order, then apply it.'],
-          ['打开「作业图」，点「2×」放大，拖动查看细节。确认后点「导出一页 PNG」，在系统窗口选择保存位置。', '開啟「作業圖」，點「2×」放大，拖曳查看細節。確認後點「匯出一頁 PNG」，在系統視窗選擇儲存位置。', 'Open the poster and tap 2× to zoom. Drag to inspect it. Tap Export single-page PNG and choose where to save it.']
+          ['打开「作业图」，点「2×」放大，拖动查看细节。点「导出一页 PNG」，再选「保存到相册」或「选择文件夹」。', '開啟「作業圖」，點「2×」放大，拖曳查看細節。點「匯出一頁 PNG」，再選「儲存到相簿」或「選擇資料夾」。', 'Open the poster and tap 2× to zoom. Drag to inspect it. Tap Export single-page PNG, then Save to gallery or Choose folder.']
         ],
         tip: ['只想查看宿舍名单时，点「取消」退出，不会应用这次选择。', '只想檢視宿舍名單時，點「取消」退出，不會套用這次選擇。', 'To leave the dorm list without applying your selection, tap Cancel.'],
         action: {href: '/manual', label: ['打开手动排班', '開啟手動排班', 'Open Manual Schedule']},
@@ -1416,7 +1417,7 @@
       'room-products': [['rooms', 38, 25], ['recipe', 57, 50], ['orders', 34, 30]],
       'sample-plan': [['sidebar', 91, 30], ['sample', 74, 32], ['collapsed', 25]],
       'production': [['collapsed', 17, 80], ['production', 32], ['details', 23]],
-      'save-image': [['settings', 36, 77], ['collapsed', 40, 76], ['save-image', 93, 83]],
+      'save-image': [['settings', 36, 77], ['collapsed', 40, 76], ['album', 46], ['save-image', 93, 83]],
       'shifts': [['collapsed', 28], ['production', 59, 20], ['production', 59, 75]],
       'skland-sync': [['profile', 31]],
       'maa-import': [['setup', 13], ['manual', 46]],
@@ -1514,6 +1515,7 @@
     button.type = 'button';
     button.className = 'rm-guide-image';
     if (file === 'save-image') button.classList.add('rm-guide-save');
+    if (file === 'album') button.classList.add('rm-guide-album');
     if (article.id === 'dorm-beds') button.classList.add(file === 'bed-room' ? 'rm-guide-shifts' : 'rm-guide-beds');
     const n = index + 1;
     const caption = t('第 ' + n + ' 步', '第 ' + n + ' 步', 'Step ' + n) + ' · ' + article.title[lang()];

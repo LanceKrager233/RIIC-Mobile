@@ -1,12 +1,16 @@
 package autos.riic.lite;
 
-import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.util.Base64;
+import android.view.LayoutInflater;
+import android.view.View;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient.FileChooserParams;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.IOException;
@@ -17,19 +21,27 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Only the system document picker can grant access to a file. */
+/** Imports and named documents use the system picker. Each album export requires a tap. */
 final class Documents {
     private static final int OPEN = 41, SAVE = 42;
     private static final int MAX_BYTES = 8 * 1024 * 1024;
     private static final int MAX_BASE64 = 4 * ((MAX_BYTES + 2) / 3);
     private final ArrayDeque<Export> queue = new ArrayDeque<>();
-    private final Activity activity;
+    private final MainActivity activity;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private ValueCallback<Uri[]> upload;
-    private boolean saving;
+    private AlertDialog chooser;
+    private boolean foreground, saving, waitingForFile;
     private int queuedChars;
 
-    Documents(Activity activity) { this.activity = activity; }
+    Documents(MainActivity activity) { this.activity = activity; }
+
+    void foreground(boolean active) {
+        foreground = active;
+        if (active) next();
+    }
+
+    boolean hasPrompt() { return saving || upload != null; }
 
     private void toast(int message) {
         if (!activity.isDestroyed()) Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
@@ -104,18 +116,55 @@ final class Documents {
     }
 
     private void next() {
-        if (saving || upload != null || queue.isEmpty() || activity.isDestroyed()) return;
+        if (!foreground || saving || upload != null || queue.isEmpty()
+                || activity.isFinishing() || activity.isDestroyed()) return;
         Export file = queue.peek();
         saving = true;
+        if (Build.VERSION.SDK_INT >= 29 && file.type.startsWith("image/")) {
+            chooseImageDestination(file);
+        } else {
+            chooseFile(file);
+        }
+    }
+
+    private void chooseImageDestination(Export file) {
+        AlertDialog.Builder builder = activity.newPrompt();
+        View panel = LayoutInflater.from(builder.getContext()).inflate(R.layout.image_destination, null);
+        ((TextView) panel.findViewById(R.id.image_name)).setText(file.name);
+        if (file.albumFailed) {
+            ((TextView) panel.findViewById(R.id.image_title)).setText(R.string.album_failed);
+            ((TextView) panel.findViewById(R.id.image_album)).setText(R.string.album_retry);
+            panel.findViewById(R.id.image_hint).setVisibility(View.GONE);
+        }
+        AlertDialog dialog = builder.setView(panel).create();
+        chooser = dialog;
+        dialog.setOnCancelListener(ignored -> {
+            if (chooser != dialog) return;
+            chooser = null;
+            complete(file, 0);
+        });
+        panel.findViewById(R.id.image_cancel).setOnClickListener(v -> dialog.cancel());
+        View.OnClickListener select = view -> {
+            if (chooser != dialog || !dialog.isShowing() || queue.peek() != file) return;
+            chooser = null;
+            dialog.dismiss();
+            if (view.getId() == R.id.image_album) write(file, null);
+            else chooseFile(file);
+        };
+        panel.findViewById(R.id.image_album).setOnClickListener(select);
+        panel.findViewById(R.id.image_folder).setOnClickListener(select);
+        dialog.show();
+    }
+
+    private void chooseFile(Export file) {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(file.type).putExtra(Intent.EXTRA_TITLE, file.name);
         try {
+            waitingForFile = true;
             activity.startActivityForResult(intent, SAVE);
         } catch (ActivityNotFoundException | SecurityException e) {
-            queue.clear();
-            queuedChars = 0;
-            saving = false;
-            toast(R.string.picker_error);
+            waitingForFile = false;
+            complete(file, R.string.picker_error);
         }
     }
 
@@ -125,30 +174,63 @@ final class Documents {
             upload = null;
             callback.onReceiveValue(selected(data));
             next();
-        } else if (request == SAVE && saving && !queue.isEmpty()) {
-            Export file = queue.remove();
+        } else if (request == SAVE && waitingForFile && !queue.isEmpty()) {
+            waitingForFile = false;
+            Export file = queue.peek();
             Uri uri = data == null ? null : data.getData();
             if (!isDocument(uri)) {
                 complete(file, 0);
                 return;
             }
-            io.execute(() -> {
-                try {
-                    byte[] bytes = Base64.decode(file.payload, Base64.NO_WRAP);
-                    if (bytes.length > MAX_BYTES) throw new IOException();
+            write(file, uri);
+        }
+    }
+
+    /** A null destination is only passed by the explicit album button. */
+    private void write(Export file, Uri uri) {
+        io.execute(() -> {
+            boolean writingAlbum = false;
+            try {
+                byte[] bytes = Base64.decode(file.payload, Base64.NO_WRAP);
+                if (bytes.length > MAX_BYTES) {
+                    activity.runOnUiThread(() -> complete(file, R.string.oversize));
+                    return;
+                }
+                if (uri == null) {
+                    if (!Album.matchesImage(file.type, bytes)) {
+                        activity.runOnUiThread(() -> complete(file, R.string.save_error));
+                        return;
+                    }
+                    writingAlbum = true;
+                    Album.save(activity.getContentResolver(), file.name, file.type, bytes);
+                } else {
                     try (OutputStream stream = activity.getContentResolver().openOutputStream(uri, "wt")) {
                         if (stream == null) throw new IOException();
                         stream.write(bytes);
                     }
-                    activity.runOnUiThread(() -> complete(file, R.string.saved));
-                } catch (IOException | RuntimeException e) {
-                    activity.runOnUiThread(() -> complete(file, R.string.save_error));
                 }
-            });
-        }
+                activity.runOnUiThread(() -> complete(file,
+                        uri == null ? R.string.album_saved : R.string.saved));
+            } catch (IOException | RuntimeException e) {
+                final boolean canRetry = writingAlbum;
+                activity.runOnUiThread(() -> {
+                    if (queue.peek() != file) return;
+                    if (!canRetry) {
+                        complete(file, R.string.save_error);
+                        return;
+                    }
+                    // Keep the original payload available for a retry or a different destination.
+                    file.albumFailed = true;
+                    saving = false;
+                    next();
+                });
+            }
+        });
     }
 
     private void complete(Export file, int message) {
+        if (queue.peek() != file) return;
+        queue.remove();
         queuedChars -= file.payload.length();
         saving = false;
         if (message != 0) toast(message);
@@ -156,6 +238,9 @@ final class Documents {
     }
 
     void release() {
+        foreground = false;
+        if (chooser != null) chooser.dismiss();
+        chooser = null;
         if (upload != null) upload.onReceiveValue(null);
         upload = null;
         queue.clear();
@@ -164,6 +249,7 @@ final class Documents {
 
     private static final class Export {
         final String name, type, payload;
+        boolean albumFailed;
         Export(String name, String type, String payload) {
             this.name = name;
             this.type = type;

@@ -28,6 +28,12 @@
     <string name="unavailable">找不到可開啟此連結的應用程式</string>
     <string name="picker_error">無法開啟檔案選擇器</string>
     <string name="saved">檔案已儲存</string>
+    <string name="image_destination">儲存圖片</string>
+    <string name="album_save">儲存到相簿</string>
+    <string name="image_folder">選擇資料夾</string>
+    <string name="album_saved">已儲存到相簿 · RIIC</string>
+    <string name="album_failed">無法儲存到相簿</string>
+    <string name="album_retry">重試儲存到相簿</string>
     <string name="save_error">檔案儲存失敗，請重試或用瀏覽器匯出</string>
     <string name="oversize">檔案超過 8 MB，請用瀏覽器匯出</string>
     <string name="queue_full">待儲存檔案較多，請先完成儲存後再匯出</string>

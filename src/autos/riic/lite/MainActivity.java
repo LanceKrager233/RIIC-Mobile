@@ -655,7 +655,7 @@ public final class MainActivity extends Activity {
     private void askOfflineIconsSoon() {
         web.postDelayed(() -> {
             if (pageReady && resumed && !isDestroyed() && !failed && trusted(web.getUrl())) {
-                offlineIcons.maybeAsk(this::reflectOfflineIcons, updates.hasPrompt() || usage.hasPrompt());
+                offlineIcons.maybeAsk(this::reflectOfflineIcons, updates.hasPrompt() || usage.hasPrompt() || files.hasPrompt());
             }
         }, 650);
     }
@@ -663,6 +663,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        files.foreground(true);
         boolean ready = pageReady && !failed && trusted(web.getUrl());
         usage.foreground(ready);
         offlineIcons.foreground(ready);
@@ -675,6 +676,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        files.foreground(false);
         usage.foreground(false);
         offlineIcons.foreground(false);
         updates.foreground(false);

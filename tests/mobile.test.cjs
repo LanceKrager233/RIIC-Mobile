@@ -801,13 +801,19 @@ test("day and night instructions cover every bundled screenshot, including offli
   assert.deepEqual([...seen].sort(), readdirSync(dir).filter(name => name.endsWith(".png")).sort());
 });
 
-test("image export guide leads to the Android save dialog and opens export settings", t => {
+test("image guide shows both the RIIC album and the Android folder picker", t => {
   const h = createDomHarness(t, { pathname: "/docs", search: "?guide=save-image" });
   const guide = h.body.querySelector(".rm-doc-article");
-  assert.match(guide.querySelector("h2").textContent, /PNG/);
+  assert.match(guide.querySelector("h2").textContent, /保存到相册/);
+  assert.match(guide.querySelector(".rm-doc-head p").textContent, /PNG/);
   assert.equal(guide.querySelector(".rm-doc-cta").href, "/settings#riic-mobile-scheduling");
-  assert.equal(guide.querySelectorAll(".rm-guide-image img").at(-1).src, "/.riic-mobile/guide/save-image.png");
-  assert.match(guide.querySelector(".rm-doc-tip").textContent, /下载/);
+  const steps = guide.querySelectorAll(".rm-doc-steps li");
+  assert.equal(steps.length, 4);
+  assert.match(steps[2].textContent, /Android 10.*保存到相册.*Pictures\/RIIC/);
+  assert.equal(steps[2].querySelector("img").src, "/.riic-mobile/guide/album.png");
+  assert.match(steps[3].textContent, /下载.*选择文件夹.*Android 8 和 9/);
+  assert.equal(steps[3].querySelector("img").src, "/.riic-mobile/guide/save-image.png");
+  assert.match(guide.querySelector(".rm-doc-tip").textContent, /重试.*取消/);
 });
 
 test("opening help from Me leaves the current draft, history and profile scroll in place", t => {
@@ -869,7 +875,8 @@ test("guide search prioritizes titles, handles phone punctuation and returns to 
     return root.querySelector(".rm-doc-item");
   };
   for (const [query, slug] of [
-    ["ＰＮＧ", "save-image"], ["下载图片", "save-image"],
+    ["ＰＮＧ", "save-image"], ["下载图片", "save-image"], ["保存到相册", "save-image"],
+    ["相簿", "save-image"], ["gallery", "save-image"],
     ["制造站配方", "room-products"], ["等待排班", "room-products"], ["开采协力", "room-products"],
     ["recipe", "room-products"], ["製造站配方", "room-products"], ["离线指南", "connection"],
     ["床位锁", "dorm-beds"], ["自動補位", "dorm-beds"], ["unlock a dorm bed", "dorm-beds"],
