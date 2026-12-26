@@ -1017,6 +1017,35 @@ test("image export keeps the shift until capture finishes and releases only its 
   assert.equal(next.hasAttribute("inert"), false);
 });
 
+test("export prepares offscreen portraits on the active board only and respects data preferences", t => {
+  for (const [options, enabled] of [
+    [{}, true], [{ preloadPref: "off" }, false], [{ saveData: true }, false],
+    [{ settings: { showImages: false } }, false], [{ hide: true }, false], [{ offline: true }, false]
+  ]) {
+    const portrait = '<img data-operator-portrait loading="lazy" src="/images/operator-portraits/002_amiya.webp">';
+    const h = createDomHarness(t, { workbenchArea: "calculator", ...options, arrange({area}) {
+      area.insertAdjacentHTML("beforeend", '<div data-schedule-toolbar><div data-calculator-export-actions="desktop">' +
+        '<button aria-busy="false"></button></div></div><div data-plan-board>' + portrait + portrait +
+        '<div hidden>' + portrait + '</div><img loading="lazy" src="/icon.png">' +
+        '<img data-operator-portrait loading="lazy" src="https://other.example/avatar.png"></div>' + portrait);
+      if (options.hide) area.querySelector("[data-plan-board]").setAttribute("data-hide-images", "");
+    } });
+    const toolbar = h.body.querySelector("[data-schedule-toolbar]");
+    const watcher = h.observers.find(obs => obs.target === toolbar);
+    const images = toolbar.parentElement.querySelectorAll('img[loading="lazy"]');
+    assert.equal(images.length, 6);
+    if (options.offline) h.network(false, false);
+    images[1].complete = true;
+    toolbar.querySelector("button").setAttribute("aria-busy", "true");
+    watcher.cb([]);
+    assert.equal(images[0].getAttribute("loading"), enabled ? "eager" : "lazy");
+    assert.ok(images.slice(1).every(img => img.getAttribute("loading") === "lazy"));
+    toolbar.querySelector("button").setAttribute("aria-busy", "false");
+    watcher.cb([]);
+    assert.ok(images.every(img => img.getAttribute("loading") === "lazy"));
+  }
+});
+
 test("Back from settings resumes the original guide and its expanded instructions only when opened there", t => {
   for (const original of ["manual", "settings"]) {
     const pathname = "/" + original;

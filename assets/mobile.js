@@ -2671,8 +2671,27 @@
   // Follow its actual export state, including failures and replaced toolbar controls.
   let exportToolbar;
   const lockedViews = new Set();
+  const exportPortraits = [];
+  let exportingBoard;
+  function prepareExportPortraits(board) {
+    if (board === exportingBoard) return;
+    for (const img of exportPortraits) {
+      if (img.getAttribute('loading') === 'eager') img.setAttribute('loading', 'lazy');
+    }
+    exportPortraits.length = 0;
+    exportingBoard = board;
+    if (!board || board.hasAttribute('data-hide-images') || !canPreload()) return;
+    // The exporter waits for the actual <img> nodes. A cached URL alone doesn't
+    // wake the browser's lazy loader for portraits far below the viewport.
+    for (const img of board.querySelectorAll('img[data-operator-portrait][loading="lazy"][src]')) {
+      if (img.complete || img.closest('[hidden]') || !normalizeIconUrl(img.getAttribute('src'))) continue;
+      exportPortraits.push(img);
+      img.setAttribute('loading', 'eager');
+    }
+  }
   function syncExportControls() {
-    const busy = exportToolbar && find('[data-calculator-export-actions] button[aria-busy="true"]', exportToolbar);
+    const busy = exportToolbar?.isConnected && find('[data-calculator-export-actions] button[aria-busy="true"]', exportToolbar);
+    prepareExportPortraits(busy && find('[data-plan-board]', exportToolbar.parentElement));
     for (const control of lockedViews) {
       if (busy && exportToolbar.contains(control)) continue;
       control.removeAttribute('inert');
