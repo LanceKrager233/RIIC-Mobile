@@ -3,5 +3,6 @@
     <color name="plate">@color/paper_dark</color>
     <color name="ink">#F3F4F6</color>
     <color name="muted">#C1C5CA</color>
+    <color name="track">#3B4047</color>
     <bool name="light_bars">false</bool>
 </resources>

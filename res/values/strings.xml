@@ -7,9 +7,12 @@
     <string name="usage_details">仅在开启后，应用在前台时约每 2 分钟向 %1$s 发送随机安装标识和 APK 版本，用于估算活跃量。此项统计不读取账号、游戏数据或设备硬件标识。\n\n网络连接会暴露来源 IP。统计库只保留标识摘要、最近上报时间和版本，连续 30 天不活跃后清理。关闭后停止后续上报并清除本机标识，历史汇总保留。</string>
     <string name="app_name">可露希尔基建终端</string>
     <string name="loading">正在连接 riic.autos…</string>
+    <string name="opening">正在打开工作台…</string>
     <string name="failed">暂时无法打开终端，请检查网络后重试。</string>
     <string name="retry">重新连接</string>
     <string name="browser">用浏览器打开</string>
+    <string name="connection_help">连接帮助</string>
+    <string name="connection_steps">1. 检查网络，恢复连接后点「重新连接」。\n\n2. 仍打不开时，点「用浏览器打开」。如果浏览器也无法访问，请稍后重试。\n\n3. 如果只有应用打不开，请检查 Android 系统 WebView 和客户端是否有更新。保留应用数据，以免丢失本机草稿。</string>
     <string name="unavailable">未找到能打开此链接的应用</string>
     <string name="picker_error">无法打开文件选择器</string>
     <string name="saved">文件已保存</string>

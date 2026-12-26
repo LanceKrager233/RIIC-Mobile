@@ -52,6 +52,7 @@
     order: '<path d="M10 6h11M10 12h8M10 18h5M3 6h2v3m-2 0h4m-4 5h3v2l-3 3h4"/>',
     swap: '<path d="M3 7h17l-4-4M21 17H4l4 4"/>',
     picture: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m4 19 6-6 3 3 4-5 4 4"/>',
+    enlarge: '<path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/>',
     language: '<path d="M3 5h12M9 3v2m3 0c-1 6-5 10-9 12m2-9c1 3 3 5 6 7m1 6 5-12 5 12m-8-4h6"/>',
     list: '<path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/>',
     edit: '<path d="M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M17 3l4 4-10 10-5 1 1-5Z"/>',
@@ -78,7 +79,7 @@
       '<div id="rm-layout"><div id="rm-content" aria-live="polite"></div>' +
       '<div id="rm-options"></div></div>' +
     '</section><section id="rm-docs" aria-labelledby="rm-docs-title" hidden>' +
-      '<header><h1 id="rm-docs-title" tabindex="-1"></h1><button type="button" id="rm-docs-home" hidden></button></header>' +
+      '<header><h1 id="rm-docs-title" tabindex="-1"></h1><small id="rm-docs-total"></small><button type="button" id="rm-docs-home" hidden></button></header>' +
       '<div id="rm-docs-body"></div>' +
     '</section><nav id="rm-nav">' +
       '<button type="button" id="rm-plan"><span>' + icon('calendar') + '</span><b></b></button>' +
@@ -102,7 +103,7 @@
   switcher.setAttribute('role', 'group');
   switcher.innerHTML = '<button type="button" data-mode="calculator"></button><button type="button" data-mode="manual"></button>';
   const drawer = '[data-sidebar="sidebar"][data-mobile="true"]';
-  const dialogs = '[data-slot="dialog-content"],[data-slot="sheet-content"],[data-slot="drawer-root"],[role="alertdialog"],' + drawer;
+  const dialogs = '[data-slot="dialog-content"]:not([data-rm-silent-notice]),[data-slot="sheet-content"],[data-slot="drawer-root"],[role="alertdialog"],' + drawer;
   const pageElement = () => find('[data-workbench-shell] [data-app-scroll-area]');
   const originalMenu = () => find('[data-app-topbar] [data-sidebar="trigger"]') ||
     find('[data-agent-chat] [data-sidebar="trigger"]') || find('[data-sidebar="trigger"]');
@@ -236,7 +237,9 @@
       usage(usageStatus);
     }
     const help = group(t('帮助与关于', '說明與關於', 'Help & information'));
-    row(help, 'guide', t('使用指南','使用指南','User guide'), '/docs');
+    const guide = row(help, 'guide', t('使用指南','使用指南','User guide'), openProfileGuide);
+    guide.id = 'rm-open-guide';
+    guide.setAttribute('aria-controls', 'rm-docs');
     row(help, 'history', t('更新日志','更新日誌','Changelog'), '/changelog');
     const update = row(help, 'update', t('检查更新','檢查更新','Check for updates'), 'riic-mobile://updates/check');
     // Native code handles this fixed, user-initiated link. No page navigation.
@@ -728,6 +731,72 @@
       control.click();
     });
   }
+  // A device preference only. The workbench still owns the result, notices,
+  // queue state, MAA warnings and the dialog's focus/scroll cleanup.
+  const popupKey = 'riic-mobile-schedule-popup';
+  let showSchedulePopup = true;
+  try { showSchedulePopup = localStorage.getItem(popupKey) !== 'off'; } catch {}
+  root.toggleAttribute('data-rm-silent-schedule', !showSchedulePopup);
+  function schedulePopupSetting(list) {
+    let row = find('#rm-schedule-popup', list);
+    if (!row) {
+      row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'rm-row';
+      row.id = 'rm-schedule-popup';
+      row.setAttribute('role', 'switch');
+      row.setAttribute('aria-checked', String(showSchedulePopup));
+      row.setAttribute('aria-labelledby', 'rm-popup-name');
+      row.setAttribute('aria-describedby', 'rm-popup-help');
+      row.innerHTML = '<span class="rm-symbol">' + icon('message') + '</span>' +
+        '<span class="rm-caption"><span id="rm-popup-name"></span><small id="rm-popup-help"></small>' +
+        '<small role="status" hidden></small></span><span class="rm-toggle" aria-hidden="true"></span>';
+      row.onclick = () => {
+        showSchedulePopup = !showSchedulePopup;
+        root.toggleAttribute('data-rm-silent-schedule', !showSchedulePopup);
+        row.setAttribute('aria-checked', String(showSchedulePopup));
+        const status = find('[role="status"]', row);
+        try {
+          localStorage.setItem(popupKey, showSchedulePopup ? 'on' : 'off');
+          status.hidden = true;
+        } catch {
+          status.textContent = t('无法保存，仅本次生效。','無法儲存，僅本次生效。','Could not save. Applies to this session only.');
+          status.hidden = false;
+        }
+      };
+      list.prepend(row);
+    }
+    const name = t('显示「排班已生成」弹窗','顯示「排班已生成」彈窗','Show “Schedule generated” dialog');
+    const label = find('#rm-popup-name', row);
+    if (label.textContent !== name) {
+      label.textContent = name;
+      find('#rm-popup-help', row).textContent = t(
+        '只影响这台手机。关闭后仍显示排班进度、错误和 MAA 识别提醒。',
+        '只影響這台手機。關閉後仍顯示排班進度、錯誤和 MAA 辨識提醒。',
+        'Only on this device. Progress, errors and MAA warnings stay visible.');
+    }
+  }
+  function dismissSchedulePopup() {
+    if (showSchedulePopup || !find('[data-schedule-notice-pending]')) return;
+    for (const dialog of document.querySelectorAll('[role="dialog"][data-slot="dialog-content"]')) {
+      if (dialog.hasAttribute('data-closed') || dialog.hasAttribute('data-ending-style') || dialog.hasAttribute('data-rm-silent-notice') ||
+          find('input,select,textarea,form,[role="alert"]', dialog)) continue;
+      const heading = find('[data-slot="dialog-title"]', dialog)?.textContent.trim();
+      if (heading !== '排班已生成' && heading !== 'Schedule generated') continue;
+      const close = find('[data-slot="dialog-footer"] [data-slot="dialog-close"]', dialog);
+      if (!close || close.disabled) continue;
+      // Closing can otherwise play a full-opacity exit animation. Keep the
+      // website in charge of unmounting, focus restoration and scroll unlock.
+      dialog.setAttribute('data-rm-silent-notice', '');
+      close.click();
+      requestAnimationFrame(() => {
+        if (dialog.isConnected && !dialog.hasAttribute('data-closed') && !dialog.hasAttribute('data-ending-style')) {
+          dialog.removeAttribute('data-rm-silent-notice');
+        }
+      });
+      return;
+    }
+  }
   function renderSettings(area) {
     const settings = find('[data-user-settings-page]', area);
     if (!settings) return;
@@ -744,6 +813,7 @@
       if (!heading || !list) continue;
       group.classList.add('rm-prefs');
       list.classList.add('rm-list');
+      if (group.dataset.settingsGroup === 'scheduling') schedulePopupSetting(list);
       let help = find('.rm-help', group);
       if (!help) {
         help = document.createElement('button');
@@ -832,7 +902,7 @@
   const agentHeader = '[data-agent-chat]:not([data-agent-compact]) [data-agent-header]';
   function pageNavigation(bar) {
     let host;
-    if (page === 'docs') host = docsHeader;
+    if (page === 'docs' || profileGuide) host = docsHeader;
     else if (page === 'about') host = find('main > header > .app-content-track');
     else if (page === 'terms' || page === 'privacy') host = find('main > article > div:first-child');
     else if (page === 'plan') host = find('[data-plan-artifact-page] > header');
@@ -845,13 +915,38 @@
     if (previous.parentElement !== host) host.prepend(previous);
   }
 
+  // Leave the site's existing links mounted and preserve their event handlers.
+  // Consent forms and account dialogs are never treated as page footers.
+  function foldSiteLinks(footer, reset = false) {
+    if (!footer || !find('a[href="/terms"]', footer) || !find('a[href="/privacy"]', footer)) return;
+    let button = find('.rm-site-toggle', footer);
+    if (!button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'rm-site-toggle';
+      button.innerHTML = '<span></span>' + icon('chevron');
+      button.setAttribute('aria-expanded', 'false');
+      button.onclick = () => {
+        const open = button.getAttribute('aria-expanded') !== 'true';
+        button.setAttribute('aria-expanded', String(open));
+        if (open) requestAnimationFrame(() => {
+          if (footer.isConnected) footer.scrollIntoView({block:'nearest', behavior:'instant'});
+        });
+      };
+      footer.prepend(button);
+      footer.classList.add('rm-site-links');
+    } else if (reset) button.setAttribute('aria-expanded', 'false');
+    const name = t('服务条款、隐私与关于','服務條款、隱私與關於','Terms, privacy & about');
+    if (button.firstElementChild.textContent !== name) button.firstElementChild.textContent = name;
+  }
+
   // Standalone mobile user guide taking over /docs so instructions always
   // match the Android phone layout without desktop screenshots or shortcuts.
   const DOC_GROUPS = [
     {id: 'start', title: ['快速上手', '快速上手', 'Getting started']},
     {id: 'schedule', title: ['排班操作', '排班操作', 'Scheduling']},
     {id: 'tools', title: ['常用工具', '常用工具', 'Tools']},
-    {id: 'faq', title: ['排疑与设置', '排疑與設定', 'FAQ & settings']}
+    {id: 'faq', title: ['设置与常见问题', '設定與常見問題', 'Settings & troubleshooting']}
   ];
   const DOC_ARTICLES = [
     {
@@ -860,13 +955,27 @@
       summary: ['在手机上导入干员 Box、选定基建布局并生成你的第一份排班。', '在手機上匯入幹員 Box、選定基建佈局並產生第一份排班。', 'Import your operators, pick a layout, and generate your first plan on mobile.'],
       keywords: 'box setup 首次 导入 配置 布局 电力 换班 手动 批量',
       steps: [
-        ['在排班页顶部点击「配置 Box 与布局」，依次完成「干员数据 → 布局 → 设施」三步。', '在排班頁頂部點擊「配置 Box 與佈局」，依序完成「幹員資料 → 佈局 → 設施」三步。', 'Tap "Box & Layout" at the top of the Schedule tab and finish Operators → Layout → Facilities.'],
-        ['第 1 步可选择「森空岛同步」「MAA 导入」或直接「手动选择 Box」；手动选人时可按星级/职业筛选，全体调整与清空在「批量操作」里，选完点击底部「使用这份 Box」。', '第 1 步可選擇「森空島同步」「MAA 匯入」或直接「手動選擇 Box」；手動選人時可依星級/職業篩選，全體調整與清空在「批量操作」裡，選完點擊底部「使用這份 Box」。', 'In Step 1, choose Skland sync, MAA import, or manual Box selection. Use Filters and Bulk edit, then tap "Use this Box" at the bottom.'],
-        ['核对第 2/3 步的布局与设施后，电力和换班校验会显示在底部按钮上方；确认无误即可生成排班。', '核對第 2/3 步的佈局與設施後，電力與換班校驗會顯示在底部按鈕上方；確認無誤即可產生排班。', 'Review Layout and Facilities in Steps 2–3, check power/rotation warnings above the bottom button, then generate your schedule.']
+        ['先登录网站账号，按提示完成验证。在「自动排班」顶部点「配置 Box 与布局」。', '先登入網站帳號，依提示完成驗證。在「自動排班」上方點「配置 Box 與佈局」。', 'Sign in and complete verification if prompted. Tap Box & Layout at the top of Auto Schedule.'],
+        ['选「森空岛」「MAA」或「手动选择」。手选时，勾选已有干员并核对练度，点「使用这份 Box」。', '選「森空島」「MAA」或「手動選擇」。手選時，勾選已有幹員並核對練度，點「使用這份 Box」。', 'Choose Skland, MAA or manual selection. For manual entry, select your operators, check their levels and apply the Box.'],
+        ['核对基建布局和各设施等级。按页面提示处理电力或换班问题，完成配置后点「生成排班」。', '核對基建佈局和各設施等級。依畫面提示處理電力或換班問題，完成設定後點「生成排班」。', 'Review the layout and facility levels. Resolve any power or shift warnings, finish setup and tap Generate Schedule.']
       ],
       tip: ['生成后如需只改练度或改排班，可点方案卡片里的「调整方案」切换修改练度或转入手动编辑。', '產生後若只需調整練度或改排班，可點方案卡片裡的「調整方案」切換修改練度或轉入手動編輯。', 'Use "Adjust plan" after solving to tweak operator promotion levels or jump directly into Manual editing.'],
       action: {href: '/', label: ['打开自动排班', '開啟自動排班', 'Open Auto Schedule']},
-      related: ['skland-sync', 'maa-import', 'faq-box']
+      related: ['sample-plan', 'skland-sync', 'maa-import', 'faq-box']
+    },
+    {
+      id: 'sample-plan', group: 'start',
+      title: ['免登录体验示例排班', '免登入體驗範例排班', 'Try a sample schedule without signing in'],
+      summary: ['用网站提供的全角色示例熟悉排班流程。截图中的干员和产出仅供演示。', '用網站提供的全角色範例熟悉排班流程。圖中的幹員和產出僅供示範。', 'Explore the workflow using the website’s sample roster. The operators and output shown here are examples.'],
+      keywords: '免登录 未登录 体验 试用 入门任务 全角色 全干员 例子 demo guest anonymous trial',
+      steps: [
+        ['在排班页点左上角菜单，打开侧栏底部的「入门任务」。', '在排班頁點左上角選單，開啟側欄底部的「入門任務」。', 'Open the menu at the top left of Schedule and tap the onboarding checklist near the bottom of the sidebar.'],
+        ['滑到任务列表底部，点「直接查看示例排班」，等待生成结果。', '滑到任務清單底部，點「直接查看範例排班」，等待產生結果。', 'Scroll to the bottom of the checklist and tap the sample schedule button. Wait for the result.'],
+        ['点班次查看各房间安排，点方案右侧「展开」查看预计日产物。使用自己的干员前，先登录并导入个人 Box。', '點班次查看各房間安排，點方案右側「展開」查看預計日產物。使用自己的幹員前，先登入並匯入個人 Box。', 'Switch shifts to see staffing or expand the plan to see daily output. Sign in and import your own Box before planning with your roster.']
+      ],
+      tip: ['已经登录、已有个人 Box 或已有排班结果时，可能看不到示例入口。无需清除已有数据。', '已經登入、已有個人 Box 或已有排班結果時，可能看不到範例入口。無需清除已有資料。', 'The sample may be hidden if you are signed in or already have a roster or result. Keep your existing data.'],
+      action: {href: '/', label: ['打开自动排班', '開啟自動排班', 'Open Auto Schedule']},
+      related: ['production', 'first-import', 'schedule-popup']
     },
     {
       id: 'skland-sync', group: 'start',
@@ -888,8 +997,8 @@
       summary: ['使用 Android 系统文件选择器导入或另存排班 JSON、CSV、图片与文本。', '使用 Android 系統檔案選擇器匯入或另存排班 JSON、CSV、圖片與文字。', 'Import or save JSON, CSV, TXT, and poster images via Android system document pickers.'],
       keywords: 'maa mower json export import 文件 导出 导入 8mb 作业图',
       steps: [
-        ['导入干员数据：进入「配置 Box 与布局 → 干员数据」，选择 MAA 文件或粘贴内容。', '匯入幹員資料：進入「配置 Box 與佈局 → 幹員資料」，選擇 MAA 檔案或貼上內容。', 'For operator rosters, open Box & Layout → Operators and upload or paste your MAA file.'],
-        ['导入已有排班：在「手动排班」点击「更多工具 → 导入排班文件」即可载入 MAA 或 Mower 排班；选错格式会弹出提示，可重选或取消。', '匯入既有排班：在「手動排班」點擊「更多工具 → 匯入排班檔案」即可載入 MAA 或 Mower 排班；格式錯誤會提示重選。', 'To import an existing schedule, open Manual → More tools → Import schedule file.'],
+        ['登录已验证的网站账号，在「配置 Box 与布局」的第 1 步点「MAA」，按提示导入干员数据。', '登入已驗證的網站帳號，在「配置 Box 與佈局」的第 1 步點「MAA」，依提示匯入幹員資料。', 'Sign in with a verified account, tap MAA in step 1 of Box & Layout and follow the prompts to import operators.'],
+        ['已有 MAA 或 Mower 排班文件时，点「手动排班」→「导入排班文件」。正在编辑时，入口在「更多工具」里。', '已有 MAA 或 Mower 排班檔案時，點「手動排班」→「匯入排班檔案」。正在編輯時，入口在「更多工具」裡。', 'To import a MAA or Mower schedule, select Import schedule file in Manual. If already editing, look under More tools.'],
         ['导出文件与作业图：点击网页导出按钮后会唤起系统保存面板，支持 JSON/CSV/TXT/PNG/JPEG/WebP，单文件上限 8 MiB；多周期导出需逐份确认保存。', '匯出檔案與作業圖：點擊網頁匯出按鈕後會喚起系統儲存面板，支援 JSON/CSV/TXT/PNG/JPEG/WebP，單檔上限 8 MiB；多週期需逐份確認。', 'Exports open the Android save picker (up to 8 MiB per file). Multi-cycle exports prompt one file at a time.']
       ],
       tip: ['客户端仅申请联网权限，读写文件全程通过系统文件选择器完成，不会扫描设备相册或存储。', '用戶端僅申請聯網權限，讀寫檔案全程透過系統檔案選擇器完成，不會掃描裝置相簿或儲存空間。', 'The app only requests internet permission; file access always uses Android’s system picker.'],
@@ -908,7 +1017,35 @@
       ],
       tip: ['展开排班搜索栏后，按 Android 系统返回键会先清空搜索词并恢复完整房间列表，不会误退出应用。', '展開排班搜尋欄後，按 Android 系統返回鍵會先清空搜尋詞並恢復完整房間列表，不會誤退出應用。', 'While searching rooms, pressing Android Back clears the search filter before navigating away.'],
       action: {href: '/', label: ['回到自动排班', '回到自動排班', 'Go to Auto Schedule']},
-      related: ['manual-schedule', 'shifts', 'faq-box']
+      related: ['production', 'schedule-popup', 'manual-schedule', 'shifts']
+    },
+    {
+      id: 'production', group: 'schedule',
+      title: ['查看基建收成与日产物明细', '查看基建收成與日產物明細', 'View daily base output'],
+      summary: ['展开方案查看预计产出，再点标题查看来源。配图使用网站示例排班。', '展開方案查看預計產出，再點標題查看來源。配圖使用網站範例排班。', 'Expand the plan for estimates and tap its title for a breakdown. Screenshots show the sample plan.'],
+      keywords: '收益 收成 产量 产出 预计日产物 合成玉 经验 赤金 龙门币 无人机 详情 黑色 output LMD EXP',
+      steps: [
+        ['排班生成后，点「基建方案」右侧的「展开」。手动排班中点「产出与无人机」。', '排班產生後，點「基建方案」右側的「展開」。手動排班中點「產出與無人機」。', 'Tap Expand beside the base plan. In Manual, tap Output & drones.'],
+        ['先看经验、龙门币和合成玉。赤金和源石碎片列在对应产物旁，卡片下方显示无人机和换心情状态。', '先看經驗、龍門幣和合成玉。赤金和源石碎片列在對應產物旁，卡片下方顯示無人機和換心情狀態。', 'Check EXP, LMD and Orundum first. Pure Gold and Originium Shards sit beside their products. Drone and morale controls are below.'],
+        ['点展开后的方案标题，查看「日产物」明细。按系统返回键收起明细，再点右侧「收起」回到单行摘要。', '點展開後的方案標題，查看「日產物」明細。按系統返回鍵收起明細，再點右側「收合」回到單列摘要。', 'Tap the expanded plan title to view the output breakdown. Press Back to close it, then Collapse to return to one row.']
+      ],
+      tip: ['这些数字是排班预计产量。要查看当前游戏基建状态，请到「我的」→「森空岛」→「基建」。', '這些數字是排班預計產量。要查看目前遊戲基建狀態，請到「我的」→「森空島」→「基建」。', 'These are estimates. Check Me → Skland → Base for your synced in-game status.'],
+      action: {href: '/', label: ['回到排班', '回到排班', 'Open Schedule']},
+      related: ['shifts', 'schedule-popup', 'sample-plan']
+    },
+    {
+      id: 'schedule-popup', group: 'schedule',
+      title: ['关闭「排班已生成」弹窗', '關閉「排班已生成」彈窗', 'Turn off the “Schedule generated” dialog'],
+      summary: ['默认会弹窗。关闭后可以直接查看结果，仍会收到异常提醒。', '預設會顯示彈窗。關閉後可以直接檢視結果，仍會收到異常提醒。', 'The dialog is on by default. Turn it off to go straight to the result while keeping warnings.'],
+      keywords: '通知 弹窗 弹框 提醒 成功 生成 排班结果 关闭 提示 开关 popup alert dismiss dialog',
+      steps: [
+        ['打开「我的」→「排班与导出」。第一项控制排班弹窗，黄色表示开启。', '開啟「我的」→「排班與匯出」。第一項控制排班彈窗，黃色表示開啟。', 'Open Me → Schedule & export. The first switch controls the success dialog. Yellow means on.'],
+        ['点这一行，开关变灰即关闭。点右上角「说明」可查看开关的作用。', '點這一列，開關變灰即關閉。點右上角「說明」可查看設定的作用。', 'Tap the row to turn the switch gray. Tap Details to see what changes.'],
+        ['下次生成排班后，直接展开方案卡查看产出。要恢复弹窗，再打开同一开关。', '下次產生排班後，直接展開方案卡檢視產出。要恢復彈窗，再打開同一開關。', 'After the next run, expand the plan to see output. Turn the same switch back on to restore the dialog.']
+      ],
+      tip: ['此开关只在本机生效。排队、计算失败和 MAA 识别提醒仍会显示。', '此開關只在本機生效。排隊、計算失敗和 MAA 辨識提醒仍會顯示。', 'This setting is local. Queue status, errors and MAA warnings stay visible.'],
+      action: {href: '/settings#riic-mobile-scheduling', label: ['打开排班与导出', '開啟排班與匯出', 'Open schedule & export']},
+      related: ['first-schedule', 'appearance']
     },
     {
       id: 'manual-schedule', group: 'schedule',
@@ -916,9 +1053,9 @@
       summary: ['学会在手机上高效换人、安排宿舍、缩放作业图以及使用分层返回键。', '學會在手機上高效率換人、安排宿舍、縮放作業圖以及使用分層返回鍵。', 'Edit slots, lock dorms, zoom the schedule poster, and use layered Back navigation.'],
       keywords: '手动 选人 宿舍 锁定 作业图 缩放 批量 心情 回放 垃圾桶',
       steps: [
-        ['点击房间空位或「宿舍安排」会弹出全屏选人界面，点「筛选」可展开房间、技能与星级条件；宿舍锁定栏支持左右滑动，房间右上角垃圾桶可一键清空该房间。', '點擊房間空位或「宿舍安排」會彈出全螢幕選人介面，點「篩選」可展開房間、技能與星級條件；宿舍鎖定欄支援左右滑動，房間右上角垃圾桶可一鍵清空。', 'Tap any slot or Dorms to open full-screen operator selection with collapsible Filters. Swipe locked dorm slots horizontally; use the bin icon to clear a room.'],
-        ['「作业图」支持「全图 / 2× / 原尺寸」三档切换，放大后可拖动画布看细节，并直接点击头像选人；批量填写输入框支持横向滑动查看整行文本。', '「作業圖」支援「全圖 / 2× / 原尺寸」三檔切換，放大後可拖曳畫布看細節，並直接點擊頭像選人；批量填寫輸入框支援橫向滑動查看整行文字。', 'Switch the poster between Fit, 2×, and 1:1. Drag when zoomed and tap portraits directly to edit slots.'],
-        ['按系统返回键会逐层关闭：先关闭下拉/筛选栏 → 再退回全图缩放或离开作业图/心情回放 → 最后才退出弹窗。', '按系統返回鍵會逐層關閉：先關閉下拉/篩選欄 → 再退回全圖縮放或離開作業圖/心情回放 → 最後才退出彈窗。', 'Android Back steps cleanly: collapse filters/menus first, reset poster zoom or return from simulation, then close the modal.']
+        ['切到「手动排班」。已有排班就点「导入排班文件」，从头创建就点「配置 Box 与布局」。', '切到「手動排班」。已有排班就點「匯入排班檔案」，從頭建立就點「配置 Box 與佈局」。', 'Switch to Manual. Import a schedule file, or start a new plan with Box & Layout.'],
+        ['点房间空位选人，用「筛选」缩小范围。打开「宿舍安排」后，左右滑动锁定栏查看其他位置。', '點房間空位選人，用「篩選」縮小範圍。開啟「宿舍安排」後，左右滑動鎖定列查看其他位置。', 'Tap an empty slot and filter the list to pick an operator. In dorm assignments, swipe the lock row sideways to see more slots.'],
+        ['打开「作业图」，可切换全图、2× 或原尺寸。放大后拖动图片查看细节，点头像可重新选人。', '開啟「作業圖」，可切換全圖、2× 或原尺寸。放大後拖曳圖片查看細節，點頭像可重新選人。', 'Open the schedule image. Switch between Fit, 2× and Original. Drag to inspect details or tap a portrait to change the operator.']
       ],
       tip: ['从「手动排班 → 我的 → 账号与设置」进入设置后，点底部「排班」仍会精准回到手动排班页并保留草稿。', '從「手動排班 → 我的 → 帳號與設定」進入設定後，點底部「排班」仍會精準回到手動排班頁並保留草稿。', 'Your active workspace (Auto vs Manual) and scroll position stay preserved when jumping to Settings and back.'],
       action: {href: '/manual', label: ['打开手动排班', '開啟手動排班', 'Open Manual Schedule']},
@@ -926,15 +1063,15 @@
     },
     {
       id: 'shifts', group: 'schedule',
-      title: ['轮班、无人机、菲亚梅塔与宿舍机制', '輪班、無人機、菲亞梅塔與宿舍機制', 'Rotations, drones, Fiammetta & dorms'],
-      summary: ['快速了解基建换班节奏、无人机使用策略与休息安排原则。', '快速了解基建換班節奏、無人機使用策略與休息安排原則。', 'Understand shift timing, drone priority, Fiammetta swaps, and dorm recovery order.'],
-      keywords: '轮班 班次 无人机 菲亚梅塔 宿舍 心情 243 153 效率',
+      title: ['查看轮班、无人机和心情', '查看輪班、無人機和心情', 'Check shifts, drones and morale'],
+      summary: ['按班次检查房间安排，再看无人机分配和换心情状态。', '按班次檢查房間安排，再看無人機分配和換心情狀態。', 'Check room staffing, drone assignments and morale swaps for each shift.'],
+      keywords: '轮班 班次 无人机 菲亚梅塔 宿舍 心情 243 153 效率 Fiammetta',
       steps: [
-        ['常用轮班如 12/6/6 或 8/8/8：每班都会同步考量干员心情消耗与下一班宿舍恢复，保证多日连续循环不掉链。', '常用輪班如 12/6/6 或 8/8/8：每班都會同步考量幹員心情消耗與下一班宿舍恢復，保證多日連續循環不掉鍊。', 'Standard rotations like 12/6/6 or 8/8/8 balance morale drain against dorm recovery across the full cycle.'],
-        ['无人机默认优先投入高收益制造站或贸易站；如需指定某间房间，可在配置选项或手动排班「产出与无人机」中调整目标。', '無人機預設優先投入高收益製造站或貿易站；如需指定某間房間，可在配置選項或手動排班「產出與無人機」中調整目標。', 'Drones target high-value Manufacturing or Trading posts; customize targets in setup options or Manual → Output & drones.'],
-        ['启用菲亚梅塔时，系统会尽量把它与核心高效率干员成对轮换并留出宿舍位；如果部分房间出现无加成干员，多为低心情时用于顶班或防止空转。', '啟用菲亞梅塔時，系統會盡量把它與核心高效率幹員成對輪換並留出宿舍位；如果部分房間出現無加成幹員，多為低心情時用於頂班或防止空轉。', 'Fiammetta swaps key operators at peak efficiency; filler operators keep rooms running while main workers rest.']
+        ['在排班页切换班次，对照每班时长，检查各房间的上岗干员和宿舍安排。', '在排班頁切換班次，對照每班時長，檢查各房間的上崗幹員和宿舍安排。', 'Switch shifts, check each shift length and review the operators assigned to each room and dorm.'],
+        ['展开摘要查看无人机目标。要自己选择设施时，先关闭「自动分配无人机」，再点目标名称或「未分配」。', '展開摘要查看無人機目標。要自行選擇設施時，先關閉「自動分配無人機」，再點目標名稱或「未分配」。', 'Expand the summary. Turn off Auto-assign drones, then tap the current target or Not assigned to choose a facility.'],
+        ['查看「换心情」下的当前班次状态。使用菲亚梅塔时，逐班核对换心情对象和宿舍位置。', '查看「換心情」下的目前班次狀態。使用菲亞梅塔時，逐班核對換心情對象和宿舍位置。', 'Check morale recovery for the current shift. When using Fiammetta, verify the swap target and dorm slot for each shift.']
       ],
-      tip: ['想测试不同干员替换后的效率与心情曲线，可在手动排班工具栏打开「心情回放」对比每一小时变化。', '想測試不同幹員替換後的效率與心情曲線，可在手動排班工具列打開「心情回放」對比每一小時變化。', 'Use Mood Simulation in the Manual toolbar to inspect hour-by-hour morale and output changes.'],
+      tip: ['在手动排班里打开「心情回放」，可按时间查看干员心情变化。', '在手動排班裡開啟「心情回放」，可按時間查看幹員心情變化。', 'Open morale playback in Manual to review changes over time.'],
       action: {href: '/', label: ['调整轮班配置', '調整輪班配置', 'Configure Rotation']},
       related: ['first-schedule', 'manual-schedule', 'faq-box']
     },
@@ -949,8 +1086,34 @@
         ['公招计算选好标签后点「查看组合」直达结果、点「调整标签」回到顶部；技能 Wiki 竖屏下搜索与「筛选」吸顶固定，按返回先收起筛选并保留条件。', '公招計算選好標籤後點「查看組合」直達結果、點「調整標籤」回到頂部；技能 Wiki 直立螢幕下搜尋與「篩選」吸頂固定，按返回先收合篩選並保留條件。', 'In Recruitment, jump straight to Results or back to Edit tags; Skill Wiki pins search and keeps selected filters when collapsing.']
       ],
       tip: ['在工具页按系统返回键会先收起已展开的筛选条件或提示条，再回到上一级页面。', '在工具頁按系統返回鍵會先收合已展開的篩選條件或提示條，再回到上一級頁面。', 'Android Back collapses open filters or sync banners first before leaving a tool page.'],
-      action: {href: '/skill-query', label: ['打开技能 Wiki', '開啟技能 Wiki', 'Open Skill Wiki']},
-      related: ['gacha-analysis', 'skland-sync', 'first-schedule']
+      action: {href: '/skills', label: ['打开技能 Wiki', '開啟技能 Wiki', 'Open Skill Wiki']},
+      related: ['skills', 'recruitment', 'gacha-analysis']
+    },
+    {
+      id: 'recruitment', group: 'tools',
+      title: ['用公招标签查看组合', '用公招標籤檢視組合', 'Check recruitment tag combinations'],
+      summary: ['选出招募界面上的标签，再按时长查看组合和候选干员。', '選出招募畫面上的標籤，再依時長檢視組合與候選幹員。', 'Select the tags shown in the game, then compare candidates by recruitment time.'],
+      keywords: '公招 公开招募 标签 筛选 组合 时长 tag recruitment',
+      steps: [
+        ['在排班页点左上角菜单，在「养成规划」里选「公招计算」。', '在排班頁點左上角選單，在「養成規劃」裡選「公招計算」。', 'From Schedule, open the top-left menu and select Recruitment under Planning.'],
+        ['按资历、职业、位置和词缀点选标签。黄色表示已选。向下滑动，核对招募时长后点「查看组合」。', '依資歷、職業、位置和詞綴點選標籤。黃色表示已選。向下滑動，核對招募時長後點「檢視組合」。', 'Select the tags by category. Selected tags turn yellow. Scroll down, check the timer and tap View combinations.'],
+        ['点「调整标签」返回选择区。点已选标签可取消一项，换一轮招募时可点「清空标签」。', '點「調整標籤」回到選擇區。點已選標籤可取消一項，換一輪招募時可點「清空標籤」。', 'Tap Adjust tags to return. Tap a selected tag to remove it or clear all tags for the next round.']
+      ],
+      action: {href: '/recruitment', label: ['打开公招计算', '開啟公招計算', 'Open recruitment']},
+      related: ['skills', 'tools']
+    },
+    {
+      id: 'skills', group: 'tools',
+      title: ['按干员、技能或房间查技能', '依幹員、技能或房間查技能', 'Find base skills by operator or room'],
+      summary: ['知道名字就直接搜索。想看某个房间能用的技能，可以先选工作房间。', '知道名字就直接搜尋。想看某個房間能用的技能，可以先選工作房間。', 'Search by name or narrow the skill list to one facility.'],
+      keywords: '技能 wiki 查询 工作房间 职业 星级 筛选 搜索 技能效果 skills filter',
+      steps: [
+        ['在侧栏点「技能 Wiki」。在顶部输入干员名、技能名或效果中的关键词。', '在側欄點「技能 Wiki」。在頂部輸入幹員名、技能名或效果中的關鍵字。', 'Open Skill Wiki from the sidebar. Search for an operator, skill name or effect.'],
+        ['点「筛选」，选星级、职业或工作房间。点「收起」可保留条件并腾出空间。', '點「篩選」，選星級、職業或工作房間。點「收合」可保留條件並騰出空間。', 'Tap Filters. Choose rarity, class or room, then collapse the filters to make space for results.'],
+        ['点干员右侧的技能查看详情。如果列表为空，先清除筛选，再检查搜索词。', '點幹員右側的技能查看詳情。如果清單為空，先清除篩選，再檢查搜尋詞。', 'Tap a skill beside an operator for details. If the list is empty, clear filters and check your search text.']
+      ],
+      action: {href: '/skills', label: ['打开技能 Wiki', '開啟技能 Wiki', 'Open Skill Wiki']},
+      related: ['recruitment', 'icons']
     },
     {
       id: 'gacha-analysis', group: 'tools',
@@ -982,24 +1145,78 @@
     },
     {
       id: 'account-settings', group: 'faq',
-      title: ['账号登录、外观主题、离线图标与统计', '帳號登入、外觀主題、離線圖示與統計', 'Account, theme, offline icons & stats'],
-      summary: ['了解应用内登录会话、夜间模式、离线图标包、热更新校验与使用统计权限。', '了解應用內登入會話、夜間模式、離線圖示包、熱更新校驗與使用統計權限。', 'Manage sessions, dark mode, offline icons, signed updates, and usage stats.'],
-      keywords: '账号 登录 设置 夜间 模式 图标 预加载 离线 更新 检查 统计 隐私 清除',
+      title: ['账号登录与使用统计', '帳號登入與使用統計', 'Sign-in and usage statistics'],
+      summary: ['登录网站账号、检查当前账号，并选择是否分享使用统计。', '登入網站帳號、檢查目前帳號，並選擇是否分享使用統計。', 'Sign in, check which account is active and choose whether to share usage statistics.'],
+      keywords: '账号 登录 邮箱 密码 设置 统计 隐私 授权 account log in password',
       steps: [
-        ['网站登录会话独立保存在应用 WebView 中，与手机浏览器互不影响；在「我的」可查看昵称、隐藏/显示邮箱、复制账号 ID 或点「登录」打开登录框。', '網站登入會話獨立儲存在應用 WebView 中，與手機瀏覽器互不影響；在「我的」可查看暱稱、隱藏/顯示信箱、複製帳號 ID 或點「登入」。', 'App sessions stay isolated from external browsers. Use Me to view or copy your Account ID or sign in.'],
-        ['在「我的 → 常用功能」可一键切换夜间模式、开启「离线图标包」（经首次同意后从本地秒读常用图标）或「图标预加载」减少滚动卡顿，也可直达「排班与导出」设置。', '在「我的 → 常用功能」可一鍵切換夜間模式、開啟「離線圖示包」（經首次同意後從本機秒讀常用圖示）或「圖示預載入」減少捲動卡頓，也可直達「排班與匯出」設定。', 'Under Me → Shortcuts, toggle Dark mode, the opt-in Offline icon pack, or dynamic Icon preloading, or jump directly to Schedule & export settings.'],
-        ['「检查更新」自动在启动与回前台时按 12 小时周期检查，界面包经 APK 同源证书验签且试跑成功后才保存，失败会自动回退；「使用统计」仅在原生弹窗同意后才会发送随机 UUID 与版本。', '「檢查更新」自動在啟動與回前景時按 12 小時週期檢查，介面包經 APK 同源證書驗簽且試跑成功後才儲存，失敗會自動回退；「使用統計」僅在原生彈窗同意後才會發送隨機 UUID 與版本。', 'Signed UI bundles validate via the APK certificate before committing; optional usage telemetry stays off unless explicitly confirmed.']
+        ['在「我的」点「登录」。输入网站账号的邮箱和密码。忘记密码时，点密码框上方的「忘记密码」。', '在「我的」點「登入」。輸入網站帳號的電子郵件和密碼。忘記密碼時，點密碼欄上方的「忘記密碼」。', 'Tap Sign in on the Me tab. Enter your website email and password, or use Forgot password above the password field.'],
+        ['登录后回到「我的」，核对账号再同步数据。手机浏览器和应用里的登录状态互相独立。', '登入後回到「我的」，核對帳號再同步資料。手機瀏覽器和應用程式裡的登入狀態互相獨立。', 'Return to Me and verify your account before syncing. The app and your phone browser have separate sign-in sessions.'],
+        ['在「我的」找到「使用统计」。点这一行查看说明，按自己的意愿开启或关闭。', '在「我的」找到「使用統計」。點這一列查看說明，依自己的意願開啟或關閉。', 'Under Me, find Usage statistics. Tap the row to review the details and choose whether to enable it.']
       ],
-      tip: ['在「我的 → 账号与设置」里点击整行即可切换开关或展开选项，分组右侧点「说明」可折叠详细解释。', '在「我的 → 帳號與設定」裡點擊整行即可切換開關或展開選項，分組右側點「說明」可收合詳細解釋。', 'In Settings, tap anywhere on a preference row to toggle it, and tap Details on a group header to read descriptions.'],
+      tip: ['分享截图前，请遮住邮箱、账号 ID 和登录凭据。', '分享螢幕截圖前，請遮住電子郵件、帳號 ID 和登入憑證。', 'Hide your email, account ID and sign-in details before sharing screenshots.'],
       action: {href: '/settings', label: ['前往账号与设置', '前往帳號與設定', 'Open Settings']},
-      related: ['faq-box', 'maa-import', 'first-import']
+      related: ['appearance', 'icons', 'updates']
+    },
+    {
+      id: 'appearance', group: 'faq',
+      title: ['切换夜间模式、语言与查看条款', '切換夜間模式、語言與查看條款', 'Change theme, language or view terms'],
+      summary: ['在「我的」切换明暗，在设置里选语言。页底的站点链接默认收起。', '在「我的」切換明暗，在設定裡選語言。頁底的網站連結預設收合。', 'Change the theme from Me, choose a language in Settings and expand the footer for site links.'],
+      keywords: '外观 暗色 黑色 深色 白色 繁体 简体 English 隐私 服务条款 备案 关于 theme language terms privacy',
+      steps: [
+        ['点「我的」→「夜间模式」。回到排班页，展开方案卡，暗色下产出区域使用黑色背景。', '點「我的」→「夜間模式」。回到排班頁，展開方案卡，深色下產出區域使用黑色背景。', 'Tap Me → Dark mode. Back in Schedule, expand the plan to see the black output panel.'],
+        ['点「我的」→「账号与设置」，在「界面与交互」选择简体、繁体或英文。使用指南也会切换语言，配图为简体中文版。', '點「我的」→「帳號與設定」，在「介面與互動」選擇簡體、繁體或英文。使用指南也會切換語言，配圖為簡體中文版。', 'In Me → Account & settings, choose Simplified Chinese, Traditional Chinese or English. The guide follows your language. Screenshots show the Simplified Chinese interface.'],
+        ['滑到页面底部，点「服务条款、隐私与关于」展开链接，点相应标题查看原文。再点一次可收起。', '滑到頁面底部，點「服務條款、隱私與關於」展開連結，點相應標題查看原文。再點一次可收合。', 'At the bottom, expand Terms, privacy & about and tap the document you want. Tap the heading again to collapse it.']
+      ],
+      action: {href: '/settings', label: ['打开设置', '開啟設定', 'Open settings']},
+      related: ['schedule-popup', 'account-settings']
+    },
+    {
+      id: 'icons', group: 'faq',
+      title: ['离线图标包和预加载怎么选', '離線圖示包和預載入怎麼選', 'Offline icons and preloading'],
+      summary: ['离线包读取安装包内的图片，预加载会提前获取可能用到的在线图片。', '離線包讀取安裝包內的圖片，預載入會提前取得可能用到的線上圖片。', 'The offline pack reads bundled images. Preloading can fetch other icons ahead of time.'],
+      keywords: '图标 头像 流量 图片 预热 加载 离线 wifi 卡顿 offline icons preload',
+      steps: [
+        ['在「我的」点「离线图标包」，确认启用或停用。首次启动时选了「暂不启用」，也能在这里重新开启。', '在「我的」點「離線圖示包」，確認啟用或停用。首次啟動時選了「暫不啟用」，也能在這裡重新開啟。', 'Open Me → Offline icon pack and confirm your choice. You can turn it on here even if you declined at first launch.'],
+        ['流量有限时，可开启离线包并关闭「图标预加载」。新图标或版本不一致的图片仍可能按需联网加载。', '流量有限時，可開啟離線包並關閉「圖示預載入」。新圖示或版本不一致的圖片仍可能按需連網載入。', 'To limit data use, enable the pack and turn off Preload icons. New or updated images can still load on demand.'],
+        ['如果干员头像都没显示，打开「账号与设置」→「资源加载」，检查「加载干员图片」是否开启。', '如果幹員頭像都沒顯示，打開「帳號與設定」→「資源載入」，檢查「載入幹員圖片」是否開啟。', 'If portraits are missing, open Account & settings and check that operator images are enabled in Resources.']
+      ],
+      tip: ['离线图标包只提供图片。打开网站、生成排班和同步账号仍需联网。', '離線圖示包只提供圖片。開啟網站、產生排班與同步帳號仍需連網。', 'Only icons are bundled. Loading the site, running a schedule and syncing still require a connection.'],
+      action: {href: '/#riic-mobile-me', label: ['打开我的', '開啟我的', 'Open Me']},
+      related: ['connection', 'skills']
+    },
+    {
+      id: 'updates', group: 'faq',
+      title: ['检查更新与覆盖安装', '檢查更新與覆蓋安裝', 'Check for updates and install an APK'],
+      summary: ['先保存正在编辑的排班，再根据提示选择刷新界面或安装新版 APK。', '先儲存正在編輯的排班，再依提示選擇重新整理介面或安裝新版 APK。', 'Save your draft before refreshing the interface or installing a new APK.'],
+      keywords: '升级 检查更新 apk 下载 安装 版本 热更新 GitHub update upgrade',
+      steps: [
+        ['在「我的」滑到「帮助与关于」。点「检查更新」，右侧数字是当前界面版本。', '在「我的」滑到「說明與關於」。點「檢查更新」，右側數字是目前介面版本。', 'Scroll to Help & information in Me. Check for updates shows your interface version. Tap it to check.'],
+        ['如提示「更新并刷新」，确认已保存排班后再点。刷新成功后回到「我的」核对版本。', '若提示「更新並重新整理」，確認已儲存排班後再點。更新成功後回到「我的」核對版本。', 'For a UI update, save the plan and choose Update and reload. Verify the new version in Me.'],
+        ['如提示「下载 APK」，按提示下载同一来源的 APK 并覆盖安装。无需卸载，也无需手动打开 .ui 文件。', '若提示「下載 APK」，依提示下載同一來源的 APK 並覆蓋安裝。無需解除安裝，也無需手動開啟 .ui 檔案。', 'For a native update, download the APK from the same release source and install it over the current app. Keep the app installed. The .ui file is handled automatically.']
+      ],
+      tip: ['安装失败时先保留旧版和本地数据。检查版本和来源，避免卸载后丢失草稿。', '安裝失敗時先保留舊版和本機資料。檢查版本和來源，避免解除安裝後遺失草稿。', 'If installation fails, keep the old app and check the version and source. Uninstalling can erase local drafts.'],
+      action: {href: '/#riic-mobile-me', label: ['打开我的', '開啟我的', 'Open Me']},
+      related: ['connection', 'icons']
+    },
+    {
+      id: 'connection', group: 'faq',
+      title: ['启动进度停住或连接失败', '啟動進度停住或連線失敗', 'Startup stalls or connection fails'],
+      summary: ['启动百分比表示页面加载进度。排班计算进度在工作台内单独显示。', '啟動百分比表示頁面載入進度。排班計算進度在工作台內單獨顯示。', 'Startup shows page load progress. Scheduling has its own status in the workspace.'],
+      keywords: '进度条 百分比 99% 启动 白屏 超时 加载 网络 断网 重试 重连 loading progress offline retry',
+      steps: [
+        ['看到「正在打开工作台」时，请等界面加载完成。网速较慢时，百分比可能短暂停留。', '看到「正在開啟工作台」時，請等介面載入完成。網速較慢時，百分比可能短暫停留。', 'While the workspace is opening, the percentage may pause briefly, especially on slow connections.'],
+        ['如果出现连接失败提示，检查网络，点「重新连接」。仍打不开时，点「用浏览器打开」检查网站能否访问。', '若顯示連線失敗，檢查網路並點「重新連線」。仍打不開時，點「用瀏覽器開啟」檢查網站能否存取。', 'On the error screen, check your network and tap Retry. If it still fails, try Open in browser.'],
+        ['浏览器可访问而应用反复失败时，检查系统 WebView 和客户端更新。保留应用数据，以免丢失本机草稿。', '瀏覽器可存取但應用程式反覆失敗時，檢查系統 WebView 和用戶端更新。保留應用程式資料，以免遺失草稿。', 'If only the app fails, check for Android System WebView and app updates. Keep app data to preserve local drafts.']
+      ],
+      action: {href: '/', label: ['返回工作台', '返回工作台', 'Back to workspace']},
+      related: ['updates', 'icons']
     }
   ];
   const DOC_ISSUES = [
     {
       id: 'unexpected-operators',
-      label: ['出现未拥有干员 / 找不到我的 Box', '出現未擁有幹員 / 找不到我的 Box', 'Unowned operators in results'],
-      cause: ['当前排班仍在使用默认「全部干员」或上次保留的 Box，尚未切换为你的导入数据。', '目前排班仍在使用預設「全部幹員」或上次保留的 Box，尚未切換為你的匯入資料。', 'The solver is still using "All operators" or an older Box instead of your imported roster.'],
+      label: ['出现未拥有干员', '出現未擁有幹員', 'Unowned operators'],
+      cause: ['当前方案可能沿用了另一份 Box。先检查选中的干员数据和角色。', '目前方案可能沿用了另一份 Box。先檢查選中的幹員資料和角色。', 'The plan may use a different Box. Check your selected roster and character.'],
       steps: [
         ['点排班页顶部「配置 Box 与布局」，点击顶部步骤条的「1. 干员数据」。', '點排班頁頂部「配置 Box 與佈局」，點擊頂部步驟條的「1. 幹員資料」。', 'Open Box & Layout and tap Step 1 "Operators" at the top of the wizard.'],
         ['选用「森空岛同步」「MAA 导入」或「手动选择 Box（选好点“使用这份 Box”）」，确认后重新生成。', '選用「森空島同步」「MAA 匯入」或「手動選擇 Box（選好點「使用這份 Box」）」，確認後重新產生。', 'Choose Skland, MAA, or Manual ("Use this Box"), finish the steps, and solve again.']
@@ -1009,7 +1226,7 @@
     },
     {
       id: 'box-not-applied',
-      label: ['导入或改完设置，结果没变化', '匯入或改完設定，結果沒變化', 'Results unchanged after import'],
+      label: ['修改后结果没变', '修改後結果沒變', 'Results unchanged'],
       cause: ['导入干员或修改布局/设置不会自动覆盖屏幕上已算好的旧方案。', '匯入幹員或修改佈局/設定不會自動覆蓋螢幕上已算好的舊方案。', 'Importing operators or editing settings does not automatically recalculate the existing schedule.'],
       steps: [
         ['确认「配置 Box 与布局」已走到最后一步并点底部的应用/完成按钮。', '確認「配置 Box 與佈局」已走到最後一步並點底部的套用/完成按鈕。', 'Finish all steps in Box & Layout until the confirmation button closes the wizard.'],
@@ -1020,7 +1237,7 @@
     },
     {
       id: 'saved-box',
-      label: ['配置直接进第 2 步，找不到第 1 步', '配置直接進第 2 步，找不到第 1 步', 'Setup skips straight to Step 2'],
+      label: ['从第 2 步开始', '從第 2 步開始', 'Starts at step 2'],
       cause: ['本机已保存过一份干员 Box 时，向导默认带你直接确认第 2 步布局以节省时间。', '本機已儲存過一份幹員 Box 時，精靈預設帶你直接確認第 2 步佈局以節省時間。', 'When a saved Box exists locally, the wizard jumps to Step 2 Layout to save time.'],
       steps: [
         ['在配置弹窗顶部的步骤栏直接点「1. 干员数据」即可随时退回重选或修改练度。', '在配置彈窗頂部的步驟列直接點「1. 幹員資料」即可隨時退回重選或修改練度。', 'Tap "1. Operators" in the top step bar inside the setup modal to edit your Box anytime.'],
@@ -1031,7 +1248,7 @@
     },
     {
       id: 'skland-sync',
-      label: ['森空岛同步报错 / 角色数据没更新', '森空島同步報錯 / 角色資料沒更新', 'Skland sync fails or stays stale'],
+      label: ['森空岛同步失败', '森空島同步失敗', 'Skland sync failed'],
       cause: ['可能是网站账号登录过期、森空岛角色未选中/授权失效，或触发了短期请求限流。', '可能是網站帳號登入過期、森空島角色未選中/授權失效，或觸發了短期請求限流。', 'Your website session or Skland authorization may have expired, or requests were rate-limited.'],
       steps: [
         ['进入「我的 → 森空岛概览」，点角色卡右侧「管理」确认角色与授权状态，必要时重新绑定或切换官服/B服角色。', '進入「我的 → 森空島概覽」，點角色卡右側「管理」確認角色與授權狀態，必要時重新綁定或切換角色。', 'Open Me → Skland Overview, tap Manage to check your active character, or re-authorize.'],
@@ -1042,18 +1259,18 @@
     },
     {
       id: 'busy',
-      label: ['提示请求繁忙 / 限流 / 计算失败', '提示請求繁忙 / 限流 / 計算失敗', 'Busy solver or failed calculation'],
-      cause: ['排班求解服务繁忙、并发受限，或部分房间出现低心情兜底干员属正常限流与保底机制。', '排班求解服務繁忙、併發受限，或部分房間出現低心情兜底幹員屬正常限流與保底機制。', 'The solver may be temporarily busy or rate-limited; filler operators keep rooms running.'],
+      label: ['排班繁忙或失败', '排班繁忙或失敗', 'Schedule failed'],
+      cause: ['先看错误提示。服务繁忙、请求限流和配置错误的处理方式不同。', '先看錯誤提示。服務繁忙、請求限流和設定錯誤的處理方式不同。', 'Read the error first. Service load, rate limits and setup errors have different remedies.'],
       steps: [
-        ['等待 5～10 秒后重新提交一次求解，避免连续高频点击触发限流。', '等待 5～10 秒後重新送出一次求解，避免連續高頻點擊觸發限流。', 'Wait 5–10 seconds and submit once more without rapid repeated clicks.'],
-        ['若是网络打不开或超时，检查网络后点错误页「重新连接」，或暂时切至「手动排班」继续调整。', '若是網路打不開或逾時，檢查網路後點錯誤頁「重新連線」，或暫時切至「手動排班」繼續調整。', 'If offline or timed out, tap Retry or switch to Manual Schedule while offline edits stay local.']
+        ['提示繁忙或限流时，按提示等待，有倒计时就等结束后再试一次。避免反复提交。', '提示繁忙或限流時，依提示等待，有倒數就等結束後再試一次。避免反覆提交。', 'For busy or rate-limit notices, wait until any countdown ends before retrying once. Avoid repeated submissions.'],
+        ['如果提示配置有误，按提示检查干员、设施和班次。若连接超时，检查网络后再试。', '如果提示設定有誤，依提示檢查幹員、設施和班次。若連線逾時，檢查網路後再試。', 'For setup errors, check the operators, facilities and shifts mentioned. For a timeout, check your connection before retrying.']
       ],
       action: {href: '/manual', label: ['前往手动排班', '前往手動排班', 'Open Manual']},
       guide: 'shifts'
     },
     {
       id: 'import-export',
-      label: ['导入 MAA 报错 / 导出或更新异常', '匯入 MAA 報錯 / 匯出或更新異常', 'MAA file import, export, or update issue'],
+      label: ['文件或更新出错', '檔案或更新出錯', 'Files or updates'],
       cause: ['文件格式不匹配、导出超过 8 MiB 单文件上限，或界面热更新校验失败自动触发了安全回退。', '檔案格式不符、匯出超過 8 MiB 單檔上限，或介面熱更新校驗失敗自動觸發了安全還原。', 'Unsupported file format, 8 MiB export cap, or failed UI update automatically rolled back.'],
       steps: [
         ['手动排班点「更多工具 → 导入排班文件」若提示选错格式，重选对应的 MAA JSON 或 Mower 文件即可；多周期导出需逐份确认保存。', '手動排班點「更多工具 → 匯入排班檔案」若提示格式錯誤，重選對應的 MAA JSON 或 Mower 檔案即可；多週期匯出需逐份確認儲存。', 'In Manual → More tools → Import, pick a valid MAA JSON or Mower file; confirm multi-cycle saves one by one.'],
@@ -1081,13 +1298,172 @@
     'faq-sync': 'skland-sync', 'skland-sync': 'skland-sync',
     'faq-busy': 'busy', busy: 'busy', 'import-export': 'import-export'
   };
+  // Only website articles have their own HTTP route. All Android-specific
+  // articles share /docs so a WebView reload never requests a missing page.
+  const webArticles = new Set(['first-import','skland-sync','maa-import','first-schedule',
+    'manual-schedule','shifts','gacha-analysis','faq-box']);
+  const guideScreens = {
+    'first-import': [['home', 8], ['setup', 13]],
+    'first-schedule': [['home', 6], ['collapsed', 17, 78], ['collapsed', 32, 75]],
+    'sample-plan': [['sidebar', 91, 30], ['sample', 74, 32], ['collapsed', 25]],
+    'production': [['collapsed', 17, 80], ['production', 32], ['details', 23]],
+    'shifts': [['collapsed', 28], ['production', 59, 20], ['production', 59, 75]],
+    'skland-sync': [['profile', 31]],
+    'maa-import': [['setup', 13], ['manual', 46]],
+    'manual-schedule': [['manual', 50]],
+    tools: [['sidebar', 43]],
+    'gacha-analysis': [['profile', 31]],
+    'account-settings': [['login', 60], ['profile', 9], ['updates', 60]],
+    'schedule-popup': [['settings', 11, 79], ['notice', 13, 79], ['collapsed', 19, 78]],
+    'icons': [['updates', 40, 62]],
+    'appearance': [['profile', 61, 78], ['dark', 57, 76], ['links', 73]],
+    'faq-box': [null, ['setup', 9], ['profile', 31]],
+    'updates': [['updates', 83]],
+    'connection': [['loading', 63]],
+    'recruitment': [['sidebar', 43], ['recruitment', 62]],
+    'skills': [['skills', 12], ['filters', 33]]
+  };
+  let zoomView = null;
+  function closeGuideImage() {
+    if (!zoomView) return false;
+    const viewer = zoomView;
+    zoomView = null;
+    viewer.close();
+    viewer.remove();
+    return true;
+  }
+  function viewGuideImage(src, caption, position, horizontal) {
+    if (zoomView) return;
+    const viewer = document.createElement('dialog');
+    viewer.className = 'rm-guide-viewer';
+    viewer.setAttribute('aria-label', caption);
+    viewer.innerHTML = '<div><strong></strong><button type="button" aria-pressed="false">2×</button>' +
+      '<button type="button" autofocus>' + icon('close') + '</button></div>' +
+      '<div class="rm-guide-pan"><img alt=""></div>';
+    find('strong', viewer).textContent = caption;
+    const pan = find('.rm-guide-pan', viewer);
+    const img = find('img', pan);
+    img.src = src;
+    img.alt = caption;
+    const zoom = find('[aria-pressed]', viewer);
+    const zoomLabel = t('放大两倍', '放大兩倍', 'Zoom to 2×');
+    zoom.ariaLabel = zoomLabel;
+    const exit = find('[autofocus]', viewer);
+    exit.ariaLabel = t('关闭截图', '關閉螢幕截圖', 'Close screenshot');
+    exit.onclick = closeGuideImage;
+    viewer.oncancel = event => { event.preventDefault(); closeGuideImage(); };
+    function scale(x, y) {
+      if (!img.naturalWidth) return;
+      const expanded = zoom.getAttribute('aria-pressed') !== 'true';
+      const bounds = img.getBoundingClientRect();
+      const area = pan.getBoundingClientRect();
+      zoom.setAttribute('aria-pressed', String(expanded));
+      zoom.ariaLabel = expanded ? t('恢复全图', '恢復全圖', 'Fit to screen') : zoomLabel;
+      if (expanded) {
+        img.style.width = bounds.width * 2 + 'px';
+        pan.scrollLeft = (x - bounds.left) * 2 - area.width / 2;
+        pan.scrollTop = (y - bounds.top) * 2 - area.height / 2;
+      } else {
+        img.style.removeProperty('width');
+        pan.scrollTo(0, 0);
+      }
+    }
+    zoom.onclick = () => {
+      const rect = img.getBoundingClientRect();
+      // Center the magnifier on the part shown in the step preview.
+      scale(rect.left + rect.width * horizontal / 100, rect.top + rect.height * position / 100);
+    };
+    img.onclick = event => scale(event.clientX, event.clientY);
+    surface.append(viewer);
+    zoomView = viewer;
+    viewer.showModal();
+  }
+  function addGuideImage(item, article, index) {
+    const shot = guideScreens[article.id]?.[index];
+    if (!shot) return;
+    const [file, position, horizontal = 50] = shot;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'rm-guide-image';
+    const n = index + 1;
+    const caption = t('第 ' + n + ' 步', '第 ' + n + ' 步', 'Step ' + n) + ' · ' + article.title[lang()];
+    button.ariaLabel = t('查看截图', '查看螢幕截圖', 'View screenshot') + ' ' + caption;
+    button.setAttribute('aria-haspopup','dialog');
+    button.innerHTML = '<img alt="" loading="lazy" decoding="async"><span>' + icon('enlarge') + '</span>';
+    const img = find('img', button);
+    img.style.objectPosition = 'center ' + position + '%';
+    img.onerror = () => button.remove();
+    const night = root.classList.contains('dark') && file !== 'sample' && file !== 'dark';
+    img.src = '/.riic-mobile/guide/' + file + (night ? '-night' : '') + '.png';
+    button.onclick = () => {
+      if (img.naturalWidth) viewGuideImage(img.src, caption, position, horizontal);
+    };
+    item.classList.add('rm-illustrated');
+    item.append(button);
+  }
+  let profileGuide = false;
   let docsRendered = false, docsLocale = -1, docsSlug = '', docsQuery = '', docsHistory = [];
-  let docsIssue = '', docsIssueUserPicked = false;
+  let docsIssue = '', docsIssueUserPicked = false, autoIssue = true;
   const docsOpenGroups = new Set();
+  // Reading from Me keeps the live workbench and unsaved editor mounted.
+  // A real /docs deep link still has independent URL and Back behavior.
+  function openProfileGuide() {
+    if (profileGuide || profile.hidden) return;
+    profileGuide = true;
+    profile.setAttribute('inert', '');
+    docsView.hidden = false;
+    docsOpenGroups.clear();
+    docsHistory = [];
+    docsSlug = docsQuery = docsIssue = '';
+    docsIssueUserPicked = false;
+    pageNavigation();
+    renderDocs(true);
+    docsView.scrollTop = 0;
+    docsTitle.focus({preventScroll:true});
+  }
+  function closeProfileGuide(refocus = true) {
+    if (!profileGuide) return;
+    closeGuideImage();
+    profileGuide = false;
+    docsView.hidden = true;
+    docsRendered = false;
+    docsBody.replaceChildren();
+    profile.removeAttribute('inert');
+    if (refocus) find('#rm-open-guide', options)?.focus({preventScroll:true});
+    schedule();
+  }
+  function guideAction(link, href) {
+    link.href = href;
+    if (!profileGuide) return;
+    link.onclick = event => {
+      if (href === '/' + mineHash) {
+        event.preventDefault();
+        closeProfileGuide();
+        return;
+      }
+      const target = ({
+        '/': 'calculator', '/manual': 'manual', '/skills': 'skill-query',
+        '/recruitment': 'recruitment', '/skland': 'skland', '/gacha': 'gacha',
+        '/settings': 'settings', '/settings#riic-mobile-scheduling': 'settings'
+      })[href];
+      if (!target || (target !== page && !originalMenu() && !find('[data-primary-navigation-page="' + target + '"]'))) return;
+      event.preventDefault();
+      closeProfileGuide(false);
+      if (target === 'settings') openSettings(href.includes('#') ? 'scheduling' : 'top');
+      else if (target === 'skland') openSkland('/skland');
+      else {
+        setProfile(false);
+        navigate(target);
+      }
+    };
+  }
   function initDocsFromLocation() {
     const rawSlug = location.pathname.split('/')[2] || '';
-    const issueParam = new URLSearchParams(location.search).get('issue') || '';
-    const mappedIssue = DOC_ISSUE_MAP[issueParam] || (!issueParam && DOC_ISSUE_MAP[rawSlug]) || '';
+    const params = new URLSearchParams(location.search);
+    const issueParam = params.get('issue') || '';
+    const article = !rawSlug && DOC_ARTICLES.find(a => a.id === params.get('guide'));
+    const mappedIssue = Object.hasOwn(DOC_ISSUE_MAP, issueParam || rawSlug)
+      ? DOC_ISSUE_MAP[issueParam || rawSlug] : '';
     docsOpenGroups.clear();
     docsHistory = [];
     docsQuery = '';
@@ -1096,18 +1472,23 @@
       docsSlug = '';
       docsIssue = mappedIssue;
     } else {
-      docsSlug = rawSlug ? (DOC_SLUG_MAP[rawSlug] || 'first-import') : '';
+      docsSlug = article ? article.id : rawSlug ? (Object.hasOwn(DOC_SLUG_MAP,rawSlug) ? DOC_SLUG_MAP[rawSlug] : 'first-import') : '';
       docsIssue = '';
     }
   }
   function setDocsUrl(slug, issue) {
+    if (profileGuide) return;
     try {
-      const nextUrl = slug ? '/docs/' + slug : issue ? '/docs/faq?issue=' + encodeURIComponent(issue) : '/docs';
+      const nextUrl = slug ? (webArticles.has(slug) ? '/docs/' + slug : '/docs?guide=' + encodeURIComponent(slug))
+        : issue ? '/docs/faq?issue=' + encodeURIComponent(issue) : '/docs';
       history.replaceState(history.state, '', nextUrl);
     } catch {}
   }
   function openDoc(slug, recordHistory = true) {
-    if (recordHistory && slug !== docsSlug) docsHistory.push(docsSlug);
+    if (recordHistory && slug !== docsSlug) {
+      docsHistory.push({slug: docsSlug, scroll: docsView.scrollTop});
+      if (docsHistory.length > 40) docsHistory.shift();
+    }
     if (!slug) docsHistory = [];
     docsSlug = slug;
     setDocsUrl(slug, slug ? '' : docsIssue);
@@ -1117,15 +1498,21 @@
   }
   function docsBack() {
     if (docsHistory.length) {
-      docsSlug = docsHistory.pop();
+      const entry = docsHistory.pop();
+      docsSlug = entry.slug;
       setDocsUrl(docsSlug, docsSlug ? '' : docsIssue);
       renderDocs(true);
-      docsView.scrollTop = 0;
+      docsView.scrollTop = entry.scroll;
+      docsTitle.focus({preventScroll: true});
       return true;
     }
     if (!docsSlug && docsQuery) {
       docsQuery = '';
+      docsIssue = '';
+      docsIssueUserPicked = false;
+      setDocsUrl('', '');
       renderDocs(true);
+      docsView.scrollTop = 0;
       return true;
     }
     if (!docsSlug && docsIssue && docsIssueUserPicked) {
@@ -1139,6 +1526,7 @@
   }
   docsHomeBtn.onclick = () => {
     docsIssue = '';
+    docsQuery = '';
     docsIssueUserPicked = false;
     openDoc('', false);
   };
@@ -1148,20 +1536,21 @@
     docsLocale = L;
     docsRendered = true;
     const article = docsSlug && DOC_ARTICLES.find(item => item.id === docsSlug);
-    docsTitle.textContent = article ? article.title[L] : t('使用指南', '使用指南', 'User Guide');
+    docsTitle.textContent = article ? DOC_GROUPS.find(g => g.id === article.group).title[L] : t('使用指南', '使用指南', 'User Guide');
+    const totalLabel = find('#rm-docs-total', docsHeader);
+    totalLabel.hidden = !!article;
+    totalLabel.textContent = DOC_ARTICLES.length + t(' 篇图解', ' 篇圖解', ' guides');
     docsHomeBtn.hidden = !article;
     docsHomeBtn.textContent = t('全部', '全部', 'All');
     docsHomeBtn.ariaLabel = t('返回使用指南目录', '返回使用指南目錄', 'All user guides');
     docsBody.replaceChildren();
 
     if (article) {
-      const grp = DOC_GROUPS.find(g => g.id === article.group);
       const wrap = document.createElement('article');
       wrap.className = 'rm-doc-article';
       const head = document.createElement('header');
       head.className = 'rm-doc-head';
-      head.innerHTML = '<small></small><h2></h2><p></p>';
-      find('small', head).textContent = grp ? grp.title[L] : '';
+      head.innerHTML = '<h2></h2><p></p>';
       find('h2', head).textContent = article.title[L];
       find('p', head).textContent = article.summary[L];
       wrap.append(head);
@@ -1172,6 +1561,7 @@
         const li = document.createElement('li');
         li.innerHTML = '<span>' + (idx + 1) + '</span><p></p>';
         find('p', li).textContent = step[L];
+        addGuideImage(li, article, idx);
         list.append(li);
       });
       wrap.append(list);
@@ -1188,7 +1578,7 @@
       if (article.action) {
         const cta = document.createElement('a');
         cta.className = 'rm-doc-cta';
-        cta.href = article.action.href;
+        guideAction(cta, article.action.href);
         cta.textContent = article.action.label[L];
         cta.insertAdjacentHTML('beforeend', icon('arrow'));
         wrap.append(cta);
@@ -1243,28 +1633,46 @@
     searchRow.innerHTML = icon('search') + '<input type="search" enterkeyhint="search"><button type="button" hidden>' + icon('close') + '</button>';
     const searchInput = find('input', searchRow);
     const searchClear = find('button', searchRow);
-    searchInput.placeholder = t('搜索指南或症状（如 森空岛 / 未拥有 / 作业图）', '搜尋指南或症狀（如 森空島 / 未擁有 / 作業圖）', 'Search guides or issues (Skland, MAA, Box…)');
+    searchInput.placeholder = t('搜索指南或问题，如「森空岛」', '搜尋指南或問題，如「森空島」', 'Search guides and issues');
     searchInput.ariaLabel = t('搜索使用指南', '搜尋使用指南', 'Search user guides');
     searchClear.ariaLabel = t('清空搜索', '清空搜尋', 'Clear search');
     searchInput.value = docsQuery;
     searchClear.hidden = !docsQuery;
     const listHost = document.createElement('div');
     listHost.className = 'rm-doc-groups';
+    const count = document.createElement('div');
+    count.className = 'rm-doc-count';
+    count.setAttribute('role', 'status');
+    count.setAttribute('aria-atomic', 'true');
     const renderIndex = () => {
       listHost.replaceChildren();
       const q = docsQuery.trim().toLocaleLowerCase();
       const terms = q ? q.split(/\s+/).filter(Boolean) : [];
-      searchClear.hidden = !q;
+      searchClear.hidden = !docsQuery;
 
       if (!q) {
         const hero = document.createElement('button');
         hero.type = 'button';
         hero.className = 'rm-doc-hero';
         hero.innerHTML = '<div><small></small><strong></strong></div>' + icon('arrow');
-        find('small', hero).textContent = t('新手引导', '新手引導', 'Quick Start');
-        find('strong', hero).textContent = t('3 步完成干员导入与首次排班', '3 步完成幹員匯入與首次排班', 'Set up operators & solve in 3 steps');
+        find('small', hero).textContent = t('新手图解', '新手圖解', 'Illustrated guide');
+        find('strong', hero).textContent = DOC_ARTICLES[0].title[L];
         hero.onclick = () => openDoc('first-import');
-        listHost.append(hero);
+        const shortcuts = document.createElement('div');
+        shortcuts.className = 'rm-doc-shortcuts';
+        for (const [slug, symbol, label] of [
+          ['schedule-popup', 'message', t('排班弹窗','排班彈窗','Alerts')],
+          ['production', 'infrastructure', t('基建收成','基建收成','Output')],
+          ['sample-plan', 'calendar', t('示例排班','範例排班','Sample')]
+        ]) {
+          const entry = document.createElement('button');
+          entry.type = 'button';
+          entry.innerHTML = icon(symbol) + '<span></span>';
+          find('span', entry).textContent = label;
+          entry.onclick = () => openDoc(slug);
+          shortcuts.append(entry);
+        }
+        listHost.append(hero, shortcuts);
       }
 
       const matchedIssues = DOC_ISSUES.filter(issue => {
@@ -1278,10 +1686,10 @@
         diag.setAttribute('aria-labelledby', 'rm-doc-diag-title');
         const dh = document.createElement('h2');
         dh.id = 'rm-doc-diag-title';
-        dh.textContent = t('遇到问题？点选症状自查', '遇到問題？點選症狀自查', 'Troubleshoot by symptom');
+        dh.textContent = t('常见问题', '常見問題', 'Troubleshooting');
         const pills = document.createElement('div');
         pills.className = 'rm-doc-issues';
-        const activeIssue = matchedIssues.find(x => x.id === docsIssue) || (terms.length && matchedIssues.length === 1 ? matchedIssues[0] : null);
+        const activeIssue = matchedIssues.find(x => x.id === docsIssue) || (autoIssue && terms.length && matchedIssues.length === 1 ? matchedIssues[0] : null);
         for (const issue of matchedIssues) {
           const b = document.createElement('button');
           b.type = 'button';
@@ -1290,10 +1698,12 @@
           b.setAttribute('aria-pressed', String(pressed));
           b.textContent = issue.label[L];
           b.onclick = () => {
-            docsIssue = docsIssue === issue.id ? '' : issue.id;
+            docsIssue = pressed ? '' : issue.id;
+            autoIssue = false;
             docsIssueUserPicked = !!docsIssue;
             setDocsUrl('', docsIssue);
             renderIndex();
+            listHost.querySelectorAll('.rm-doc-issue-btn')[matchedIssues.indexOf(issue)]?.focus({preventScroll: true});
           };
           pills.append(b);
         }
@@ -1315,7 +1725,7 @@
           if (activeIssue.action) {
             const go = document.createElement('a');
             go.className = 'rm-doc-cta';
-            go.href = activeIssue.action.href;
+            guideAction(go, activeIssue.action.href);
             go.textContent = activeIssue.action.label[L];
             go.insertAdjacentHTML('beforeend', icon('arrow'));
             actions.append(go);
@@ -1336,7 +1746,7 @@
       let total = matchedIssues.length;
       const catalogHead = document.createElement('h2');
       catalogHead.className = 'rm-doc-cat-title';
-      catalogHead.textContent = t('按功能分类查阅', '依功能分類查閱', 'Browse by topic');
+      catalogHead.textContent = t('按功能查阅', '依功能查閱', 'Browse by topic');
       const catalog = document.createElement('div');
       catalog.className = 'rm-doc-catalog';
       let matchedGroups = 0;
@@ -1344,7 +1754,7 @@
         const items = DOC_ARTICLES.filter(a => {
           if (a.group !== grp.id) return false;
           if (!terms.length) return true;
-          const hay = (a.title[L] + ' ' + a.summary[L] + ' ' + a.keywords + ' ' + a.steps.map(s => s[L]).join(' ')).toLocaleLowerCase();
+          const hay = [a.title[L], a.summary[L], a.keywords, a.tip?.[L], ...a.steps.map(s => s[L])].join(' ').toLocaleLowerCase();
           return terms.every(term => hay.includes(term));
         });
         if (!items.length) continue;
@@ -1386,6 +1796,7 @@
         sec.append(trigger, cardList);
         catalog.append(sec);
       }
+      count.textContent = !q ? '' : t('找到 ' + total + ' 条结果', '找到 ' + total + ' 筆結果', total + (total === 1 ? ' result' : ' results'));
       if (matchedGroups) listHost.append(catalogHead, catalog);
       if (!total) {
         const empty = document.createElement('p');
@@ -1406,20 +1817,29 @@
         a.textContent = [cn, tw, en][L];
         foot.append(a);
       }
+      foldSiteLinks(foot);
       listHost.append(foot);
     };
-    searchInput.addEventListener('input', () => {
+    const updateSearch = () => {
       docsQuery = searchInput.value;
+      if (docsIssue) setDocsUrl('', '');
+      docsIssue = '';
+      docsIssueUserPicked = false;
+      autoIssue = true;
       renderIndex();
+      docsView.scrollTop = 0;
+    };
+    searchInput.addEventListener('input', updateSearch);
+    searchInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.isComposing) searchInput.blur();
     });
     searchClear.onclick = () => {
-      docsQuery = '';
       searchInput.value = '';
-      renderIndex();
+      updateSearch();
       searchInput.focus({preventScroll: true});
     };
     renderIndex();
-    docsBody.append(searchRow, listHost);
+    docsBody.append(searchRow, count, listHost);
   }
 
   // Sign-in, recovery and registration share the site's live dialog. Only
@@ -1620,6 +2040,7 @@
     }
   }
   function setProfile(show, resume = false) {
+    if (!show) closeProfileGuide(false);
     if (show === !profile.hidden) return;
     if (!show) {
       profileScroll = profile.scrollTop;
@@ -1679,6 +2100,7 @@
     }
   };
   me.onclick = () => {
+    if (profileGuide) return closeProfileGuide();
     if (publicPages.includes(page)) return home(true);
     if (profile.hidden) setProfile(true);
     else { pendingScroll = 0; profile.scrollTop = 0; }
@@ -1735,6 +2157,7 @@
   }, true);
 
   function back() {
+    if (closeGuideImage()) return true;
     if (page && !publicPages.includes(page) && find('[data-slot="combobox-content"]')) {
       const input = find('[role="combobox"][aria-expanded="true"]');
       if (input) {
@@ -1755,6 +2178,10 @@
       const close = find('[data-slot="dialog-close"],[data-slot="sheet-close"],[data-slot="drawer-handle"] > button', modal) ||
         (modal.matches(drawer) && find('[data-sidebar="trigger"]', modal));
       if (close && !close.disabled) close.click();
+      return true;
+    }
+    if (profileGuide) {
+      if (!docsBack()) closeProfileGuide();
       return true;
     }
     if (!profile.hidden) { setProfile(false); return true; }
@@ -2377,6 +2804,7 @@
       if (page === 'docs') {
         initDocsFromLocation();
       } else {
+        closeGuideImage();
         docsView.hidden = true;
         docsRendered = false;
       }
@@ -2384,9 +2812,14 @@
         history.replaceState(history.state, '', location.pathname + location.search);
         setProfile(true);
       }
+      if (page === 'settings' && location.hash === '#riic-mobile-scheduling') {
+        history.replaceState(history.state, '', location.pathname + location.search);
+        settingsTarget = 'scheduling';
+      }
     }
     const changed = locale !== lang();
     if (changed) { locale = lang(); labels(); }
+    if (profileGuide && changed) renderDocs(true);
     if (page === 'docs') {
       docsView.hidden = false;
       renderDocs(changed || pageChanged || !docsRendered);
@@ -2400,6 +2833,8 @@
     bindRoomJump(area);
     bindPoster(area);
     if (!page) return;
+    foldSiteLinks(find('footer.workbench-footer, main > footer.app-content-track'), pageChanged);
+    dismissSchedulePopup();
     if (page === 'settings') renderSettings(area);
     if (page === 'skland') bindSkland(area);
     if (page === 'inventory') {
@@ -2453,7 +2888,7 @@
     return false;
   }
   function nodeInteresting(node) {
-    return node.matches(dialogs + ',[data-app-scroll-area],[data-app-topbar],[data-workbench-shell]') ||
+    return node.matches(dialogs + ',[data-app-scroll-area],[data-app-topbar],[data-workbench-shell],footer.workbench-footer,[data-schedule-notice-pending]') ||
       (page === 'training' && (node.matches('[data-training-sync]') || node.querySelector('[data-training-sync]'))) ||
       (isSchedule(page) && modalOpen && (node.matches(schedulePicker) ||
         (node.childElementCount && node.querySelector(schedulePicker)))) ||

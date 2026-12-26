@@ -153,7 +153,7 @@ final class MobileUpdates {
         UiStore.Release release = offer;
         offer = null;
         boolean apk = release.needsApk;
-        prompt = new AlertDialog.Builder(app)
+        prompt = app.newPrompt()
                 .setTitle(app.getString(apk ? R.string.update_apk_title : R.string.update_ui_title, release.ui.versionName))
                 .setMessage(apk ? R.string.update_apk_detail : R.string.update_ui_detail)
                 .setNegativeButton(R.string.update_later, null)
@@ -168,8 +168,6 @@ final class MobileUpdates {
                 })
                 .setOnDismissListener(dialog -> prompt = null)
                 .show();
-        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(app.getColor(R.color.ink));
-        prompt.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(0xff555b61);
     }
 
     void trialFinished(boolean ready) {

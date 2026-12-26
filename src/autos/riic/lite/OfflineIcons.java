@@ -89,13 +89,12 @@ final class OfflineIcons {
     void show(Runnable changed) {
         if (closed || !foreground || dialog != null || app.isFinishing()) return;
         if (!hasBundle()) {
-            dialog = new AlertDialog.Builder(app)
+            dialog = app.newPrompt()
                     .setTitle(R.string.offline_icons_title)
                     .setMessage(R.string.offline_icons_unavailable)
                     .setPositiveButton(android.R.string.ok, null)
                     .setOnDismissListener(ignored -> dialog = null)
                     .show();
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(app.getColor(R.color.ink));
             return;
         }
         openPrompt(false, changed);
@@ -103,7 +102,7 @@ final class OfflineIcons {
 
     private void openPrompt(boolean initialConsent, Runnable changed) {
         boolean disabling = !initialConsent && enabled;
-        AlertDialog.Builder builder = new AlertDialog.Builder(app)
+        AlertDialog.Builder builder = app.newPrompt()
                 .setTitle(R.string.offline_icons_title)
                 .setMessage(app.getString(R.string.offline_icons_details, manifest.size()))
                 .setNegativeButton(initialConsent ? R.string.offline_icons_later : android.R.string.cancel, (ignored, which) -> {
@@ -124,8 +123,6 @@ final class OfflineIcons {
                 })
                 .setOnDismissListener(ignored -> dialog = null);
         dialog = builder.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(app.getColor(R.color.ink));
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(app.getColor(R.color.muted));
     }
 
     private void saveDecision(boolean allow) {

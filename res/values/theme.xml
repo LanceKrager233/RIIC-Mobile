@@ -7,6 +7,7 @@
     <color name="muted">#51575D</color>
     <bool name="light_bars">true</bool>
     <color name="signal">#FFD429</color>
+    <color name="track">#E2E4E7</color>
     <style name="TerminalBase" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/plate</item>
         <item name="android:windowLightStatusBar">@bool/light_bars</item>
@@ -17,4 +18,10 @@
         <item name="android:fontFamily">sans-serif</item>
     </style>
     <style name="Terminal" parent="TerminalBase"/>
+    <style name="PromptLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#1A1C1E</item>
+    </style>
+    <style name="PromptDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/signal</item>
+    </style>
 </resources>

@@ -15,7 +15,7 @@ function parseAttrs(raw) {
   return attrs;
 }
 
-function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "zh-CN", workbenchArea = "", settings = null, preloadPref = null, savedIcons = null, saveData = false, offlineStatus = "off" } = {}) {
+function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "zh-CN", workbenchArea = "", settings = null, preloadPref = null, savedIcons = null, saveData = false, offlineStatus = "off", popupPref = null, storageReadOnly = false, arrange = null } = {}) {
   const listeners = new Map();
   const addListener = (target, type, fn) => {
     let map = listeners.get(target);
@@ -340,6 +340,9 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
       else if (pos === "beforeend") this.append(...items);
     }
     querySelectorAll(selector) {
+      const adjacent = selector.match(/^:scope > (\w+) \+ (\w+)$/);
+      if (adjacent) return this.children.filter(child =>
+        matchSingle(child, adjacent[2]) && matchSingle(child.previousElementSibling, adjacent[1]));
       const out = [];
       const walk = root => {
         for (const child of root.children) {
@@ -364,6 +367,8 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
     removeEventListener(type, fn) { removeListener(this, type, fn); }
     dispatchEvent(event) { dispatch(this, event); }
     focus() {}
+    showModal() { this.setAttribute("open", ""); }
+    close() { this.removeAttribute("open"); }
     scrollIntoView() {}
     scrollTo(opts) { if (opts && typeof opts.top === "number") this.scrollTop = opts.top; }
     getClientRects() { return this.hidden ? [] : [{ top: 0, bottom: 20 }]; }
@@ -407,6 +412,8 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
   }
 
   const storageData = new Map();
+  if (popupPref !== null) storageData.set("riic-mobile-schedule-popup", popupPref);
+  if (arrange) arrange({ body, createElement, area: body.querySelector("[data-app-scroll-area]") });
   if (settings) storageData.set("riic-web-user-settings", JSON.stringify(settings));
   if (preloadPref) storageData.set("riic-mobile-icon-preload", preloadPref);
   if (savedIcons) storageData.set("riic-mobile-icon-cache-v1", JSON.stringify(savedIcons));
@@ -511,7 +518,10 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
 
   const localStorage = {
     getItem: k => storageData.has(k) ? storageData.get(k) : null,
-    setItem: (k, v) => { storageData.set(k, String(v)); },
+    setItem: (k, v) => {
+      if (storageReadOnly) throw new Error("Read-only storage");
+      storageData.set(k, String(v));
+    },
     removeItem: k => { storageData.delete(k); }
   };
 
@@ -532,7 +542,7 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
   });
 
   const fn = mobileScript.runInContext(ctx);
-  fn("/* css */", false, "1.5.0", "1.5.0", "off", offlineStatus);
+  fn("/* css */", false, "1.5.1", "1.5.1", "off", offlineStatus);
   const api = windowObj[Symbol.for("riic.mobile.ui")];
   return {
     api, docEl, body, loc, history, storageData, loadedImages, historyCalls, locationCalls, observers,
@@ -612,6 +622,186 @@ test("deep-link /docs/faq?issue=saved-box and /docs/faq-sync preselect matching 
   const active2 = h2.body.querySelector('.rm-doc-issue-btn[aria-pressed="true"]');
   assert.match(active2.textContent, /森空岛同步/);
   assert.ok(h2.body.querySelector('.rm-doc-solution a[href="/skland"]'));
+});
+
+test("illustrated guides use bundled screenshots, restore scroll and keep the Android-only URL reloadable", t => {
+  const h = createDomHarness(t, { pathname: "/docs", offlineStatus: "off" });
+  const root = h.body.querySelector("#rm-docs");
+  const articles = root.querySelectorAll(".rm-doc-acc .rm-doc-item");
+  assert.equal(articles.length, 19);
+  const images = new Set();
+  const slugs = new Set();
+  for (let i = 0; i < articles.length; i++) {
+    root.scrollTop = 142;
+    root.querySelectorAll(".rm-doc-acc .rm-doc-item")[i].click();
+    slugs.add(h.loc.pathname + h.loc.search);
+    assert.ok(root.querySelector(".rm-doc-head h2").textContent);
+    assert.ok(root.querySelectorAll(".rm-doc-steps li").length >= 3);
+    for (const img of root.querySelectorAll(".rm-guide-image img")) {
+      assert.match(img.src, /^\/\.riic-mobile\/guide\/[a-z][a-z0-9-]{0,39}\.png$/);
+      const name = img.src.split("/").pop();
+      const png = readFileSync(join(__dirname, "../assets/guide", name));
+      assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+      assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [720, 1560]);
+      images.add(name);
+    }
+    assert.equal(h.api.back(), true);
+    assert.equal(root.scrollTop, 142);
+  }
+  assert.equal(slugs.size, articles.length);
+  assert.ok(images.size >= 19);
+  root.querySelector(".rm-doc-shortcuts button").click();
+  assert.equal(h.loc.pathname + h.loc.search, "/docs?guide=schedule-popup");
+  const reload = createDomHarness(t, { pathname: h.loc.pathname, search: h.loc.search, lang: "en" });
+  assert.match(reload.body.querySelector(".rm-doc-head h2").textContent, /Schedule generated/);
+  const image = root.querySelector(".rm-guide-image img");
+  image.naturalWidth = 720;
+  root.scrollTop = 206;
+  image.parentElement.click();
+  assert.ok(h.body.querySelector("dialog.rm-guide-viewer[open]"));
+  assert.equal(h.api.back(), true);
+  assert.equal(h.body.querySelector("dialog.rm-guide-viewer"), null);
+  assert.equal(root.scrollTop, 206);
+  assert.ok(root.querySelector(".rm-doc-head"));
+  image.onerror();
+  assert.equal(root.querySelectorAll(".rm-guide-image").length, 2);
+  assert.ok(root.querySelector(".rm-doc-steps li p").textContent);
+});
+
+test("opening help from Me leaves the current draft, history and profile scroll in place", t => {
+  const h = createDomHarness(t, { pathname: "/manual", workbenchArea: "manual", search: "?draft=local" });
+  const profile = h.body.querySelector("#rm-profile");
+  const guide = h.body.querySelector("#rm-docs");
+  const area = h.body.querySelector("[data-app-scroll-area]");
+  h.body.querySelector("#rm-me").click();
+  profile.scrollTop = 320;
+  h.body.querySelector("#rm-open-guide").click();
+  assert.equal(profile.hasAttribute("inert"), true);
+  assert.equal(guide.hidden, false);
+  guide.querySelector(".rm-doc-hero").click();
+  assert.match(guide.querySelector(".rm-doc-head h2").textContent, /3 步/);
+  assert.equal(h.api.back(), true);
+  assert.equal(guide.hidden, false);
+  assert.equal(h.api.back(), true);
+  assert.equal(guide.hidden, true);
+  assert.equal(profile.hasAttribute("inert"), false);
+  assert.equal(profile.scrollTop, 320);
+  assert.equal(profile.hidden, false);
+  assert.equal(h.loc.pathname + h.loc.search, "/manual?draft=local");
+  assert.equal(h.locationCalls.length, 0);
+  assert.equal(h.historyCalls.length, 0);
+  h.body.querySelector("#rm-open-guide").click();
+  h.body.querySelector("#rm-plan").click();
+  assert.equal(guide.hidden, true);
+  assert.equal(profile.hidden, true);
+  assert.equal(h.body.querySelector("[data-app-scroll-area]"), area);
+});
+
+test("guide search narrows topics, can collapse a single suggested issue and clears stale links", t => {
+  const h = createDomHarness(t, { pathname: "/docs/faq", search: "?issue=busy" });
+  const input = h.body.querySelector(".rm-doc-search input");
+  input.value = "倒计时";
+  input.dispatchEvent({ type: "input" });
+  assert.equal(h.loc.pathname + h.loc.search, "/docs");
+  assert.equal(h.body.querySelectorAll(".rm-doc-issue-btn").length, 1);
+  assert.ok(h.body.querySelector(".rm-doc-solution"));
+  h.body.querySelector(".rm-doc-issue-btn").click();
+  assert.equal(h.body.querySelector(".rm-doc-solution"), null);
+  input.value = "排班 弹窗";
+  input.dispatchEvent({ type: "input" });
+  assert.match(h.body.querySelector(".rm-doc-count").textContent, /找到/);
+  assert.match(h.body.querySelector(".rm-doc-item strong").textContent, /弹窗/);
+  h.body.querySelector(".rm-doc-item").click();
+  h.body.querySelector("#rm-docs-home").click();
+  assert.equal(h.body.querySelector(".rm-doc-search input").value, "");
+  assert.equal(h.body.querySelector(".rm-doc-count").textContent, "");
+});
+
+test("terms start collapsed, expand without replacing links, and do not touch consent forms", t => {
+  for (const options of [{ pathname: "/docs" }, { workbenchArea: "calculator" }]) {
+    const links = '<a href="/privacy">privacy</a><a href="/terms">terms</a>';
+    const h = createDomHarness(t, {
+      ...options, arrange({ body, area }) {
+        if (options.workbenchArea) area.insertAdjacentHTML("beforeend", '<footer class="workbench-footer">' + links + '</footer>');
+        body.insertAdjacentHTML("beforeend", "<form><footer>" + links + "</footer></form>");
+      }
+    });
+    const button = h.body.querySelector(".rm-site-toggle");
+    const original = button.parentElement.querySelector('a[href="/terms"]');
+    assert.equal(button.getAttribute("aria-expanded"), "false");
+    button.click();
+    assert.equal(button.getAttribute("aria-expanded"), "true");
+    assert.equal(button.parentElement.querySelector('a[href="/terms"]'), original);
+    button.click();
+    assert.equal(button.getAttribute("aria-expanded"), "false");
+    assert.equal(h.body.querySelector("form .rm-site-toggle"), null);
+  }
+});
+
+function settingsHarness(t, extra = {}) {
+  return createDomHarness(t, {
+    workbenchArea: "settings", pathname: "/settings", ...extra,
+    arrange({ area }) {
+      area.insertAdjacentHTML("beforeend", '<div data-user-settings-page><section data-settings-group="scheduling">' +
+        '<h3>排班与导出</h3><p>说明</p><div><button>website setting</button></div></section></div>');
+    }
+  });
+}
+
+test("schedule dialog switch defaults to on, persists locally and reports a failed write", t => {
+  const h = settingsHarness(t);
+  const row = h.body.querySelector('[data-settings-group] .rm-list #rm-schedule-popup');
+  assert.equal(row.getAttribute("aria-checked"), "true");
+  assert.equal(h.docEl.hasAttribute("data-rm-silent-schedule"), false);
+  assert.equal(row.getAttribute("role"), "switch");
+  row.click();
+  const saved = h.storageData.get("riic-mobile-schedule-popup");
+  assert.equal(saved, "off");
+  assert.equal(h.docEl.hasAttribute("data-rm-silent-schedule"), true);
+  assert.equal(h.storageData.has("riic-web-user-settings"), false);
+  const restarted = settingsHarness(t, { popupPref: saved, lang: "en" });
+  const other = restarted.body.querySelector("#rm-schedule-popup");
+  assert.equal(other.getAttribute("aria-checked"), "false");
+  assert.equal(restarted.docEl.hasAttribute("data-rm-silent-schedule"), true);
+  assert.match(other.textContent, /Schedule generated/);
+  other.click();
+  assert.equal(restarted.storageData.get("riic-mobile-schedule-popup"), "on");
+  assert.equal(restarted.docEl.hasAttribute("data-rm-silent-schedule"), false);
+  const restricted = settingsHarness(t, { storageReadOnly: true, popupPref: "invalid" });
+  const fallback = restricted.body.querySelector("#rm-schedule-popup");
+  assert.equal(fallback.getAttribute("aria-checked"), "true");
+  fallback.click();
+  assert.equal(fallback.querySelector('[role="status"]').hidden, false);
+  assert.match(fallback.textContent, /仅本次生效/);
+});
+
+test("only a pending generated schedule notice may be dismissed by the local preference", t => {
+  for (const [popupPref, pending, title, extra, expected] of [
+    [null, true, "排班已生成", "", 0],
+    ["on", true, "排班已生成", "", 0],
+    ["off", true, "排班已生成", "", 1],
+    ["off", true, "Schedule generated", "", 1],
+    ["off", false, "排班已生成", "", 0],
+    ["off", true, "排班失败", "", 0],
+    ["off", true, "清除数据", "", 0],
+    ["off", true, "排班已生成", "<form></form>", 0],
+    ["off", true, "排班已生成", '<div role="alert">失败</div>', 0],
+  ]) {
+    let clicks = 0;
+    const h = createDomHarness(t, {
+      workbenchArea: "calculator", popupPref,
+      arrange({ body, area }) {
+        if (pending) area.insertAdjacentHTML("beforeend", "<span hidden data-schedule-notice-pending></span>");
+        area.insertAdjacentHTML("beforeend", '<div data-activity-phase="success">MAA</div>');
+        body.insertAdjacentHTML("beforeend", '<div role="dialog" data-slot="dialog-content">' +
+          '<h2 data-slot="dialog-title">' + title + '</h2>' + extra +
+          '<div data-slot="dialog-footer"><button data-slot="dialog-close">关闭</button></div></div>');
+        body.querySelector('[data-slot="dialog-close"]').onclick = () => { clicks++; };
+      }
+    });
+    assert.equal(clicks, expected, JSON.stringify({ popupPref, pending, title, extra }));
+    assert.equal(h.body.querySelector("[data-activity-phase]").textContent, "MAA");
+  }
 });
 
 test("icon preloader warms core and DOM icons lazily, remembers versioned URLs, and respects settings", async t => {

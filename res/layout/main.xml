@@ -20,22 +20,40 @@
                     android:textColor="@color/ink" android:layout_marginStart="9dp"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"/>
             </LinearLayout>
-            <TextView android:id="@+id/message" android:text="@string/loading" android:gravity="center"
-                android:textSize="14sp" android:layout_marginTop="10dp" android:textColor="@color/muted"
-                android:accessibilityLiveRegion="polite"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-            <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="180dp" android:layout_height="12dp" android:layout_marginTop="16dp"
-                android:progressTint="@color/ink" android:max="100" android:progress="5"/>
+            <LinearLayout android:id="@+id/loading_panel" android:orientation="vertical"
+                android:layout_width="248dp" android:layout_height="wrap_content"
+                android:layout_marginTop="22dp">
+                <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+                    android:layout_width="match_parent" android:layout_height="wrap_content">
+                    <TextView android:id="@+id/message" android:text="@string/loading"
+                        android:textSize="14sp" android:textColor="@color/muted"
+                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"/>
+                    <TextView android:id="@+id/percentage" android:textSize="16sp" android:textStyle="bold"
+                        android:fontFeatureSettings="tnum" android:textColor="@color/ink"
+                        android:layout_marginStart="8dp" android:importantForAccessibility="no"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+                </LinearLayout>
+                <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="10dp"
+                    android:progressDrawable="@drawable/loading_track" android:indeterminate="false"
+                    android:contentDescription="@string/loading" android:max="100" android:progress="0"/>
+            </LinearLayout>
             <LinearLayout android:id="@+id/actions" android:visibility="gone"
-                android:orientation="vertical" android:layout_marginTop="20dp"
+                android:orientation="vertical" android:layout_marginTop="20dp" android:gravity="center"
                 android:layout_width="wrap_content" android:layout_height="wrap_content">
+                <TextView android:text="@string/failed" android:gravity="center"
+                    android:textSize="14sp" android:layout_marginBottom="14dp" android:textColor="@color/muted"
+                    android:accessibilityLiveRegion="polite"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"/>
                 <Button android:id="@+id/retry" android:text="@string/retry" android:textAllCaps="false"
                     android:textColor="@color/plate" android:backgroundTint="@color/ink"
                     android:layout_width="216dp" android:layout_height="56dp"/>
                 <Button android:id="@+id/browser" android:text="@string/browser" android:textAllCaps="false"
                     style="?android:attr/borderlessButtonStyle" android:textColor="@color/ink"
                     android:layout_width="216dp" android:layout_height="52dp"/>
+                <Button android:id="@+id/connection_help" android:text="@string/connection_help" android:textAllCaps="false"
+                    style="?android:attr/borderlessButtonStyle" android:textColor="@color/muted"
+                    android:layout_width="216dp" android:layout_height="48dp"/>
             </LinearLayout>
         </LinearLayout>
     </ScrollView>

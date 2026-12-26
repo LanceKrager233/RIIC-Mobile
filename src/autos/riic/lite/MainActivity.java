@@ -2,6 +2,7 @@ package autos.riic.lite;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -30,8 +31,10 @@ public final class MainActivity extends Activity {
     private static final String START = ORIGIN + "/?auth=signin";
     private WebView web;
     private View cover;
-    private boolean coverDark;
+    private boolean coverDark, pageDark;
     private ProgressBar progress;
+    private TextView percentage;
+    private AlertDialog connectionHelp;
     private Documents files;
     private MobileUpdates updates;
     private UsageReporting usage;
@@ -78,8 +81,17 @@ public final class MainActivity extends Activity {
         }
         cover = findViewById(R.id.cover);
         progress = findViewById(R.id.progress);
+        percentage = findViewById(R.id.percentage);
         findViewById(R.id.retry).setOnClickListener(v -> startTerminal());
         findViewById(R.id.browser).setOnClickListener(v -> openOutside(Uri.parse(START)));
+        findViewById(R.id.connection_help).setOnClickListener(v -> {
+            if (connectionHelp != null || isFinishing()) return;
+            connectionHelp = newPrompt().setTitle(R.string.connection_help)
+                    .setMessage(R.string.connection_steps)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .setOnDismissListener(dialog -> connectionHelp = null)
+                    .show();
+        });
         files = new Documents(this);
         web = findViewById(R.id.web);
         coverDark = !getResources().getBoolean(R.bool.light_bars);
@@ -97,7 +109,10 @@ public final class MainActivity extends Activity {
         web.setWebViewClient(new TerminalClient());
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onProgressChanged(WebView view, int value) {
-                progress.setProgress(value);
+                if (!failed && cover.getVisibility() == View.VISIBLE && value > progress.getProgress()) {
+                    // Reserve completion for the mounted phone UI, not the initial HTML.
+                    setLoadingProgress(Math.min(99, value));
+                }
             }
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                     FileChooserParams params) {
@@ -138,6 +153,7 @@ public final class MainActivity extends Activity {
     // for the cutout, gesture area and keyboard, changing only the surface.
     @SuppressWarnings("deprecation")
     private void applyBarTheme(boolean dark) {
+        pageDark = dark;
         int paper = getColor(dark ? R.color.paper_dark : R.color.paper_light);
         findViewById(R.id.root).setBackgroundColor(paper);
         web.setBackgroundColor(paper);
@@ -173,15 +189,35 @@ public final class MainActivity extends Activity {
         }
     }
 
+    // The site's selected theme can differ from the Android system theme.
+    // Resolve the panel and its action colors from the same palette.
+    AlertDialog.Builder newPrompt() {
+        return new AlertDialog.Builder(this, pageDark ? R.style.PromptDark : R.style.PromptLight);
+    }
+
+    private void setLoadingProgress(int value) {
+        progress.setProgress(value);
+        percentage.setText(value + "%");
+    }
+
+    private void showCover(boolean error) {
+        cover.animate().cancel();
+        cover.setAlpha(1f);
+        cover.setVisibility(View.VISIBLE);
+        web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        findViewById(R.id.loading_panel).setVisibility(error ? View.GONE : View.VISIBLE);
+        findViewById(R.id.actions).setVisibility(error ? View.VISIBLE : View.GONE);
+    }
+
     private void startTerminal() {
+        navigation++;
         pageReady = false;
         usage.foreground(false);
         offlineIcons.foreground(false);
         failed = false;
-        cover.setVisibility(View.VISIBLE);
-        progress.setVisibility(View.VISIBLE);
-        progress.setProgress(5);
-        findViewById(R.id.actions).setVisibility(View.GONE);
+        showCover(false);
+        setLoadingProgress(0);
+        progress.setContentDescription(getString(R.string.loading));
         ((TextView) findViewById(R.id.message)).setText(R.string.loading);
         web.removeCallbacks(timeout);
         web.postDelayed(timeout, 30000);
@@ -197,10 +233,7 @@ public final class MainActivity extends Activity {
         web.removeCallbacks(timeout);
         web.stopLoading();
         applyBarTheme(coverDark);
-        cover.setVisibility(View.VISIBLE);
-        progress.setVisibility(View.GONE);
-        findViewById(R.id.actions).setVisibility(View.VISIBLE);
-        ((TextView) findViewById(R.id.message)).setText(R.string.failed);
+        showCover(true);
         if (updates.applying()) updates.trialFinished(false);
     }
 
@@ -226,26 +259,55 @@ public final class MainActivity extends Activity {
         String script = ui == null ? mobileScript :
                 "(" + ui.js + ")(" + org.json.JSONObject.quote(ui.css) + ",";
         String uiVersion = ui == null ? version : org.json.JSONObject.quote(ui.versionName);
-        if (script == null) return;
+        if (script == null) { showError(); return; }
         web.evaluateJavascript(script + keyboardOpen + "," + version + "," + uiVersion + ",'" +
                 usage.status() + "','" + offlineIcons.status() + "')", null);
-        if (updates.testing()) checkInterface(navigation, uiVersion, 24);
+        if (updates.testing() || cover.getVisibility() == View.VISIBLE) {
+            checkInterface(navigation, uiVersion, 24);
+        } else {
+            interfaceReady();
+        }
     }
 
     // The page can finish loading before its workbench is hydrated. Verify
     // that the new version actually mounted, not just that evaluation started.
     private void checkInterface(int page, String expected, int remaining) {
-        if (isDestroyed() || failed || page != navigation || !updates.testing() || !trusted(web.getUrl())) return;
+        if (isDestroyed() || failed || page != navigation || !trusted(web.getUrl())) return;
         web.evaluateJavascript(MOBILE + "?.uiVersion === " + expected +
                 " && !!document.getElementById('rm-nav')", ready -> {
-            if (isDestroyed() || failed || page != navigation || !updates.testing()) return;
+            if (isDestroyed() || failed || page != navigation || !trusted(web.getUrl())) return;
             if ("true".equals(ready)) {
-                updates.trialFinished(true);
-                checkForUpdatesOnce();
-            }
-            else if (remaining == 0) updates.trialFinished(false);
-            else web.postDelayed(() -> checkInterface(page, expected, remaining - 1), 500);
+                if (updates.testing()) updates.trialFinished(true);
+                interfaceReady();
+            } else if (remaining == 0) {
+                if (updates.testing()) updates.trialFinished(false);
+                else showError();
+            } else web.postDelayed(() -> checkInterface(page, expected, remaining - 1), 500);
         });
+    }
+
+    private void interfaceReady() {
+        web.removeCallbacks(timeout);
+        pageReady = true;
+        usage.foreground(resumed);
+        offlineIcons.foreground(resumed);
+        if (cover.getVisibility() == View.VISIBLE) {
+            setLoadingProgress(100);
+            int page = navigation;
+            Runnable reveal = () -> {
+                if (isDestroyed() || failed || page != navigation) return;
+                cover.setVisibility(View.GONE);
+                web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+            };
+            if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                cover.animate().alpha(0f).setStartDelay(90).setDuration(160).withEndAction(reveal).start();
+            } else {
+                reveal.run();
+            }
+        }
+        attachExports();
+        checkForUpdatesOnce();
+        askOfflineIconsSoon();
     }
 
     static boolean isTrustedUri(Uri uri) {
@@ -293,6 +355,26 @@ public final class MainActivity extends Activity {
         });
     }
 
+    // Guide screenshots are bundled even if the optional game icons are off.
+    // Never pass a request URL or a decoded user path to AssetManager.
+    private WebResourceResponse guideImage(WebResourceRequest request) {
+        Uri uri = request.getUrl();
+        String path = uri.getEncodedPath();
+        String prefix = "/.riic-mobile/guide/";
+        if (path == null || !path.startsWith(prefix) || !isTrustedUri(uri) ||
+                !"GET".equals(request.getMethod()) || uri.getEncodedQuery() != null) return null;
+        String file = path.substring(prefix.length());
+        if (!file.matches("[a-z][a-z0-9-]{0,39}\\.png")) return null;
+        try {
+            return new WebResourceResponse("image/png", null, 200, "OK",
+                    java.util.Collections.singletonMap("Cache-Control", "no-store"),
+                    getAssets().open("guide/" + file));
+        } catch (IOException unavailable) {
+            return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found",
+                    null, new ByteArrayInputStream(new byte[0]));
+        }
+    }
+
     private final class TerminalClient extends WebViewClient {
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
             if (UsageReporting.SETTINGS.equals(req.getUrl().toString())) {
@@ -323,6 +405,8 @@ public final class MainActivity extends Activity {
                 return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked",
                         null, new ByteArrayInputStream(new byte[0]));
             if (!req.isForMainFrame()) {
+                WebResourceResponse guide = guideImage(req);
+                if (guide != null) return guide;
                 WebResourceResponse icon = offlineIcons.intercept(req);
                 if (icon != null) return icon;
             }
@@ -340,16 +424,12 @@ public final class MainActivity extends Activity {
 
         @Override public void onPageFinished(WebView view, String url) {
             if (failed || !trusted(url) || !trusted(view.getUrl())) return;
-            view.removeCallbacks(timeout);
-            cover.setVisibility(View.GONE);
             updates.pageLoaded();
-            pageReady = true;
-            usage.foreground(resumed);
-            offlineIcons.foreground(resumed);
+            if (cover.getVisibility() == View.VISIBLE) {
+                ((TextView) findViewById(R.id.message)).setText(R.string.opening);
+                progress.setContentDescription(getString(R.string.opening));
+            }
             installInterface();
-            attachExports();
-            checkForUpdatesOnce();
-            askOfflineIconsSoon();
         }
 
         @Override public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError error) {
@@ -419,6 +499,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (connectionHelp != null) connectionHelp.dismiss();
         usage.close();
         offlineIcons.close();
         updates.close();

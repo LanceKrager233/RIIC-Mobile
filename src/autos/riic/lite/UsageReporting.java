@@ -34,7 +34,7 @@ final class UsageReporting {
 
     void show(Runnable changed) {
         if (!active || dialog != null || app.isFinishing()) return;
-        AlertDialog.Builder builder = new AlertDialog.Builder(app)
+        AlertDialog.Builder builder = app.newPrompt()
                 .setTitle(R.string.usage_title)
                 .setOnDismissListener(ignored -> dialog = null);
         if (!pulse.available()) {
@@ -55,8 +55,6 @@ final class UsageReporting {
                     });
         }
         dialog = builder.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xff1a1c1e);
-        if (pulse.available()) dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(0xff51575d);
     }
 
     void foreground(boolean value) {
