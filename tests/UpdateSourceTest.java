@@ -12,7 +12,7 @@ public final class UpdateSourceTest {
 
     private static void rejectRedirect(String location) {
         try {
-            UpdateSource.redirect(LATEST, location);
+            UpdateSource.GITHUB.redirect(LATEST, location);
             throw new AssertionError("Unexpected redirect accepted");
         } catch (IOException expected) {}
     }
@@ -28,9 +28,9 @@ public final class UpdateSourceTest {
         String asset = PATH + "RIIC-Mobile.ui";
         URI release = URI.create("https://github.com" + asset);
         URI cdn = URI.create("https://release-assets.githubusercontent.com/github-production-release-asset/42/file?sig=x%2Fy");
-        if (!release.equals(UpdateSource.redirect(LATEST, asset)) ||
-                !release.equals(UpdateSource.redirect(LATEST, release.toString())) ||
-                !cdn.equals(UpdateSource.redirect(release, cdn.toString())))
+        if (!release.equals(UpdateSource.GITHUB.redirect(LATEST, asset)) ||
+                !release.equals(UpdateSource.GITHUB.redirect(LATEST, release.toString())) ||
+                !cdn.equals(UpdateSource.GITHUB.redirect(release, cdn.toString())))
             throw new AssertionError("Release URL changed");
 
         for (String target : new String[] {null, "", "bad redirect", "http://github.com" + asset,
@@ -42,11 +42,21 @@ public final class UpdateSourceTest {
                 asset + ".apk", asset + "#fragment", asset + "?next=other"}) rejectRedirect(target);
 
         String apk = "https://github.com" + PATH + "RIIC-Mobile-v1.4.12.apk";
-        if (!apk.equals(UpdateSource.apkUrl("1.4.12"))) throw new AssertionError("Wrong APK URL");
+        if (!apk.equals(UpdateSource.GITHUB.apk("1.4.12").toString())) throw new AssertionError("Wrong APK URL");
+        String mirror = "https://riic.autos/media/mobile/";
+        if (!UpdateSource.SITE.ui().toString().equals(mirror + "RIIC-Mobile.ui") ||
+                !UpdateSource.SITE.apk("1.4.12").toString().equals(mirror + "RIIC-Mobile-v1.4.12.apk"))
+            throw new AssertionError("Wrong site path");
+        for (String redirect : new String[] {LATEST.toString(), cdn.toString(), "/login", mirror + "RIIC-Mobile.ui"}) {
+            try {
+                UpdateSource.SITE.redirect(UpdateSource.SITE.ui(), redirect);
+                throw new AssertionError("Mirror must be direct");
+            } catch (IOException expectedFailure) {}
+        }
         for (String invalid : new String[] {null, "", "1.0", "1.2.3.4", "v1.2.3", "1.0.0-beta", "1/2/3",
                 "1.2.3?x", "1.2.3\n", "1.2.3/../x", "01.2.3", "1.0.123456789012345678901234567890"}) {
             try {
-                UpdateSource.apkUrl(invalid);
+                UpdateSource.GITHUB.apk(invalid);
                 throw new AssertionError("Invalid version accepted");
             } catch (IllegalArgumentException expected) {}
         }

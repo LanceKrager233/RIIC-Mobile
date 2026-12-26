@@ -4,6 +4,7 @@ param(
     [string] $OutDir = "$PSScriptRoot\dist",
     [int] $RequiredNativeCode = 0,
     [string] $UsageOrigin = "",
+    [switch] $SitePackage,
     [switch] $SyncIcons,
     [string] $WebRoot = ""
 )
@@ -113,6 +114,24 @@ try {
     Copy-Item -LiteralPath "$work\signed.apk" -Destination $apk -Force
     Copy-Item -LiteralPath "$work\RIIC-Mobile.ui" -Destination $ui -Force
     Get-Item -LiteralPath $apk,$ui | Select-Object FullName, Length
+    if ($SitePackage) {
+        # Only the two signed files belong to the public site directory.
+        $site = New-Item -ItemType Directory -Path "$work\site"
+        $public = New-Item -ItemType Directory -Path "$site\mobile"
+        Copy-Item -LiteralPath $apk,$ui -Destination $public
+        Copy-Item -LiteralPath 'deploy\install.py','deploy\mobile.nginx.conf','deploy\README.md' -Destination $site
+        $hashes = foreach ($file in @($apk, $ui)) {
+            $name = Split-Path -Leaf $file
+            $hash = (Get-FileHash -LiteralPath "$public\$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  mobile/$name"
+        }
+        [IO.File]::WriteAllText("$site\SHA256SUMS.txt", ($hashes -join "`n") + "`n", [Text.Encoding]::ASCII)
+        $archive = Join-Path $OutDir "RIIC-Mobile-site-v$versionName.zip"
+        [IO.Compression.ZipFile]::CreateFromDirectory($site.FullName, "$work\site.zip",
+            [IO.Compression.CompressionLevel]::Fastest, $false)
+        Copy-Item -LiteralPath "$work\site.zip" -Destination $archive -Force
+        Get-Item -LiteralPath $archive | Select-Object FullName, Length
+    }
 } finally {
     Pop-Location
 }

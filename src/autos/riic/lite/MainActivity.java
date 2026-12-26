@@ -386,6 +386,9 @@ public final class MainActivity extends Activity {
         findViewById(R.id.guide_open).setVisibility(mobileScript == null ? View.GONE : View.VISIBLE);
         showCover(true);
         if (updates.applying()) updates.trialFinished(false);
+        // The native updater and the site's static directory can still work
+        // while the workspace backend is unavailable.
+        else if (startupPending == 0) checkForUpdatesOnce();
     }
 
     void reloadInterface() {
@@ -611,6 +614,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        updates.result(code, result == RESULT_OK ? data : null);
         files.result(code, result == RESULT_OK ? data : null);
     }
 
@@ -715,6 +719,11 @@ public final class MainActivity extends Activity {
                 offlineIcons.maybeAsk(this::reflectOfflineIcons, updates.hasPrompt() || usage.hasPrompt() || files.hasPrompt());
             }
         }, 650);
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && updates != null) updates.showOffer();
     }
 
     @Override protected void onResume() {

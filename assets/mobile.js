@@ -1315,11 +1315,12 @@
         id: 'updates', group: 'faq',
         title: ['检查更新与覆盖安装', '檢查更新與覆蓋安裝', 'Check for updates and install an APK'],
         summary: ['更新前，记得先保存正在编辑的排班。', '更新前，記得先儲存正在編輯的排班。', 'Save your draft before refreshing the interface or installing a new APK.'],
-        keywords: '升级 检查更新 apk 下载 安装 版本 热更新 GitHub update upgrade',
+        keywords: '升级 检查更新 apk 下载 安装 版本 热更新 主站 备用源 GitHub update upgrade',
         steps: [
           ['在「我的」点「检查更新」。右边的数字是当前界面版本。', '在「我的」點「檢查更新」。右邊的數字是目前介面版本。', 'Scroll to Help & information in Me. Check for updates shows your interface version. Tap it to check.'],
           ['点「更新并刷新」，等页面重新打开，再回到「我的」看版本号。', '點「更新並重新整理」，等頁面重新開啟，再回到「我的」看版本號。', 'For a UI update, save the plan and choose Update and reload. Verify the new version in Me.'],
-          ['看到「下载 APK」，就从原来的来源下载安装包，直接覆盖安装。', '看到「下載 APK」，就從原本的來源下載安裝檔，直接覆蓋安裝。', 'For a native update, download the APK from the same release source and install it over the current app. Keep the app installed. The .ui file is handled automatically.']
+          ['点「下载安装包」。连不上时，应用会自动换条线路。', '點「下載安裝檔」。無法連線時，應用程式會自動換一條線路。', 'For an app update, tap Download APK. The app tries the other source if the first one fails.'],
+          ['下载好后点「查看下载」，打开安装包，按提示覆盖安装。若弹出保存窗口，选好位置再打开文件。', '下載完成後點「查看下載」，開啟安裝檔，依照提示覆蓋安裝。若出現儲存視窗，選好位置再開啟檔案。', 'Tap Open Downloads and open the APK to update. If asked where to save it, open the file in the folder you chose.']
         ],
         tip: ['装不上时，先检查版本和下载来源。别卸载旧版，以免丢失草稿。', '裝不上時，先檢查版本和下載來源。別解除安裝舊版，以免遺失草稿。', 'If installation fails, keep the old app and check the version and source. Uninstalling can erase local drafts.'],
         action: {href: '/#riic-mobile-me', label: ['打开我的', '開啟我的', 'Open Me']},

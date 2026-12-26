@@ -2,12 +2,10 @@ package autos.riic.lite;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
-import android.content.pm.Signature;
-import android.net.Uri;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.Toast;
@@ -27,6 +25,8 @@ final class MobileUpdates {
     private static final long INTERVAL = 12 * 60 * 60 * 1000L;
     private final MainActivity app;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final UpdateClient client = new UpdateClient();
+    private final ApkDownload download;
     private final SharedPreferences prefs;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable deadline = () -> trialFinished(false);
@@ -34,12 +34,14 @@ final class MobileUpdates {
     private int installed;
     private UiBundle active;
     private boolean validatingCache, cacheTimerStarted;
-    private UiStore.Release trial, offer;
+    private UiStore.Release trial;
+    private UpdateClient.Check offer;
     private boolean checking, manual, foreground, closed;
     private AlertDialog prompt;
 
     MobileUpdates(MainActivity app) {
         this.app = app;
+        download = new ApkDownload(app, client, io);
         prefs = app.getSharedPreferences("updates", Context.MODE_PRIVATE);
     }
 
@@ -48,15 +50,10 @@ final class MobileUpdates {
         io.execute(() -> {
             UiBundle cached = null;
             try {
-                PackageManager pm = app.getPackageManager();
-                boolean modern = Build.VERSION.SDK_INT >= 28;
-                PackageInfo pkg = pm.getPackageInfo(app.getPackageName(),
-                        modern ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES);
+                PackageInfo pkg = ApkFiles.installed(app);
                 installed = pkg.versionCode;
-                Signature[] signers = modern ? pkg.signingInfo.getApkContentsSigners() : pkg.signatures;
-                if (signers == null || signers.length != 1) throw new GeneralSecurityException();
                 PublicKey key = CertificateFactory.getInstance("X.509")
-                        .generateCertificate(new ByteArrayInputStream(signers[0].toByteArray())).getPublicKey();
+                        .generateCertificate(new ByteArrayInputStream(ApkFiles.signer(pkg).toByteArray())).getPublicKey();
                 store = new UiStore(app.getNoBackupFilesDir(), key, installed);
                 cached = store.load();
             } catch (PackageManager.NameNotFoundException | GeneralSecurityException | IOException | RuntimeException ignored) {
@@ -77,7 +74,8 @@ final class MobileUpdates {
     UiBundle selected() { return trial == null ? active : trial.ui; }
     boolean testing() { return trial != null || validatingCache; }
     boolean applying() { return trial != null; }
-    boolean hasPrompt() { return prompt != null; }
+    boolean hasPrompt() { return prompt != null || download.busy(); }
+    void result(int request, Intent data) { download.result(request, data); }
 
     void pageLoaded() {
         if (validatingCache && !cacheTimerStarted) {
@@ -87,7 +85,7 @@ final class MobileUpdates {
     }
 
     void check(boolean requested) {
-        if (closed || testing() || prompt != null) return;
+        if (closed || testing() || hasPrompt() || offer != null) return;
         if (requested) {
             manual = true;
             toast(R.string.update_checking);
@@ -103,40 +101,30 @@ final class MobileUpdates {
         checking = true;
         int current = Math.max(active == null ? installed : active.versionCode, prefs.getInt("failedCache", 0));
         io.execute(() -> {
-            byte[] bytes;
-            try {
-                bytes = UpdateSource.fetch(UiBundle.MAX_BYTES);
-            } catch (IOException | RuntimeException offline) {
-                finishCheck(null, R.string.update_offline);
-                return;
-            }
-            if (bytes == null) {
-                finishCheck(null, R.string.update_missing);
-                return;
-            }
-            try {
-                finishCheck(store.inspect(bytes, current), R.string.update_current);
-            } catch (IOException | GeneralSecurityException | RuntimeException invalid) {
-                finishCheck(null, R.string.update_invalid);
+            UpdateClient.Check result = client.check(store, current);
+            switch (result.status) {
+                case VERIFIED: finishCheck(result, R.string.update_current); break;
+                case MISSING: finishCheck(result, R.string.update_missing); break;
+                case INVALID: finishCheck(result, R.string.update_invalid); break;
+                default: finishCheck(result, R.string.update_offline);
             }
         });
     }
 
-    private void finishCheck(UiStore.Release found, int status) {
+    private void finishCheck(UpdateClient.Check found, int status) {
         app.runOnUiThread(() -> {
             if (closed) return;
             checking = false;
             boolean showStatus = manual;
             manual = false;
-            long delay = status == R.string.update_offline || status == R.string.update_invalid
-                    ? 30 * 60 * 1000L : INTERVAL;
+            long delay = found.status == UpdateClient.Status.VERIFIED ? INTERVAL : 30 * 60 * 1000L;
             prefs.edit().putLong("nextCheck", System.currentTimeMillis() + delay).apply();
-            if (showStatus && found == null && status == R.string.update_current &&
+            if (showStatus && found.release == null && status == R.string.update_current &&
                     prefs.getInt("failedCache", 0) > (active == null ? installed : active.versionCode)) {
                 toast(R.string.update_rollback);
                 return;
             }
-            if (found != null) {
+            if (found.release != null) {
                 offer = found;
                 showOffer();
             } else if (showStatus) toast(status);
@@ -145,12 +133,17 @@ final class MobileUpdates {
 
     void foreground(boolean visible) {
         foreground = visible;
+        download.foreground(visible);
         if (visible) showOffer();
     }
 
-    private void showOffer() {
-        if (closed || !foreground || offer == null || prompt != null || app.isFinishing()) return;
-        UiStore.Release release = offer;
+    // A slow fallback can finish during the first-run icon prompt or a file picker.
+    // Keep the offer until the activity regains focus instead of stacking dialogs.
+    void showOffer() {
+        if (closed || !foreground || offer == null || hasPrompt() || app.isFinishing() ||
+                !app.hasWindowFocus()) return;
+        UpdateClient.Check found = offer;
+        UiStore.Release release = found.release;
         offer = null;
         boolean apk = release.needsApk;
         prompt = app.newPrompt()
@@ -159,7 +152,7 @@ final class MobileUpdates {
                 .setNegativeButton(R.string.update_later, null)
                 .setPositiveButton(apk ? R.string.update_apk : R.string.update_apply, (dialog, which) -> {
                     if (apk) {
-                        app.openOutside(Uri.parse(UpdateSource.apkUrl(release.ui.versionName)));
+                        download.start(found);
                     } else {
                         trial = release;
                         main.postDelayed(deadline, 30000);
@@ -209,6 +202,7 @@ final class MobileUpdates {
         closed = true;
         main.removeCallbacks(deadline);
         if (prompt != null) prompt.dismiss();
+        download.close();
         io.shutdown();
     }
 }
