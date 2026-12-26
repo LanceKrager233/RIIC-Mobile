@@ -72,6 +72,10 @@ html.dark[data-rm-page] [data-slot="tooltip-content"] [data-skill-unlocked="fals
 }
 html.dark[data-rm-page] [data-slot="tooltip-content"] .cc-miu { color: #c49b76; }
 html[data-rm-page][data-rm-ime] { --rm-dock: 0px; }
+/* The website's 20rem body minimum can exceed the phone at larger font sizes. */
+html:is([data-rm-page="calculator"], [data-rm-page="manual"], [data-rm-page="mower"]) body {
+  min-width: 0;
+}
 #rm [hidden], #rm[hidden], html[data-rm-ime] #rm-nav,
 html[data-rm-modal]:not([data-rm-jump]) #rm-nav, html[data-rm-profile] [data-workbench-dock] { display: none; }
 /* Acknowledge only the optional success notice. Other dialogs, including
@@ -914,6 +918,32 @@ html[data-rm-page="manual"] [data-manual-schedule-empty] {
   }
 }
 
+/* Room names and translated recipes may need a second line. Grow the entire
+   row so the highlight covers the full label and adjacent taps stay distinct. */
+[data-list-room-group] [data-slot="toggle-group"] > button.infra-room-control {
+  height: auto; min-height: 40px; padding: 5px 4px;
+  white-space: normal; overflow-wrap: anywhere; text-wrap: balance; line-height: 1.25;
+}
+[data-list-room-group] [data-schedule-room] .font-number.text-white {
+  white-space: normal; overflow-wrap: anywhere; text-overflow: clip;
+}
+@media (min-width: 768px) {
+  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex {
+    flex-wrap: wrap; gap: 6px;
+  }
+  [data-list-room-group] [data-slot="toggle-group"] > .infra-room-control:nth-child(3):last-child {
+    grid-column: 1 / -1; width: 100%; max-width: none;
+  }
+}
+@media (min-width: 820px) {
+  [data-list-room-group] [data-schedule-room]:has(.infra-room-control) {
+    height: auto; min-height: 160px;
+  }
+  [data-list-room-group] [data-schedule-room]:has(.infra-room-control) .infra-operator-slot {
+    min-height: calc(var(--operator-slot-size) + 42px);
+  }
+}
+
 /* The site draws list and compact schedule rooms on dark surfaces in both
    themes. Keep the light treatment local to the board, including manual edit.
    Portrait badges and the selected recipes retain their own foregrounds. */
@@ -984,26 +1014,56 @@ html[data-rm-page]:not(.dark) [data-schedule-room] .infra-operator-slot span[cla
   [data-list-room-group] .infra-list-operator-grid { grid-auto-flow: column; grid-auto-columns: max-content; }
 }
 
-/* Give each bed its own button below the portrait. Keep the original control
-   and tap handler separate from the operator picker, even in the 5-bed row. */
-[data-list-room-group] [data-schedule-room][data-room-group="dormitory"]:has([data-dorm-slot-toggle]) {
+/* A five-bed row can be narrower than five enlarged AUTO labels. Size the
+   badge to its portrait and let the translated caption grow below the frame. */
+[data-list-room-group] .infra-operator-slot .aspect-square:has(> [data-operator-identity="autofill"], > span.pointer-events-none.z-20) {
+  container: rm-portrait / inline-size;
+}
+[data-list-room-group] [data-operator-identity="autofill"] > span {
+  font-size: min(.75rem, 21cqi); letter-spacing: .035em;
+}
+[data-manual-editor-board][data-board-mode="edit"] [data-operator-identity="autofill"] > span {
+  padding-bottom: 26%;
+}
+@container rm-portrait (width < 66px) {
+  [data-manual-editor-board][data-board-mode="edit"] [data-list-room-group] .aspect-square > span.pointer-events-none.z-20 {
+    inset: auto 0 0; padding: 2px 0;
+    white-space: nowrap; text-align: center; letter-spacing: normal;
+  }
+}
+/* WebView scales glyphs independently of px and rem. The ch unit follows
+   the rendered character width, including the Android system text scale. */
+@container rm-portrait (width < 4ch) {
+  [data-list-room-group] [data-operator-identity="autofill"] > span { font-size: min(.75rem, 16cqi); }
+  [data-manual-editor-board][data-board-mode="edit"] [data-list-room-group] .aspect-square > span.pointer-events-none.z-20 {
+    font-size: min(9px, 14.5cqi);
+  }
+}
+[data-list-room-group] .aspect-square:has([data-operator-identity="autofill"]) + span > span {
+  white-space: normal; overflow-wrap: anywhere; text-wrap: balance;
+}
+
+/* Keep all beds aligned when some have names and others have two-line captions.
+   The lock remains a distinct tap target below the operator picker. */
+[data-list-room-group] [data-schedule-room][data-room-group="dormitory"]:has([data-dorm-slot-toggle], [data-operator-identity="autofill"]) {
   height: auto;
 }
+[data-list-room-group="dormitory"] .infra-list-operator-grid:has([data-operator-identity="autofill"]) { align-items: start; }
 [data-list-room-group] .infra-operator-slot:has([data-dorm-slot-toggle]) {
-  display: flex; flex-direction: column; gap: 5px; height: auto;
+  display: flex; flex-direction: column; gap: 5px; align-self: stretch; height: auto;
 }
 [data-list-room-group] .infra-operator-slot:has([data-dorm-slot-toggle]) > div:first-child {
   height: auto;
 }
-[data-list-room-group] .infra-operator-slot:has([data-dorm-slot-toggle]) .aspect-square {
+[data-list-room-group="dormitory"] .infra-list-operator-grid:has([data-dorm-slot-toggle], [data-operator-identity="autofill"]) .aspect-square {
   position: relative; inset: auto; translate: none; transform: none;
   width: 100%; height: auto; border-radius: 7px;
 }
-[data-list-room-group] .infra-operator-slot:has([data-dorm-slot-toggle]) > div:first-child > span {
+[data-list-room-group="dormitory"] .infra-list-operator-grid:has([data-dorm-slot-toggle], [data-operator-identity="autofill"]) .aspect-square + span {
   position: static; display: block; margin-top: 4px; line-height: 1.35; font-size: .6875rem;
 }
 [data-list-room-group] .infra-operator-slot > div:has(> [data-dorm-slot-toggle]) {
-  position: static; width: 100%;
+  position: static; width: 100%; margin-top: auto;
 }
 [data-list-room-group] [data-dorm-slot-toggle] {
   width: 100%; height: 40px; border: 1px solid var(--rm-line); border-radius: 9px;
