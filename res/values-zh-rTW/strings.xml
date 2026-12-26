@@ -9,6 +9,14 @@
     <string name="loading">正在連線至 riic.autos…</string>
     <string name="opening">正在開啟工作台…</string>
     <string name="failed">暫時無法開啟終端，請檢查網路後重試。</string>
+    <string name="failed_network">無法連線至網站，請檢查網路後重試。</string>
+    <string name="failed_timeout">連線逾時，請檢查網路後重試。</string>
+    <string name="failed_secure">無法建立安全連線，請檢查系統時間與網路。</string>
+    <string name="failed_workspace">工作台無法載入。請重試，或檢查 WebView 和應用程式更新。</string>
+    <string name="failed_assets">無法讀取應用程式資源，請重試或重新安裝更新。</string>
+    <string name="failed_busy">請求過於頻繁，請稍後重試（HTTP 429）。</string>
+    <string name="failed_service">網站暫時無法使用，請稍後重試（HTTP %1$d）。</string>
+    <string name="failed_http">網站無法開啟此頁（HTTP %1$d）。</string>
     <string name="retry">重新連線</string>
     <string name="browser">用瀏覽器開啟</string>
     <string name="connection_help">連線說明</string>

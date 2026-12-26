@@ -16,11 +16,13 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.*;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -40,6 +42,9 @@ public final class MainActivity extends Activity {
     private UsageReporting usage;
     private OfflineIcons offlineIcons;
     private boolean resumed, pageReady;
+    // Completion callbacks for the packaged interface, icon manifest and
+    // cached update all run on the main thread before the first navigation.
+    private int startupPending;
     private int navigation;
     private boolean checkedThisLaunch;
     private WebMessagePort port;
@@ -48,8 +53,9 @@ public final class MainActivity extends Activity {
     private String version;
     private boolean keyboardOpen;
     private static final String MOBILE = "window[Symbol.for('riic.mobile.ui')]";
-    private boolean failed;
-    private final Runnable timeout = this::showError;
+    private boolean failed, openingWorkspace;
+    private final Runnable timeout = () -> showError(openingWorkspace ?
+            R.string.failed_workspace : R.string.failed_timeout);
 
     @Override @SuppressLint("SetJavaScriptEnabled")
     protected void onCreate(Bundle state) {
@@ -80,9 +86,14 @@ public final class MainActivity extends Activity {
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
         }
         cover = findViewById(R.id.cover);
+        cover.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> fitCover(r - l, b - t));
         progress = findViewById(R.id.progress);
         percentage = findViewById(R.id.percentage);
-        findViewById(R.id.retry).setOnClickListener(v -> startTerminal());
+        setLoadingProgress(0);
+        findViewById(R.id.retry).setOnClickListener(v -> {
+            if (mobileScript != null) startTerminal();
+            else prepareAssets(1);
+        });
         findViewById(R.id.browser).setOnClickListener(v -> openOutside(Uri.parse(START)));
         findViewById(R.id.connection_help).setOnClickListener(v -> {
             if (connectionHelp != null || isFinishing()) return;
@@ -129,23 +140,54 @@ public final class MainActivity extends Activity {
         String appVersion = "";
         try {
             appVersion = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-            version = org.json.JSONObject.quote(appVersion);
-            exportScript = asset("export.js");
-            mobileScript = "(" + asset("mobile.js") + ")(" +
-                    org.json.JSONObject.quote(asset("mobile.css")) + ",";
-        } catch (IOException | android.content.pm.PackageManager.NameNotFoundException e) {
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
             Toast.makeText(this, R.string.save_error, Toast.LENGTH_LONG).show();
         }
+        version = org.json.JSONObject.quote(appVersion);
         usage = new UsageReporting(this, appVersion);
         updates = new MobileUpdates(this);
         offlineIcons = new OfflineIcons(this);
-        offlineIcons.prepare(() -> updates.prepare(this::startTerminal));
+        prepareAssets(3);
+        offlineIcons.prepare(this::prepared);
+        updates.prepare(this::prepared);
+    }
+
+    private void prepareAssets(int pending) {
+        startupPending = pending;
+        failed = false;
+        showCover(false);
+        new Thread(this::readInterface, "riic-interface").start();
+    }
+
+    private void prepared() {
+        if (isDestroyed() || isFinishing()) return;
+        if (--startupPending != 0) return;
+        if (mobileScript == null) showError(R.string.failed_assets);
+        else startTerminal();
+    }
+
+    private void readInterface() {
+        try {
+            String exports = asset("export.js");
+            String phone = "(" + asset("mobile.js") + ")(" +
+                    org.json.JSONObject.quote(asset("mobile.css")) + ",";
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                exportScript = exports;
+                mobileScript = phone;
+                prepared();
+            });
+        } catch (IOException e) {
+            runOnUiThread(this::prepared);
+        }
     }
 
     private String asset(String name) throws IOException {
-        try (InputStream input = getAssets().open(name);
-             java.util.Scanner reader = new java.util.Scanner(input, StandardCharsets.UTF_8.name())) {
-            return reader.useDelimiter("\\A").next();
+        try (InputStream input = getAssets().open(name)) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream(input.available());
+            byte[] buf = new byte[16384];
+            for (int n; (n = input.read(buf)) != -1;) bytes.write(buf, 0, n);
+            return bytes.toString(StandardCharsets.UTF_8.name());
         }
     }
 
@@ -195,6 +237,31 @@ public final class MainActivity extends Activity {
         return new AlertDialog.Builder(this, pageDark ? R.style.PromptDark : R.style.PromptLight);
     }
 
+    // Rotation is handled in-place to preserve the site and any open draft.
+    // In a short window keep the actions beside the brand instead of below it.
+    private void fitCover(int width, int height) {
+        float density = getResources().getDisplayMetrics().density;
+        boolean wide = width >= 480 * density && height < 440 * density;
+        LinearLayout content = findViewById(R.id.cover_content);
+        if (wide == (content.getOrientation() == LinearLayout.HORIZONTAL)) return;
+        content.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        int pad = Math.round((wide ? 12 : 24) * density);
+        content.setPadding(pad, pad, pad, pad);
+        for (int id : new int[]{R.id.identity, R.id.loading_panel, R.id.actions}) {
+            View child = findViewById(id);
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) child.getLayoutParams();
+            if (id != R.id.loading_panel) {
+                params.width = wide ? 0 : LinearLayout.LayoutParams.MATCH_PARENT;
+                params.weight = wide ? 1f : 0f;
+            }
+            if (id != R.id.identity) {
+                params.topMargin = wide ? 0 : Math.round((id == R.id.loading_panel ? 22 : 20) * density);
+                params.setMarginStart(wide ? pad : 0);
+            }
+            child.setLayoutParams(params);
+        }
+    }
+
     private void setLoadingProgress(int value) {
         progress.setProgress(value);
         percentage.setText(value + "%");
@@ -204,6 +271,7 @@ public final class MainActivity extends Activity {
         cover.animate().cancel();
         cover.setAlpha(1f);
         cover.setVisibility(View.VISIBLE);
+        cover.scrollTo(0, 0);
         web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         findViewById(R.id.loading_panel).setVisibility(error ? View.GONE : View.VISIBLE);
         findViewById(R.id.actions).setVisibility(error ? View.VISIBLE : View.GONE);
@@ -212,6 +280,7 @@ public final class MainActivity extends Activity {
     private void startTerminal() {
         navigation++;
         pageReady = false;
+        openingWorkspace = false;
         usage.foreground(false);
         offlineIcons.foreground(false);
         failed = false;
@@ -224,7 +293,7 @@ public final class MainActivity extends Activity {
         web.loadUrl(START);
     }
 
-    private void showError() {
+    private void showError(int message, Object... arguments) {
         if (failed || isDestroyed()) return;
         failed = true;
         pageReady = false;
@@ -233,6 +302,7 @@ public final class MainActivity extends Activity {
         web.removeCallbacks(timeout);
         web.stopLoading();
         applyBarTheme(coverDark);
+        ((TextView) findViewById(R.id.failure)).setText(getString(message, arguments));
         showCover(true);
         if (updates.applying()) updates.trialFinished(false);
     }
@@ -259,11 +329,14 @@ public final class MainActivity extends Activity {
         String script = ui == null ? mobileScript :
                 "(" + ui.js + ")(" + org.json.JSONObject.quote(ui.css) + ",";
         String uiVersion = ui == null ? version : org.json.JSONObject.quote(ui.versionName);
-        if (script == null) { showError(); return; }
+        if (script == null) { showError(R.string.failed_assets); return; }
         web.evaluateJavascript(script + keyboardOpen + "," + version + "," + uiVersion + ",'" +
                 usage.status() + "','" + offlineIcons.status() + "')", null);
         if (updates.testing() || cover.getVisibility() == View.VISIBLE) {
-            checkInterface(navigation, uiVersion, 24);
+            // The initial page has its own 30 s deadline. Slow devices should
+            // not fail early while React is still mounting. Keep the shorter
+            // rollback window for an unproven update.
+            checkInterface(navigation, uiVersion, updates.testing() ? 24 : 60);
         } else {
             interfaceReady();
         }
@@ -281,7 +354,7 @@ public final class MainActivity extends Activity {
                 interfaceReady();
             } else if (remaining == 0) {
                 if (updates.testing()) updates.trialFinished(false);
-                else showError();
+                else showError(R.string.failed_workspace);
             } else web.postDelayed(() -> checkInterface(page, expected, remaining - 1), 500);
         });
     }
@@ -416,14 +489,16 @@ public final class MainActivity extends Activity {
         @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
             navigation++;
             pageReady = false;
+            openingWorkspace = false;
             usage.foreground(false);
             offlineIcons.foreground(false);
             disconnect();
-            if (!trusted(url)) showError();
+            if (!trusted(url)) showError(R.string.failed);
         }
 
         @Override public void onPageFinished(WebView view, String url) {
             if (failed || !trusted(url) || !trusted(view.getUrl())) return;
+            openingWorkspace = true;
             updates.pageLoaded();
             if (cover.getVisibility() == View.VISIBLE) {
                 ((TextView) findViewById(R.id.message)).setText(R.string.opening);
@@ -433,11 +508,23 @@ public final class MainActivity extends Activity {
         }
 
         @Override public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError error) {
-            if (req.isForMainFrame()) showError();
+            if (!req.isForMainFrame()) return;
+            switch (error.getErrorCode()) {
+                case ERROR_TIMEOUT: showError(R.string.failed_timeout); break;
+                case ERROR_FAILED_SSL_HANDSHAKE: showError(R.string.failed_secure); break;
+                case ERROR_HOST_LOOKUP:
+                case ERROR_CONNECT:
+                case ERROR_IO: showError(R.string.failed_network); break;
+                default: showError(R.string.failed);
+            }
         }
 
         @Override public void onReceivedHttpError(WebView view, WebResourceRequest req, WebResourceResponse res) {
-            if (req.isForMainFrame() && res.getStatusCode() >= 400) showError();
+            if (!req.isForMainFrame()) return;
+            int status = res.getStatusCode();
+            if (status == 429) showError(R.string.failed_busy);
+            else if (status >= 500) showError(R.string.failed_service, status);
+            else if (status >= 400) showError(R.string.failed_http, status);
         }
     }
 

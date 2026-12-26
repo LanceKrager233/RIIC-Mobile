@@ -9,6 +9,14 @@
     <string name="loading">Connecting to riic.autos…</string>
     <string name="opening">Opening workspace…</string>
     <string name="failed">Cannot reach the terminal. Check your connection and try again.</string>
+    <string name="failed_network">Could not reach the site. Check your connection and retry.</string>
+    <string name="failed_timeout">Connection timed out. Check your network and retry.</string>
+    <string name="failed_secure">Secure connection failed. Check your clock and network.</string>
+    <string name="failed_workspace">The workspace did not load. Retry or check for WebView and app updates.</string>
+    <string name="failed_assets">Unable to load app files. Retry or reinstall the update.</string>
+    <string name="failed_busy">Too many requests. Try again later (HTTP 429).</string>
+    <string name="failed_service">The site is temporarily unavailable. Try later (HTTP %1$d).</string>
+    <string name="failed_http">The site could not open this page (HTTP %1$d).</string>
     <string name="retry">Retry</string>
     <string name="browser">Open in browser</string>
     <string name="connection_help">Connection help</string>

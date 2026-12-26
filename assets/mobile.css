@@ -1384,7 +1384,13 @@ html[data-rm-page="manual"] [data-manual-schedule-empty] {
     font-size: .8125rem; color: var(--rm-text); min-height: 44px;
     height: auto; flex-shrink: 1; white-space: normal; text-align: left;
   }
-  [data-plan-performance-feedback] + p { margin: 0; color: var(--rm-muted); line-height: 1.4; }
+  [data-slot="drawer-body"] [data-plan-performance-feedback]:disabled {
+    flex: none; max-width: 42%; color: var(--rm-muted); opacity: 1; text-wrap: balance;
+  }
+  [data-plan-performance-feedback] + p {
+    margin: 0; min-width: 0; color: var(--rm-muted); line-height: 1.4;
+    text-wrap: balance; overflow-wrap: anywhere;
+  }
 
   /* The simulation's own controls keep their names, labels and disabled states. */
   [data-rm-page="manual"] [data-slot="dialog-content"]:has([id$="-fiammetta"]) {
@@ -3614,6 +3620,9 @@ html[data-rm-ime] #rm-docs { bottom: 0; }
 }
 .rm-doc-item > span { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .rm-doc-item strong { font-size: .9375rem; font-weight: 620; line-height: 1.4; overflow-wrap: anywhere; }
+.rm-doc-item mark {
+  color: var(--rm-text); background: color-mix(in srgb, var(--rm-accent) 32%, transparent); border-radius: 3px;
+}
 .rm-doc-item small { font-size: .8125rem; line-height: 1.45; color: var(--rm-muted); overflow-wrap: anywhere; }
 .rm-doc-item svg { width: 18px; height: 18px; flex: none; color: var(--rm-muted); }
 .rm-doc-empty {
@@ -3681,6 +3690,9 @@ html[data-rm-page] footer.rm-site-links > .rm-site-toggle[aria-expanded="false"]
   height: 32px; border-radius: 9px; background: rgb(16 18 21 / 84%); color: #fff;
 }
 .rm-guide-image svg { width: 18px; height: 18px; }
+/* The save action is pinned to the lower-right corner in Android's picker. */
+.rm-guide-image.rm-guide-save { aspect-ratio: 3.5; }
+.rm-guide-save > span { top: 5px; bottom: auto; width: 28px; height: 28px; }
 #rm-docs button:focus-visible, .rm-guide-viewer button:focus-visible {
   outline: 2px solid #3183da; outline-offset: -3px;
 }

@@ -116,8 +116,11 @@
   let settingsTarget = '', originPage = '', restoring = false;
   let lastSchedule = 'calculator', profileScroll = 0, pendingScroll = 0;
   function keyboard(open) {
+    const resume = keyboardOpen && !open;
+    keyboardOpen = !!open;
     root.toggleAttribute('data-rm-ime', open);
     if (page === 'manual') requestAnimationFrame(fitManualMenu);
+    if (resume) schedulePreload(250);
   }
   function usage(status) {
     usageStatus = status;
@@ -256,16 +259,19 @@
   new MutationObserver(reflectTheme).observe(root, {attributes:true, attributeFilter:['class']});
 
   function offlineIcons(status) {
+    const changed = status !== offlineStatus;
     offlineStatus = status;
     const badge = find('#rm-offline-state', options);
     if (badge) badge.textContent = status === 'on' ? t('已开启','已開啟','On') :
       status === 'off' ? t('已关闭','已關閉','Off') : t('未内置','未內建','Unavailable');
+    if (!changed) return;
     if (status === 'on') {
       coreQueued = false;
       highIconQueue.length = 0;
       lowIconQueue.length = 0;
       queuedIcons.clear();
-    } else if (preloadEnabled && siteImagesEnabled()) {
+    }
+    if (!loginDialog && preloadEnabled && siteImagesEnabled()) {
       coreQueued = false;
       queueBaseIcons();
       collectDomImages(document, true);
@@ -304,7 +310,7 @@
   const highIconQueue = [];
   const lowIconQueue = [];
   let activePreloads = 0, preloadTimer = 0, persistIconsTimer = 0, scrollingUntil = 0, coreQueued = false;
-  let lastDomScan = 0;
+  let lastDomScan = 0, loginDialog = null;
 
   function siteImagesEnabled() {
     try {
@@ -318,19 +324,23 @@
     return !!(conn && (conn.saveData || conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g'));
   }
   function canPreload() {
-    return preloadEnabled && siteImagesEnabled() && !document.hidden && !keyboardOpen &&
-      !slowNetwork() && Date.now() >= scrollingUntil;
+    return preloadEnabled && !document.hidden && !keyboardOpen && !loginDialog?.isConnected &&
+      navigator.onLine !== false && !slowNetwork() && siteImagesEnabled();
   }
   function reflectPreload() {
     const rowEl = find('#rm-preload-switch', options);
     const badge = find('#rm-preload-state', options);
-    const active = preloadEnabled && siteImagesEnabled();
+    const images = siteImagesEnabled();
+    const active = preloadEnabled && images;
     if (rowEl) rowEl.setAttribute('aria-checked', String(active));
     if (badge) {
-      badge.textContent = !siteImagesEnabled() ? t('图片已关','圖片已關','Images off') :
+      const status = !images ? t('图片已关','圖片已關','Images off') :
         !preloadEnabled ? t('已关闭','已關閉','Off') :
+        navigator.onLine === false ? t('离线暂停','離線暫停','Offline') :
+        slowNetwork() ? t('省流暂停','省流暫停','Paused') :
         warmedIcons.size ? t('已预热 ' + warmedIcons.size,'已預熱 ' + warmedIcons.size, warmedIcons.size + ' cached') :
         t('已开启','已開啟','On');
+      if (badge.textContent !== status) badge.textContent = status;
     }
   }
   function normalizeIconUrl(raw) {
@@ -396,15 +406,17 @@
     }, delay);
   }
   function pumpPreload() {
-    if (!highIconQueue.length && !lowIconQueue.length) return;
-    if (!canPreload()) {
-      if (preloadEnabled && siteImagesEnabled() && !document.hidden) schedulePreload(360);
-      return;
-    }
+    // Login, IME, app visibility and network changes wake the queue directly.
+    // Only scrolling needs a timer, once the last scroll event has settled.
+    if ((!highIconQueue.length && !lowIconQueue.length) || !canPreload()) return;
+    const delay = scrollingUntil - Date.now();
+    if (delay > 0) { schedulePreload(delay); return; }
     while (activePreloads < 2 && (highIconQueue.length || lowIconQueue.length)) {
       const item = highIconQueue.length ? highIconQueue.shift() : lowIconQueue.shift();
       queuedIcons.delete(item.url);
       if (warmedIcons.has(item.url)) continue;
+      const latest = rememberedIcons.get(item.path);
+      if (latest && latest !== item.url) continue;
       if (typeof Image !== 'function') { warmedIcons.add(item.url); continue; }
       activePreloads++;
       const img = new Image();
@@ -445,10 +457,11 @@
     const images = target.querySelectorAll?.('img[src]');
     if (!images?.length) return;
     const priority = !!scope;
+    const allow = preloadEnabled && siteImagesEnabled();
     for (let i = 0; i < images.length; i++) {
       const img = images[i];
       if (!img.decoding || img.decoding === 'auto') img.decoding = 'async';
-      if (preloadEnabled && siteImagesEnabled()) queueIcon(img.getAttribute('src'), priority, true);
+      if (allow) queueIcon(img.getAttribute('src'), priority, true);
     }
   }
   function setPreloadEnabled(enable) {
@@ -489,7 +502,7 @@
     warmedIcons.add(norm.url);
     rememberIcon(norm);
   }, true);
-  window.addEventListener('riic-user-settings-change', () => {
+  function imagesChanged() {
     if (!siteImagesEnabled()) {
       highIconQueue.length = 0;
       lowIconQueue.length = 0;
@@ -497,12 +510,21 @@
     } else if (preloadEnabled) {
       coreQueued = false;
       queueBaseIcons();
+      schedulePreload(250);
     }
     reflectPreload();
-  });
+  }
+  window.addEventListener('riic-user-settings-change', imagesChanged);
   window.addEventListener('storage', event => {
-    if (event.key === SITE_SETTINGS_KEY) reflectPreload();
+    if (event.key === SITE_SETTINGS_KEY) imagesChanged();
   });
+  function networkChanged() {
+    reflectPreload();
+    if (canPreload()) schedulePreload(250);
+  }
+  window.addEventListener('online', networkChanged);
+  window.addEventListener('offline', networkChanged);
+  navigator.connection?.addEventListener?.('change', networkChanged);
   // Mobile sidebars are unmounted while closed. Check the site's public feature
   // flags once if there is no visible Skland control, without requesting player data.
   async function checkSkland() {
@@ -994,26 +1016,26 @@
     {
       id: 'maa-import', group: 'start',
       title: ['MAA / Mower 排班导入与导出', 'MAA / Mower 排班匯入與匯出', 'MAA & Mower import / export'],
-      summary: ['使用 Android 系统文件选择器导入或另存排班 JSON、CSV、图片与文本。', '使用 Android 系統檔案選擇器匯入或另存排班 JSON、CSV、圖片與文字。', 'Import or save JSON, CSV, TXT, and poster images via Android system document pickers.'],
+      summary: ['区分干员数据与排班文件，按需要选择导入入口或保存排班。', '區分幹員資料與排班檔案，依需要選擇匯入入口或儲存排班。', 'Choose the right import for an operator list or a schedule, then save your plan.'],
       keywords: 'maa mower json export import 文件 导出 导入 8mb 作业图',
       steps: [
         ['登录已验证的网站账号，在「配置 Box 与布局」的第 1 步点「MAA」，按提示导入干员数据。', '登入已驗證的網站帳號，在「配置 Box 與佈局」的第 1 步點「MAA」，依提示匯入幹員資料。', 'Sign in with a verified account, tap MAA in step 1 of Box & Layout and follow the prompts to import operators.'],
         ['已有 MAA 或 Mower 排班文件时，点「手动排班」→「导入排班文件」。正在编辑时，入口在「更多工具」里。', '已有 MAA 或 Mower 排班檔案時，點「手動排班」→「匯入排班檔案」。正在編輯時，入口在「更多工具」裡。', 'To import a MAA or Mower schedule, select Import schedule file in Manual. If already editing, look under More tools.'],
-        ['导出文件与作业图：点击网页导出按钮后会唤起系统保存面板，支持 JSON/CSV/TXT/PNG/JPEG/WebP，单文件上限 8 MiB；多周期导出需逐份确认保存。', '匯出檔案與作業圖：點擊網頁匯出按鈕後會喚起系統儲存面板，支援 JSON/CSV/TXT/PNG/JPEG/WebP，單檔上限 8 MiB；多週期需逐份確認。', 'Exports open the Android save picker (up to 8 MiB per file). Multi-cycle exports prompt one file at a time.']
+        ['导出时，在系统窗口选择文件夹，确认文件名后点「保存」。多周期排班需逐份保存，每个文件最大 8 MiB。', '匯出時，在系統視窗選擇資料夾，確認檔名後點「儲存」。多週期排班需逐份儲存，每個檔案最大 8 MiB。', 'When exporting, choose a folder and filename, then tap Save. Save each cycle separately. Each file can be up to 8 MiB.']
       ],
-      tip: ['客户端仅申请联网权限，读写文件全程通过系统文件选择器完成，不会扫描设备相册或存储。', '用戶端僅申請聯網權限，讀寫檔案全程透過系統檔案選擇器完成，不會掃描裝置相簿或儲存空間。', 'The app only requests internet permission; file access always uses Android’s system picker.'],
+      tip: ['应用通过系统文件选择器读写你选定的文件。支持导出 JSON、CSV、TXT、PNG、JPEG 和 WebP。', '應用程式透過系統檔案選擇器讀寫你選定的檔案。支援匯出 JSON、CSV、TXT、PNG、JPEG 和 WebP。', 'The app uses the system picker to access files you select. Supported exports include JSON, CSV, TXT, PNG, JPEG and WebP.'],
       action: {href: '/manual', label: ['打开手动排班', '開啟手動排班', 'Open Manual Schedule']},
-      related: ['first-import', 'manual-schedule', 'account-settings']
+      related: ['first-import', 'manual-schedule', 'save-image']
     },
     {
       id: 'first-schedule', group: 'schedule',
-      title: ['自动排班、摘要与吸顶切班', '自動排班、摘要與吸頂切班', 'Auto schedule & shift navigation'],
-      summary: ['在手机竖/横屏快速查看方案、匹配率、日产物明细以及多班次房间。', '在手機直/橫螢幕快速查看方案、匹配率、日產物明細以及多班次房間。', 'Check daily output, match score, and jump between shifts or facilities cleanly.'],
+      title: ['切换排班、查看摘要和查找设施', '切換排班、檢視摘要與尋找設施', 'Switch shifts and find rooms'],
+      summary: ['快速回到顶部、展开排班摘要，或从班次栏直接跳到目标设施。', '快速回到頂部、展開排班摘要，或從班次列直接跳到目標設施。', 'Return to the top, expand the plan summary or jump straight to a room.'],
       keywords: '自动 排班 摘要 匹配率 产物 吸顶 设施 搜索 返回',
       steps: [
-        ['竖屏顶部可直接切换「自动排班 / 手动排班」；再次点击底部「排班」按钮可快速回到列表顶部。', '直立螢幕頂部可直接切換「自動排班 / 手動排班」；再次點擊底部「排班」按鈕可快速回到列表頂部。', 'Switch between Auto and Manual at the top; tap the bottom Schedule tab again to scroll back to the top.'],
-        ['排班摘要默认收起成一行（显示方案名与匹配率），点击可展开操作；展开后点击方案标题可全屏查看分组日产物明细。', '排班摘要預設收合成一行（顯示方案名與匹配率），點擊可展開操作；展開後點擊方案標題可全螢幕查看分組日產物明細。', 'The summary collapses to one row by default. Expand it and tap the plan title for full-screen daily production details.'],
-        ['多班次排班向下浏览时，班次标签会自动吸顶；点旁的「设施」下拉可直接跳到并展开目标房间组。', '多班次排班向下瀏覽時，班次標籤會自動吸頂；點旁的「設施」下拉可直接跳到並展開目標房間組。', 'Shift tabs stick under the header while scrolling. Use the Rooms dropdown to jump straight to any facility group.']
+        ['竖屏时，点顶部的「自动排班」或「手动排班」切换模式。在排班页再次点底部「排班」可回到顶部。', '直立時，點頂部的「自動排班」或「手動排班」切換模式。在排班頁再點底部「排班」可回到頂部。', 'In portrait, switch between Auto and Manual at the top. Tap the active Schedule tab again to scroll to the top.'],
+        ['排班摘要默认收起。点右侧「展开」看产出，再点方案标题查看日产物明细。', '排班摘要預設收合。點右側「展開」看產出，再點方案標題檢視日產物明細。', 'Tap Expand on the right of the summary. Tap the plan title for a breakdown of daily output.'],
+        ['向下滑动时，班次栏会留在顶部。先切换班次，再点「设施」选择要查看的房间。', '往下滑動時，班次列會留在頂部。先切換班次，再點「設施」選擇要檢視的房間。', 'The shift bar stays visible as you scroll. Choose a shift, then use Rooms to jump to a facility.']
       ],
       tip: ['展开排班搜索栏后，按 Android 系统返回键会先清空搜索词并恢复完整房间列表，不会误退出应用。', '展開排班搜尋欄後，按 Android 系統返回鍵會先清空搜尋詞並恢復完整房間列表，不會誤退出應用。', 'While searching rooms, pressing Android Back clears the search filter before navigating away.'],
       action: {href: '/', label: ['回到自动排班', '回到自動排班', 'Go to Auto Schedule']},
@@ -1031,13 +1053,27 @@
       ],
       tip: ['这些数字是排班预计产量。要查看当前游戏基建状态，请到「我的」→「森空岛」→「基建」。', '這些數字是排班預計產量。要查看目前遊戲基建狀態，請到「我的」→「森空島」→「基建」。', 'These are estimates. Check Me → Skland → Base for your synced in-game status.'],
       action: {href: '/', label: ['回到排班', '回到排班', 'Open Schedule']},
-      related: ['shifts', 'schedule-popup', 'sample-plan']
+      related: ['shifts', 'schedule-popup', 'save-image']
+    },
+    {
+      id: 'save-image', group: 'schedule',
+      title: ['把排班保存为 PNG 长图', '將排班儲存為 PNG 長圖', 'Save a shift as a PNG image'],
+      summary: ['选好班次后在系统窗口保存图片。找不到文件或按钮显示「维护中」时，也可以按这里排查。', '選好班次後在系統視窗儲存圖片。找不到檔案或按鈕顯示「維護中」時，也可以依此排查。', 'Save a shift in the Android file picker, find your image, or check why export says Under maintenance.'],
+      keywords: '导出图片 保存图片 保存排班 导出长图 下载图片 文件 保存位置 保存在哪 找不到 相册 截图 图片导出 一班 全部班次 png export download save gallery',
+      steps: [
+        ['打开「我的」→「排班与导出」，确认「导出图片范围」选了「一班」。如按钮显示「维护中」，也可在这里切回「一班」。', '開啟「我的」→「排班與匯出」，確認「匯出圖片範圍」選了「一班」。若按鈕顯示「維護中」，也可在這裡切回「一班」。', 'In Me → Schedule & export, select One shift for image export. This also works if the all-shifts option is under maintenance.'],
+        ['返回「自动排班」，切到要保存的班次，点「导出图片」。看到「导出中」时，请等系统保存窗口出现。', '返回「自動排班」，切到要儲存的班次，點「匯出圖片」。看到「匯出中」時，請等系統儲存視窗出現。', 'In Auto, choose a shift and tap Export image. Wait for the Android save window while the image is being prepared.'],
+        ['选择文件夹，确认文件名，点「保存」。看到「文件已保存」后，在手机的文件管理器里打开刚才的文件夹。', '選擇資料夾，確認檔名，點「儲存」。看到「檔案已儲存」後，在手機的檔案管理員裡開啟剛才的資料夾。', 'Pick a folder, check the filename and tap Save. After the confirmation appears, open that folder in your phone’s Files app.']
+      ],
+      tip: ['示例保存在「下载」文件夹。按系统返回键可取消保存。要导出横向作业图，请看「手动选人、安排宿舍与导出作业图」。', '範例儲存在「下載」資料夾。按系統返回鍵可取消儲存。要匯出橫向作業圖，請看「手動選人、安排宿舍與匯出作業圖」。', 'The example uses Downloads. Press Back to cancel. For a landscape poster, see the manual editor guide.'],
+      action: {href: '/settings#riic-mobile-scheduling', label: ['检查导出图片范围', '檢查匯出圖片範圍', 'Check image export settings']},
+      related: ['first-schedule', 'manual-schedule', 'maa-import']
     },
     {
       id: 'schedule-popup', group: 'schedule',
       title: ['关闭「排班已生成」弹窗', '關閉「排班已生成」彈窗', 'Turn off the “Schedule generated” dialog'],
       summary: ['默认会弹窗。关闭后可以直接查看结果，仍会收到异常提醒。', '預設會顯示彈窗。關閉後可以直接檢視結果，仍會收到異常提醒。', 'The dialog is on by default. Turn it off to go straight to the result while keeping warnings.'],
-      keywords: '通知 弹窗 弹框 提醒 成功 生成 排班结果 关闭 提示 开关 popup alert dismiss dialog',
+      keywords: '通知 弹窗 弹框 提醒 成功 生成 排班结果 关闭 提示 开关 排班弹窗 关闭弹窗 关闭排班弹窗 取消弹窗 不弹窗 生成提示 排班彈窗 關閉彈窗 popup alert dismiss dialog',
       steps: [
         ['打开「我的」→「排班与导出」。第一项控制排班弹窗，黄色表示开启。', '開啟「我的」→「排班與匯出」。第一項控制排班彈窗，黃色表示開啟。', 'Open Me → Schedule & export. The first switch controls the success dialog. Yellow means on.'],
         ['点这一行，开关变灰即关闭。点右上角「说明」可查看开关的作用。', '點這一列，開關變灰即關閉。點右上角「說明」可查看設定的作用。', 'Tap the row to turn the switch gray. Tap Details to see what changes.'],
@@ -1178,7 +1214,7 @@
       keywords: '图标 头像 流量 图片 预热 加载 离线 wifi 卡顿 offline icons preload',
       steps: [
         ['在「我的」点「离线图标包」，确认启用或停用。首次启动时选了「暂不启用」，也能在这里重新开启。', '在「我的」點「離線圖示包」，確認啟用或停用。首次啟動時選了「暫不啟用」，也能在這裡重新開啟。', 'Open Me → Offline icon pack and confirm your choice. You can turn it on here even if you declined at first launch.'],
-        ['流量有限时，可开启离线包并关闭「图标预加载」。新图标或版本不一致的图片仍可能按需联网加载。', '流量有限時，可開啟離線包並關閉「圖示預載入」。新圖示或版本不一致的圖片仍可能按需連網載入。', 'To limit data use, enable the pack and turn off Preload icons. New or updated images can still load on demand.'],
+        ['预加载会在登录、输入、滚动和省流量状态下暂停，恢复后继续。流量有限时，建议开启离线包，关闭预加载。', '預載入會在登入、輸入、捲動和省流量狀態下暫停，恢復後繼續。流量有限時，建議開啟離線包，關閉預載入。', 'Preloading pauses during sign-in, typing, scrolling and data saver mode. To reduce data usage, enable the offline pack and turn off preloading.'],
         ['如果干员头像都没显示，打开「账号与设置」→「资源加载」，检查「加载干员图片」是否开启。', '如果幹員頭像都沒顯示，打開「帳號與設定」→「資源載入」，檢查「載入幹員圖片」是否開啟。', 'If portraits are missing, open Account & settings and check that operator images are enabled in Resources.']
       ],
       tip: ['离线图标包只提供图片。打开网站、生成排班和同步账号仍需联网。', '離線圖示包只提供圖片。開啟網站、產生排班與同步帳號仍需連網。', 'Only icons are bundled. Loading the site, running a schedule and syncing still require a connection.'],
@@ -1203,12 +1239,13 @@
       id: 'connection', group: 'faq',
       title: ['启动进度停住或连接失败', '啟動進度停住或連線失敗', 'Startup stalls or connection fails'],
       summary: ['启动百分比表示页面加载进度。排班计算进度在工作台内单独显示。', '啟動百分比表示頁面載入進度。排班計算進度在工作台內單獨顯示。', 'Startup shows page load progress. Scheduling has its own status in the workspace.'],
-      keywords: '进度条 百分比 99% 启动 白屏 超时 加载 网络 断网 重试 重连 loading progress offline retry',
+      keywords: '进度条 百分比 99% 启动 白屏 超时 加载 网络 断网 重试 重连 连接帮助 HTTP 429 500 502 503 504 loading progress offline retry',
       steps: [
         ['启动时先连接网站，再打开工作台。停在 99% 时，应用正在等待界面就绪。', '啟動時先連線至網站，再開啟工作台。停在 99% 時，應用程式正在等待介面就緒。', 'The app connects to the site, then opens the workspace. At 99%, it is waiting for the interface to be ready.'],
         ['如果出现连接失败提示，检查网络，点「重新连接」。仍打不开时，点「用浏览器打开」检查网站能否访问。', '若顯示連線失敗，檢查網路並點「重新連線」。仍打不開時，點「用瀏覽器開啟」檢查網站能否存取。', 'On the error screen, check your network and tap Retry. If it still fails, try Open in browser.'],
         ['断网时也能点「连接帮助」查看步骤。如果只有应用打不开，检查系统 WebView 和客户端更新。保留应用数据，以免丢失本机草稿。', '離線時也能點「連線說明」查看步驟。如果只有應用程式無法開啟，檢查系統 WebView 和用戶端更新。保留應用程式資料，以免遺失本機草稿。', 'Tap Connection help for offline instructions. If only the app fails, check for Android System WebView and app updates. Keep your app data to preserve local drafts.']
       ],
+      tip: ['看到 HTTP 429 时请减少重试，稍后再打开。出现 HTTP 5xx 时，等网站恢复后再试。', '看到 HTTP 429 時請減少重試，稍後再開啟。出現 HTTP 5xx 時，等網站恢復後再試。', 'For HTTP 429, wait before retrying. For HTTP 5xx, try again once the site is available.'],
       action: {href: '/', label: ['返回工作台', '返回工作台', 'Back to workspace']},
       related: ['updates', 'icons']
     }
@@ -1308,6 +1345,7 @@
     'first-schedule': [['home', 6], ['collapsed', 17, 78], ['collapsed', 32, 75]],
     'sample-plan': [['sidebar', 91, 30], ['sample', 74, 32], ['collapsed', 25]],
     'production': [['collapsed', 17, 80], ['production', 32], ['details', 23]],
+    'save-image': [['settings', 36, 77], ['collapsed', 40, 76], ['save-image', 93, 83]],
     'shifts': [['collapsed', 28], ['production', 59, 20], ['production', 59, 75]],
     'skland-sync': [['profile', 31]],
     'maa-import': [['setup', 13], ['manual', 46]],
@@ -1402,6 +1440,7 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'rm-guide-image';
+    if (file === 'save-image') button.classList.add('rm-guide-save');
     const n = index + 1;
     const caption = t('第 ' + n + ' 步', '第 ' + n + ' 步', 'Step ' + n) + ' · ' + article.title[lang()];
     button.ariaLabel = t('查看截图', '查看螢幕截圖', 'View screenshot') + ' ' + caption;
@@ -1547,6 +1586,47 @@
     docsIssueUserPicked = false;
     openDoc('', false);
   };
+  function guideSearchText(text) {
+    return text.normalize('NFKC').toLowerCase().replace(/[「」『』“”‘’"]/g, '');
+  }
+  function guideMatches(terms, L) {
+    const matches = [];
+    for (const item of DOC_ARTICLES) {
+      let score = 0;
+      if (terms.length) {
+        const title = guideSearchText(item.title[L]);
+        const summary = guideSearchText(item.summary[L]);
+        const keywords = guideSearchText(item.keywords);
+        const detail = guideSearchText([item.tip?.[L], ...item.steps.map(step => step[L])].join(' '));
+        for (const term of terms) {
+          if (title.includes(term)) score += 8;
+          else if (keywords.includes(term)) score += 4;
+          else if (summary.includes(term)) score += 2;
+          else if (detail.includes(term)) score++;
+          else { score = -1; break; }
+        }
+      }
+      if (score >= 0) matches.push({item, score});
+    }
+    // Preserve the original catalog when browsing. In a search, present
+    // the strongest hit first while keeping its topic and neighbors together.
+    if (terms.length) matches.sort((a, b) => b.score - a.score);
+    const groups = new Map();
+    for (const {item} of matches) {
+      if (!groups.has(item.group)) groups.set(item.group, []);
+      groups.get(item.group).push(item);
+    }
+    return groups;
+  }
+  function guideTitle(node, text, terms) {
+    const lower = text.toLowerCase();
+    const term = terms.find(word => lower.includes(word));
+    if (!term) { node.textContent = text; return; }
+    const start = lower.indexOf(term);
+    const mark = document.createElement('mark');
+    mark.textContent = text.slice(start, start + term.length);
+    node.append(text.slice(0, start), mark, text.slice(start + term.length));
+  }
   function renderDocs(force) {
     if (!force && docsRendered && docsLocale === lang()) return;
     const L = lang();
@@ -1663,7 +1743,7 @@
     count.setAttribute('aria-atomic', 'true');
     const renderIndex = () => {
       listHost.replaceChildren();
-      const q = docsQuery.trim().toLocaleLowerCase();
+      const q = guideSearchText(docsQuery).trim();
       const terms = q ? q.split(/\s+/).filter(Boolean) : [];
       searchClear.hidden = !docsQuery;
 
@@ -1694,7 +1774,7 @@
 
       const matchedIssues = DOC_ISSUES.filter(issue => {
         if (!terms.length) return true;
-        const hay = (issue.label[L] + ' ' + issue.cause[L] + ' ' + issue.steps.map(s => s[L]).join(' ')).toLocaleLowerCase();
+        const hay = guideSearchText([issue.label[L], issue.cause[L], ...issue.steps.map(s => s[L])].join(' '));
         return terms.every(term => hay.includes(term));
       });
       if (matchedIssues.length) {
@@ -1763,19 +1843,13 @@
       let total = matchedIssues.length;
       const catalogHead = document.createElement('h2');
       catalogHead.className = 'rm-doc-cat-title';
-      catalogHead.textContent = t('按功能查阅', '依功能查閱', 'Browse by topic');
+      catalogHead.textContent = q ? t('相关指南', '相關指南', 'Matching guides') :
+        t('按功能查阅', '依功能查閱', 'Browse by topic');
       const catalog = document.createElement('div');
       catalog.className = 'rm-doc-catalog';
-      let matchedGroups = 0;
-      for (const grp of DOC_GROUPS) {
-        const items = DOC_ARTICLES.filter(a => {
-          if (a.group !== grp.id) return false;
-          if (!terms.length) return true;
-          const hay = [a.title[L], a.summary[L], a.keywords, a.tip?.[L], ...a.steps.map(s => s[L])].join(' ').toLocaleLowerCase();
-          return terms.every(term => hay.includes(term));
-        });
-        if (!items.length) continue;
-        matchedGroups++;
+      const matchedGroups = guideMatches(terms, L);
+      for (const [group, items] of matchedGroups) {
+        const grp = DOC_GROUPS.find(g => g.id === group);
         total += items.length;
         const expanded = terms.length > 0 || docsOpenGroups.has(grp.id);
         const sec = document.createElement('section');
@@ -1805,7 +1879,7 @@
           btn.type = 'button';
           btn.className = 'rm-doc-item';
           btn.innerHTML = '<span><strong></strong><small></small></span>' + icon('chevron');
-          find('strong', btn).textContent = item.title[L];
+          guideTitle(find('strong', btn), item.title[L], terms);
           find('small', btn).textContent = item.summary[L];
           btn.onclick = () => openDoc(item.id);
           cardList.append(btn);
@@ -1814,7 +1888,7 @@
         catalog.append(sec);
       }
       count.textContent = !q ? '' : t('找到 ' + total + ' 条结果', '找到 ' + total + ' 筆結果', total + (total === 1 ? ' result' : ' results'));
-      if (matchedGroups) listHost.append(catalogHead, catalog);
+      if (matchedGroups.size) listHost.append(catalogHead, catalog);
       if (!total) {
         const empty = document.createElement('p');
         empty.className = 'rm-doc-empty';
@@ -1861,8 +1935,7 @@
 
   // Sign-in, recovery and registration share the site's live dialog. Only
   // add the masthead. All fields, actions and focus handling stay with it.
-  function brandAccountDialog() {
-    const dialog = find('[data-website-account-dialog]');
+  function brandAccountDialog(dialog) {
     if (!dialog || find('.rm-auth-brand', dialog)) return;
     const brand = document.createElement('div');
     brand.className = 'rm-auth-brand';
@@ -2879,14 +2952,17 @@
     current(plan, profile.hidden && isSchedule(page));
     current(me, !profile.hidden || isMine(page));
     const open = !!find(dialogs);
-    if (open) { brandAccountDialog(); bindRoster(); }
+    const loginWasOpen = !!loginDialog;
+    loginDialog = open ? find('[data-website-account-dialog]') : null;
+    if (open) { brandAccountDialog(loginDialog); bindRoster(); }
     if (open && isSchedule(page)) bindSchedulePickers();
     else if (boxFooter) syncBoxFooter(null);
     if (open && !modalOpen) revealDrawerItem();
     if (open !== modalOpen) root.toggleAttribute('data-rm-modal', open);
     if (!profile.hidden && !open && (modalOpen || changed)) refresh();
-    if (preloadEnabled && siteImagesEnabled()) {
+    if (!loginDialog && preloadEnabled && siteImagesEnabled()) {
       queueBaseIcons();
+      if (loginWasOpen) schedulePreload(250);
       const scope = open ? (find(dialogs) || area) : area;
       if (scope && (pageChanged || (open && !modalOpen) || open || isSchedule(page) || isTool(page) || isPersonalPage(page))) {
         collectDomImages(scope, pageChanged || (open && !modalOpen));
@@ -2924,7 +3000,7 @@
   }
   let imageScanTimer = 0;
   function queueImageScan() {
-    if (imageScanTimer || !preloadEnabled || !siteImagesEnabled()) return;
+    if (imageScanTimer || loginDialog?.isConnected || !preloadEnabled || !siteImagesEnabled()) return;
     imageScanTimer = setTimeout(() => {
       imageScanTimer = 0;
       if (page && page !== 'docs') collectDomImages(modalOpen ? (find(dialogs) || observedPage) : observedPage, true);

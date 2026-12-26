@@ -486,7 +486,10 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
     document: null,
     location: loc,
     history,
-    navigator: { connection: { saveData, effectiveType: "4g" } },
+    navigator: { onLine: true, connection: {
+      saveData, effectiveType: "4g",
+      addEventListener(type, fn) { addListener(this, type, fn); }
+    } },
     addEventListener: (t, fn) => addListener(windowObj, t, fn),
     dispatchEvent: ev => dispatch(windowObj, ev),
     matchMedia: () => ({ matches: true }),
@@ -546,6 +549,12 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
   const api = windowObj[Symbol.for("riic.mobile.ui")];
   return {
     api, docEl, body, loc, history, storageData, loadedImages, historyCalls, locationCalls, observers,
+    network(online, saveData) {
+      windowObj.navigator.onLine = online;
+      windowObj.navigator.connection.saveData = saveData;
+      dispatch(windowObj.navigator.connection, { type: "change" });
+      dispatch(windowObj, { type: online ? "online" : "offline" });
+    },
     setFailImage(pred) { failNextImage = pred; },
     flushTimers: (ms = 260) => new Promise(r => setTimeout(r, ms))
   };
@@ -628,7 +637,7 @@ test("illustrated guides use bundled screenshots, restore scroll and keep the An
   const h = createDomHarness(t, { pathname: "/docs", offlineStatus: "off" });
   const root = h.body.querySelector("#rm-docs");
   const articles = root.querySelectorAll(".rm-doc-acc .rm-doc-item");
-  assert.equal(articles.length, 19);
+  assert.equal(articles.length, 20);
   const images = new Set();
   const slugs = new Set();
   for (let i = 0; i < articles.length; i++) {
@@ -649,7 +658,7 @@ test("illustrated guides use bundled screenshots, restore scroll and keep the An
     assert.equal(root.scrollTop, 142);
   }
   assert.equal(slugs.size, articles.length);
-  assert.ok(images.size >= 19);
+  assert.ok(images.size >= articles.length);
   root.querySelector(".rm-doc-shortcuts button").click();
   assert.equal(h.loc.pathname + h.loc.search, "/docs?guide=schedule-popup");
   const reload = createDomHarness(t, { pathname: h.loc.pathname, search: h.loc.search, lang: "en" });
@@ -695,6 +704,15 @@ test("day and night instructions cover every bundled screenshot, including offli
     }
   }
   assert.deepEqual([...seen].sort(), readdirSync(dir).filter(name => name.endsWith(".png")).sort());
+});
+
+test("image export guide leads to the Android save dialog and opens export settings", t => {
+  const h = createDomHarness(t, { pathname: "/docs", search: "?guide=save-image" });
+  const guide = h.body.querySelector(".rm-doc-article");
+  assert.match(guide.querySelector("h2").textContent, /PNG/);
+  assert.equal(guide.querySelector(".rm-doc-cta").href, "/settings#riic-mobile-scheduling");
+  assert.equal(guide.querySelectorAll(".rm-guide-image img").at(-1).src, "/.riic-mobile/guide/save-image.png");
+  assert.match(guide.querySelector(".rm-doc-tip").textContent, /下载/);
 });
 
 test("opening help from Me leaves the current draft, history and profile scroll in place", t => {
@@ -744,6 +762,35 @@ test("guide search narrows topics, can collapse a single suggested issue and cle
   h.body.querySelector("#rm-docs-home").click();
   assert.equal(h.body.querySelector(".rm-doc-search input").value, "");
   assert.equal(h.body.querySelector(".rm-doc-count").textContent, "");
+});
+
+test("guide search prioritizes titles, handles phone punctuation and returns to the same results", t => {
+  const h = createDomHarness(t, { pathname: "/docs" });
+  const root = h.body.querySelector("#rm-docs");
+  const search = query => {
+    const field = root.querySelector(".rm-doc-search input");
+    field.value = query;
+    field.dispatchEvent({ type: "input" });
+    return root.querySelector(".rm-doc-item");
+  };
+  for (const [query, slug] of [
+    ["ＰＮＧ", "save-image"], ["下载图片", "save-image"],
+    ["关闭排班已生成弹窗", "schedule-popup"], ["排班弹窗", "schedule-popup"],
+    ["HTTP 429", "connection"], ["99％", "connection"]
+  ]) {
+    const hit = search(query);
+    assert.ok(hit, query);
+    if (query === "ＰＮＧ") assert.equal(hit.querySelector("mark").textContent, "PNG");
+    hit.click();
+    assert.equal(h.loc.search, "?guide=" + slug, query);
+    assert.equal(h.api.back(), true);
+    assert.equal(root.querySelector(".rm-doc-search input").value, query);
+  }
+  assert.equal(search("<img>"), null);
+  assert.ok(root.querySelector(".rm-doc-empty"));
+  assert.equal(root.querySelector(".rm-doc-catalog img"), null);
+  assert.ok(search(""));
+  assert.equal(root.querySelector(".rm-doc-acc-head").getAttribute("aria-expanded"), "false");
 });
 
 test("terms start collapsed, expand without replacing links, and do not touch consent forms", t => {
@@ -857,6 +904,7 @@ test("icon preloader warms core and DOM icons lazily, remembers versioned URLs, 
   const urls = h.loadedImages.map(x => x.url);
   assert.ok(urls.includes("/icon.png"));
   assert.ok(urls.includes("/images/operator-portraits/002_amiya.webp?v=sha256-new"));
+  assert.ok(!urls.some(url => url.endsWith("?v=sha256-old")));
   assert.ok(!urls.some(u => u.includes("/images/wishes/")));
   assert.ok(!urls.some(u => u.includes("evil.example")));
   assert.ok(h.loadedImages.every(x => x.decoding === "async" && x.fetchPriority === "low"));
@@ -897,6 +945,40 @@ test("icon preloader stays inactive when showImages is false, saveData is true, 
   assert.equal(h.storageData.get("riic-mobile-icon-preload"), "on");
   await h.flushTimers(300);
   assert.ok(h.loadedImages.length > 0);
+});
+
+test("image warmup pauses during login, typing and data saver, then resumes on the corresponding event", async t => {
+  const login = createDomHarness(t, {
+    workbenchArea: "calculator",
+    arrange({ body, createElement }) {
+      const dialog = createElement("div");
+      dialog.setAttribute("data-slot", "dialog-content");
+      dialog.setAttribute("data-website-account-dialog", "");
+      body.append(dialog);
+    }
+  });
+  const typing = createDomHarness(t, { workbenchArea: "calculator" });
+  typing.api.keyboard(true);
+  const network = createDomHarness(t, { workbenchArea: "calculator", saveData: true });
+  const badge = network.body.querySelector("#rm-preload-state");
+  assert.equal(badge.textContent, "省流暂停");
+  await typing.flushTimers(360);
+  for (const h of [login, typing, network]) assert.equal(h.loadedImages.length, 0);
+  const dialog = login.body.querySelector("[data-website-account-dialog]");
+  dialog.remove();
+  for (const observer of login.observers) {
+    observer.cb([{ target: login.body, type: "childList", addedNodes: [], removedNodes: [dialog] }]);
+  }
+  typing.api.keyboard(false);
+  network.network(false, false);
+  assert.equal(badge.textContent, "离线暂停");
+  await network.flushTimers(400);
+  assert.equal(network.loadedImages.length, 0);
+  assert.ok(login.loadedImages.length > 0);
+  assert.ok(typing.loadedImages.length > 0);
+  network.network(true, false);
+  await network.flushTimers(400);
+  assert.ok(network.loadedImages.length > 0);
 });
 
 test("offlineStatus on skips bundled boot preloading and reflects live state changes", async t => {
