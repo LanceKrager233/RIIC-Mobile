@@ -591,7 +591,7 @@ test("offline guide only runs in its own document without a workbench or externa
   for (const dark of [false, true]) {
     h.docEl.classList.toggle("dark", dark);
     const items = () => root.querySelectorAll(".rm-doc-acc .rm-doc-item");
-    assert.equal(items().length, 21);
+    assert.equal(items().length, 22);
     for (let i = 0; i < items().length; i++) {
       items()[i].click();
       const shots = root.querySelectorAll(".rm-guide-image img");
@@ -701,7 +701,7 @@ test("illustrated guides use bundled screenshots, restore scroll and keep the An
   const h = createDomHarness(t, { pathname: "/docs", offlineStatus: "off" });
   const root = h.body.querySelector("#rm-docs");
   const articles = root.querySelectorAll(".rm-doc-acc .rm-doc-item");
-  assert.equal(articles.length, 21);
+  assert.equal(articles.length, 22);
   const images = new Set();
   const slugs = new Set();
   for (let i = 0; i < articles.length; i++) {
@@ -760,6 +760,10 @@ test("day and night instructions cover every bundled screenshot, including offli
       if (h.loc.search === "?guide=room-products") {
         assert.deepEqual(files, ["rooms", "recipe", "orders"].map(name => name + (dark ? "-night" : "") + ".png"));
         assert.match(root.querySelector(".rm-doc-steps").textContent, /作战记录.*龙门商法/);
+      }
+      if (h.loc.search === "?guide=dorm-beds") {
+        assert.deepEqual(files, ["bed-room", "bed-open", "bed-locked"].map(name => name + (dark ? "-night" : "") + ".png"));
+        assert.match(root.querySelector(".rm-doc-steps").textContent, /排班编辑.*宿舍 1.*第三张床.*解锁/);
       }
       for (const name of files) {
         if (seen.has(name)) continue;
@@ -845,6 +849,7 @@ test("guide search prioritizes titles, handles phone punctuation and returns to 
     ["ＰＮＧ", "save-image"], ["下载图片", "save-image"],
     ["制造站配方", "room-products"], ["等待排班", "room-products"], ["开采协力", "room-products"],
     ["recipe", "room-products"], ["製造站配方", "room-products"], ["离线指南", "connection"],
+    ["床位锁", "dorm-beds"], ["自動補位", "dorm-beds"], ["unlock a dorm bed", "dorm-beds"],
     ["关闭排班已生成弹窗", "schedule-popup"], ["排班弹窗", "schedule-popup"],
     ["HTTP 429", "connection"], ["99％", "connection"]
   ]) {

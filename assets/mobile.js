@@ -1139,7 +1139,21 @@
         ],
         tip: ['只想查看宿舍名单时，点「取消」退出，不会应用这次选择。', '只想檢視宿舍名單時，點「取消」退出，不會套用這次選擇。', 'To leave the dorm list without applying your selection, tap Cancel.'],
         action: {href: '/manual', label: ['打开手动排班', '開啟手動排班', 'Open Manual Schedule']},
-        related: ['maa-import', 'first-schedule', 'shifts']
+        related: ['dorm-beds', 'maa-import', 'first-schedule', 'shifts']
+      },
+      {
+        id: 'dorm-beds', group: 'schedule',
+        title: ['锁定或解锁宿舍床位', '鎖定或解鎖宿舍床位', 'Lock or unlock a dorm bed'],
+        summary: ['点上方的格子选人，点下方的锁改变床位状态。', '點上方的格子選人，點下方的鎖改變床位狀態。', 'Tap the slot to choose an operator. Tap the lock below it to change the bed’s status.'],
+        keywords: '宿舍锁定 床位锁 锁床 锁住 不能选人 无法选人 自动补位 床位已锁定 宿舍安排 宿舍鎖定 床位鎖 鎖床 自動補位 無法選人 dormitory dorms locked beds auto-fill autofill',
+        steps: [
+          ['打开「手动排班」的「排班编辑」，选好班次，点班次旁的「设施」并选择「宿舍」。', '開啟「手動排班」的「排班編輯」，選好班次，點班次旁的「設施」並選擇「宿舍」。', 'In Manual, open the schedule editor and select a shift. Tap Rooms beside the shift tabs and choose Dormitories.'],
+          ['看清宿舍编号，找到目标床位。图中「宿舍 1」的五张床都显示「自动补位」，下方的锁都是打开的。', '看清宿舍編號，找到目標床位。圖中「宿舍 1」的五張床都顯示「自動補位」，下方的鎖都是開啟的。', 'Check the dorm number and find the bed. In Dormitory 1, all five beds show Auto-fill with open locks below them.'],
+          ['点第三张床下方的锁。按钮变黄、锁闭合，这张床就锁定了。再点同一把锁即可解锁。', '點第三張床下方的鎖。按鈕變黃、鎖閉合，這張床就鎖定了。再點同一把鎖即可解鎖。', 'Tap the lock under the third bed. The button turns yellow and the lock closes. Tap the same button again to unlock it.']
+        ],
+        tip: ['点床位没弹出选人窗口时，先看下方的锁定按钮。如果按钮是黄色的，先解锁，再点上方的格子。', '點床位沒有彈出選人視窗時，先看下方的鎖定按鈕。如果按鈕是黃色的，先解鎖，再點上方的格子。', 'If the operator picker won’t open, check for a closed lock on a yellow button. Unlock the bed and tap the slot above it.'],
+        action: {href: '/manual', label: ['打开手动排班', '開啟手動排班', 'Open Manual Schedule']},
+        related: ['manual-schedule', 'shifts', 'room-products']
       },
       {
         id: 'shifts', group: 'schedule',
@@ -1394,6 +1408,7 @@
       'skland-sync': [['profile', 31]],
       'maa-import': [['setup', 13], ['manual', 46]],
       'manual-schedule': [['manual', 50], ['slots', 15, 72], ['dorms', 29], ['poster', 61, 76]],
+      'dorm-beds': [['bed-room', 37, 82], ['bed-open', 34], ['bed-locked', 34]],
       tools: [['sidebar', 43]],
       'gacha-analysis': [['profile', 31]],
       'account-settings': [['login', 60], ['profile', 9], ['updates', 60]],
@@ -1486,6 +1501,7 @@
     button.type = 'button';
     button.className = 'rm-guide-image';
     if (file === 'save-image') button.classList.add('rm-guide-save');
+    if (article.id === 'dorm-beds') button.classList.add(file === 'bed-room' ? 'rm-guide-shifts' : 'rm-guide-beds');
     const n = index + 1;
     const caption = t('第 ' + n + ' 步', '第 ' + n + ' 步', 'Step ' + n) + ' · ' + article.title[lang()];
     button.ariaLabel = t('查看截图', '查看螢幕截圖', 'View screenshot') + ' ' + caption;

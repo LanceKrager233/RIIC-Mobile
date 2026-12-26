@@ -3881,9 +3881,14 @@ html[data-rm-page] footer.rm-site-links > .rm-site-toggle[aria-expanded="false"]
   height: 32px; border-radius: 9px; background: rgb(16 18 21 / 84%); color: #fff;
 }
 .rm-guide-image svg { width: 18px; height: 18px; }
-/* The save action is pinned to the lower-right corner in Android's picker. */
+/* Keep the zoom icon clear of Save, the room picker and the fifth lock. */
 .rm-guide-image.rm-guide-save { aspect-ratio: 3.5; }
-.rm-guide-save > span { top: 5px; bottom: auto; width: 28px; height: 28px; }
+.rm-guide-image.rm-guide-shifts { aspect-ratio: 3.1; }
+:is(.rm-guide-save,.rm-guide-shifts,.rm-guide-beds) > span {
+  top: 5px; bottom: auto; width: 28px; height: 28px;
+}
+/* The upper right of a bed card contains the destructive Clear control. */
+.rm-guide-beds > span { right: 44%; }
 #rm-docs button:focus-visible, .rm-guide-viewer button:focus-visible {
   outline: 2px solid #3183da; outline-offset: -3px;
 }
