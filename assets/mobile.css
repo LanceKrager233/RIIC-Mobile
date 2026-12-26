@@ -792,7 +792,7 @@ html[data-rm-page="manual"] [data-manual-schedule-empty] {
   [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex > button {
     position: relative; order: 4; margin-left: 0; height: 36px; min-height: 36px; border-radius: 9px;
   }
-  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex > button:not([aria-pressed="true"]) {
+  html.dark [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex > button:not([aria-pressed="true"]) {
     background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .14);
   }
   [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child:not(:has([data-room-primary-efficiency])) > div:first-child > .flex > button:first-of-type {
@@ -842,7 +842,7 @@ html[data-rm-page="manual"] [data-manual-schedule-empty] {
   [data-list-room-group] [data-schedule-room] > span.absolute > button {
     position: relative; width: 36px; height: 36px; min-width: 36px; min-height: 36px; border-radius: 9px; padding: 0;
   }
-  [data-list-room-group] [data-schedule-room] > span.absolute > button:not(:has(.lucide-trash-2)) {
+  html.dark [data-list-room-group] [data-schedule-room] > span.absolute > button:not(:has(.lucide-trash-2)) {
     background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .14);
   }
   [data-manual-editor-board][data-board-mode="edit"] [data-schedule-room] > span.absolute > button:has(.lucide-trash-2) > span { display: none; }
@@ -913,6 +913,65 @@ html[data-rm-page="manual"] [data-manual-schedule-empty] {
     width: 82%; height: 82%;
   }
 }
+
+/* The site draws list and compact schedule rooms on dark surfaces in both
+   themes. Keep the light treatment local to the board, including manual edit.
+   Portrait badges and the selected recipes retain their own foregrounds. */
+html[data-rm-page]:not(.dark) [data-schedule-room] {
+  --infra-room-surface-solid: var(--rm-paper);
+  --infra-room-edge: var(--rm-line);
+  --infra-room-edge-hover: #c4c9d0;
+  --infra-room-text: var(--rm-text);
+  background: var(--rm-paper);
+  color: var(--rm-text);
+  box-shadow: 0 2px 6px #10151b0d;
+}
+html[data-rm-page]:not(.dark) [data-schedule-room]::before,
+html[data-rm-page]:not(.dark) [data-schedule-room] .infra-room-emblem { display: none; }
+html[data-rm-page]:not(.dark) [data-schedule-room] :is(.font-number.text-white, .infra-room-value, [data-room-primary-efficiency]) {
+  color: var(--rm-text);
+  text-shadow: none;
+}
+html[data-rm-page]:not(.dark) [data-schedule-room] :is(.level-diamonds + span, .font-technical:not(.infra-room-value), [data-room-primary-efficiency] + span, label) {
+  color: var(--rm-muted);
+}
+html[data-rm-page]:not(.dark) [data-schedule-room] .font-technical [class*="text-[#C8F75A]"] { color: #38690c; }
+html[data-rm-page]:not(.dark) :is([data-list-room-group],[data-schedule-room]) .infra-room-accent,
+html[data-rm-page]:not(.dark) [data-schedule-room] .level-diamond {
+  background: var(--rm-room-marker, #71717a);
+  box-shadow: none;
+}
+html[data-rm-page]:not(.dark) :is([data-list-room-group="control"],[data-schedule-room][data-room-group="control"]) { --rm-room-marker: #d58a32; }
+html[data-rm-page]:not(.dark) :is([data-list-room-group="manufacture"],[data-schedule-room][data-room-group="manufacture"]) { --rm-room-marker: #f2c500; }
+html[data-rm-page]:not(.dark) :is([data-list-room-group="trading"],[data-schedule-room][data-room-group="trading"]) { --rm-room-marker: #149fe2; }
+html[data-rm-page]:not(.dark) :is([data-list-room-group="power"],[data-schedule-room][data-room-group="power"]) { --rm-room-marker: #81b51a; }
+html[data-rm-page]:not(.dark) :is([data-list-room-group="dormitory"],[data-schedule-room][data-room-group="dormitory"]) { --rm-room-marker: #016e65; }
+html[data-rm-page]:not(.dark) [data-schedule-room] :is(input, button:not(.infra-operator-slot *, [aria-pressed="true"], [data-state="on"])) {
+  background: var(--rm-bg);
+  border-color: var(--rm-line);
+  color: var(--rm-text);
+}
+html[data-rm-page]:not(.dark) [data-schedule-room] button[aria-pressed="true"]:not(.infra-room-control, .infra-operator-slot *) {
+  background: #fff4b8;
+  border-color: #eac637;
+  color: var(--rm-text);
+}
+html[data-rm-page]:not(.dark) [data-schedule-room] button:has(.lucide-trash-2) {
+  background: #fff3f2;
+  border-color: #f4cdca;
+  color: #ab3029;
+}
+html[data-rm-page]:not(.dark) [data-schedule-room] input:focus { border-color: #b88400; }
+html[data-rm-page]:not(.dark) [data-schedule-room] .infra-room-control:is([aria-pressed="true"], [data-state="on"]) { box-shadow: none; }
+html[data-rm-page]:not(.dark) [data-schedule-room] .infra-operator-slot .aspect-square {
+  background-color: var(--rm-bg);
+}
+html[data-rm-page]:not(.dark) [data-schedule-room] .infra-operator-slot .aspect-square:is([class*="border-[#4B4B4B]"], [class*="border-[#666]"], [class*="border-[#7F7F7F]"]) {
+  border-color: var(--rm-line);
+}
+html[data-rm-page]:not(.dark) [data-schedule-room] [data-operator-identity] > span[class*="rotate-"] { background: #c6cbd2; }
+html[data-rm-page]:not(.dark) [data-schedule-room] .infra-operator-slot span.text-center.text-white { color: var(--rm-text); }
+html[data-rm-page]:not(.dark) [data-schedule-room] .infra-operator-slot span[class~="text-white/55"] { color: var(--rm-muted); }
 
 /* Portraits become absolute at 640px. The parent grid doesn't reserve
    height until 820px. Leave room for the name below each portrait. */
