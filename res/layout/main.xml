@@ -18,8 +18,9 @@
                     android:src="@drawable/closure" android:importantForAccessibility="no"/>
                 <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
                     android:layout_width="wrap_content" android:layout_height="wrap_content">
-                    <View android:layout_width="5dp" android:layout_height="20dp" android:background="@color/signal"/>
-                    <TextView android:text="@string/app_name" android:textSize="22sp" android:textStyle="bold"
+                    <View android:id="@+id/cover_marker" android:layout_width="5dp" android:layout_height="20dp" android:background="@color/signal"/>
+                    <TextView android:id="@+id/cover_title" android:text="@string/app_name" android:textSize="22sp" android:textStyle="bold"
+                        android:breakStrategy="balanced"
                         android:textColor="@color/ink" android:layout_marginStart="9dp" android:gravity="center"
                         android:layout_width="wrap_content" android:layout_height="wrap_content"/>
                 </LinearLayout>
@@ -30,6 +31,7 @@
                 <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
                     android:layout_width="match_parent" android:layout_height="wrap_content">
                     <TextView android:id="@+id/message" android:text="@string/preparing"
+                        android:breakStrategy="balanced"
                         android:textSize="14sp" android:textColor="@color/muted"
                         android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"/>
                     <TextView android:id="@+id/percentage" android:textSize="16sp" android:textStyle="bold"
@@ -46,6 +48,7 @@
                 android:orientation="vertical" android:layout_marginTop="20dp" android:gravity="center"
                 android:layout_width="match_parent" android:layout_height="wrap_content">
                 <TextView android:id="@+id/failure" android:text="@string/failed" android:gravity="center"
+                    android:breakStrategy="balanced"
                     android:maxWidth="360dp" android:lineSpacingExtra="2dp"
                     android:textSize="14sp" android:layout_marginBottom="14dp" android:textColor="@color/muted"
                     android:accessibilityLiveRegion="polite"

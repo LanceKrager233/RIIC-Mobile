@@ -1010,7 +1010,7 @@
       {id: 'start', title: ['快速上手', '快速上手', 'Getting started']},
       {id: 'schedule', title: ['排班操作', '排班操作', 'Scheduling']},
       {id: 'tools', title: ['常用工具', '常用工具', 'Tools']},
-      {id: 'faq', title: ['设置与常见问题', '設定與常見問題', 'Settings & troubleshooting']}
+      {id: 'faq', title: ['设置与答疑', '設定與解答', 'Settings & help']}
     ];
     const DOC_ARTICLES = [
       {

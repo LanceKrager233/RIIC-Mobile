@@ -90,6 +90,17 @@ public final class MainActivity extends Activity {
         }
         cover = findViewById(R.id.cover);
         cover.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> fitCover(r - l, b - t));
+        TextView title = findViewById(R.id.cover_title);
+        View marker = findViewById(R.id.cover_marker);
+        title.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            // Keep the accent next to the text when a large font wraps the centered title.
+            android.text.Layout lines = title.getLayout();
+            if (lines == null) return;
+            float start = lines.getLineLeft(0);
+            for (int i = 1; i < lines.getLineCount(); i++) start = Math.min(start, lines.getLineLeft(i));
+            marker.setTranslationX(start);
+            marker.setScaleY(lines.getLineCount() > 1 ? 2f : 1f);
+        });
         progress = findViewById(R.id.progress);
         percentage = findViewById(R.id.percentage);
         setLoadingProgress(0);

@@ -3696,6 +3696,9 @@ html[data-rm-ime] #rm-docs { bottom: 0; }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; outline: 0;
 }
 #rm-docs-title:has(+ #rm-docs-total:not([hidden])) { flex: 1 0 auto; }
+#rm-docs-title:has(+ #rm-docs-total[hidden]) {
+  white-space: normal; overflow-wrap: anywhere; text-wrap: balance; padding-block: 4px;
+}
 #rm-docs-total {
   color: var(--rm-muted); font-size: .8125rem; font-weight: 560; padding-inline: 6px;
   font-variant-numeric: tabular-nums; text-align: center; line-height: 1.15;

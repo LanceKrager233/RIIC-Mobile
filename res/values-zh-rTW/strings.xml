@@ -6,9 +6,9 @@
     <string name="usage_disable">關閉並清除識別碼</string>
     <string name="usage_details">僅在開啟後，應用程式在前景時約每 2 分鐘向 %1$s 傳送隨機安裝識別碼與 APK 版本，用來估算活躍量。此項統計不讀取帳號、遊戲資料或裝置硬體識別碼。\n\n網路連線會暴露來源 IP。統計庫只保留識別碼摘要、最近回報時間與版本，連續 30 天未活躍後清理。關閉後停止後續回報並清除本機識別碼，保留歷史彙總。</string>
     <string name="app_name">可露希爾基建終端</string>
-    <string name="preparing">正在準備介面…</string>
-    <string name="loading">正在連線至 riic.autos…</string>
-    <string name="opening">正在開啟工作台…</string>
+    <string name="preparing">正在準備…</string>
+    <string name="loading">正在連線…</string>
+    <string name="opening">正在載入…</string>
     <string name="failed">暫時無法開啟終端，請檢查網路後重試。</string>
     <string name="failed_network">無法連線至網站，請檢查網路後重試。</string>
     <string name="failed_timeout">連線逾時，請檢查網路後重試。</string>
@@ -22,9 +22,9 @@
     <string name="browser">用瀏覽器開啟</string>
     <string name="connection_help">連線說明</string>
     <string name="guide_open">離線指南</string>
-    <string name="guide_close">返回連線頁</string>
+    <string name="guide_close">關閉指南</string>
     <string name="guide_error">離線指南無法開啟，仍可查看連線說明。</string>
-    <string name="connection_steps">1. 檢查網路，恢復連線後點「重新連線」。\n\n2. 仍無法開啟時，點「用瀏覽器開啟」。如果瀏覽器也無法存取，請稍後重試。\n\n3. 如果只有應用程式無法開啟，請檢查 Android 系統 WebView 和用戶端是否有更新。保留應用程式資料，以免遺失本機草稿。</string>
+    <string name="connection_steps">1. 連上網路後點「重新連線」。\n\n2. 還是打不開，點「用瀏覽器開啟」。瀏覽器也打不開就稍後再試。\n\n3. 只有應用程式打不開時，檢查應用程式和系統 WebView 更新。別清除應用程式資料，以免遺失草稿。</string>
     <string name="unavailable">找不到可開啟此連結的應用程式</string>
     <string name="picker_error">無法開啟檔案選擇器</string>
     <string name="saved">檔案已儲存</string>
