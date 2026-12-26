@@ -942,9 +942,6 @@ html[data-rm-page="manual"] [data-manual-schedule-empty] {
   [data-list-room-group] [data-schedule-room]:has(.infra-room-control) {
     height: auto; min-height: 160px;
   }
-  [data-list-room-group] [data-schedule-room]:has(.infra-room-control) .infra-operator-slot {
-    min-height: calc(var(--operator-slot-size) + 42px);
-  }
 }
 
 /* The site draws list and compact schedule rooms on dark surfaces in both
@@ -1006,13 +1003,6 @@ html[data-rm-page]:not(.dark) [data-schedule-room] [data-operator-identity] > sp
 html[data-rm-page]:not(.dark) [data-schedule-room] .infra-operator-slot span.text-center.text-white { color: var(--rm-text); }
 html[data-rm-page]:not(.dark) [data-schedule-room] .infra-operator-slot span[class~="text-white/55"] { color: var(--rm-muted); }
 
-/* Portraits become absolute at 640px. The parent grid doesn't reserve
-   height until 820px. Leave room for the name below each portrait. */
-@media (min-width: 640px) and (width < 820px) {
-  [data-list-room-group] .infra-list-operator-grid > .infra-operator-slot {
-    min-height: calc(var(--operator-slot-size) + 44px);
-  }
-}
 @media (min-width: 819px) and (width < 820px) {
   [data-list-room-group] .infra-list-operator-grid { grid-auto-flow: column; grid-auto-columns: max-content; }
 }
@@ -1042,8 +1032,23 @@ html[data-rm-page]:not(.dark) [data-schedule-room] .infra-operator-slot span[cla
     font-size: min(9px, 14.5cqi);
   }
 }
-[data-list-room-group] .aspect-square:has([data-operator-identity="autofill"]) + span > span {
+/* The exported long image uses the visible board. Keep full names below
+   aligned portraits, including the five narrower slots in the control room. */
+[data-list-room-group] .infra-list-operator-grid { align-items: start; }
+[data-list-room-group] .infra-operator-slot .aspect-square + span > span {
   white-space: normal; overflow-wrap: anywhere; text-wrap: balance;
+}
+@media (min-width: 640px) {
+  [data-list-room-group] [data-schedule-room] {
+    min-height: max-content;
+  }
+  [data-list-room-group] .infra-list-operator-grid { height: auto; align-content: center; }
+  [data-list-room-group] .infra-operator-slot .aspect-square {
+    position: relative; inset: auto; translate: none; transform: none; width: 100%; height: auto;
+  }
+  [data-list-room-group] .infra-operator-slot .aspect-square + span {
+    position: static; margin-top: 4px;
+  }
 }
 
 /* Keep all beds aligned when some have names and others have two-line captions.
@@ -1051,7 +1056,6 @@ html[data-rm-page]:not(.dark) [data-schedule-room] .infra-operator-slot span[cla
 [data-list-room-group] [data-schedule-room][data-room-group="dormitory"]:has([data-dorm-slot-toggle], [data-operator-identity="autofill"]) {
   height: auto;
 }
-[data-list-room-group="dormitory"] .infra-list-operator-grid:has([data-operator-identity="autofill"]) { align-items: start; }
 [data-list-room-group] .infra-operator-slot:has([data-dorm-slot-toggle]) {
   display: flex; flex-direction: column; gap: 5px; align-self: stretch; height: auto;
 }
@@ -1059,11 +1063,10 @@ html[data-rm-page]:not(.dark) [data-schedule-room] .infra-operator-slot span[cla
   height: auto;
 }
 [data-list-room-group="dormitory"] .infra-list-operator-grid:has([data-dorm-slot-toggle], [data-operator-identity="autofill"]) .aspect-square {
-  position: relative; inset: auto; translate: none; transform: none;
-  width: 100%; height: auto; border-radius: 7px;
+  border-radius: 7px;
 }
 [data-list-room-group="dormitory"] .infra-list-operator-grid:has([data-dorm-slot-toggle], [data-operator-identity="autofill"]) .aspect-square + span {
-  position: static; display: block; margin-top: 4px; line-height: 1.35; font-size: .6875rem;
+  display: block; margin-top: 4px; line-height: 1.35; font-size: .6875rem;
 }
 [data-list-room-group] .infra-operator-slot > div:has(> [data-dorm-slot-toggle]) {
   position: static; width: 100%; margin-top: auto;
