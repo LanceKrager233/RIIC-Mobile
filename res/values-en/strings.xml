@@ -57,9 +57,10 @@
     <string name="update_done">Interface updated.</string>
     <string name="update_temporary">Could not save the update. The previous version will return on restart.</string>
     <string name="offline_icons_title">Offline icon pack</string>
-    <string name="offline_icons_unavailable">This build does not include an offline icon pack. Dynamic web preloading is used instead.</string>
+    <string name="offline_icons_unavailable">This version has no offline icon pack. Missing images need an internet connection.</string>
     <string name="offline_icons_enable">Enable pack</string>
     <string name="offline_icons_disable">Disable pack</string>
     <string name="offline_icons_later">Not now</string>
-    <string name="offline_icons_details">This app bundles %1$d UI, operator portrait, and base skill icons. When enabled, matching icons load directly from the app to reduce scroll stutter and data use; newly added or updated icons still load from the site.\n\nIf declined, lightweight dynamic preloading is used instead. You can change this anytime under Me → Offline icon pack.</string>
+    <string name="offline_icons_details">Use the %1$d portraits and icons included in the app to save data. Missing or updated images still download from the site.\n\nYou can change this later in Me.</string>
+    <string name="offline_icons_disable_details">Turning off the pack may use more data. Your phone will download portraits and icons it hasn’t cached.</string>
 </resources>

@@ -72,7 +72,12 @@ $apk = Join-Path $OutDir ("RIIC-Mobile-v" + $versionName + ".apk")
 $ui = Join-Path $OutDir "RIIC-Mobile.ui"
 Push-Location -LiteralPath $PSScriptRoot
 try {
-    Invoke-BuildTool "$tools\aapt2.exe" @("compile", "--dir", "res", "-o", "$work\resources.zip")
+    # Keep one source for Simplified Chinese. Android otherwise prefers a
+    # secondary English locale to unqualified strings during a cold start.
+    Copy-Item -LiteralPath "res" -Destination "$work\res" -Recurse
+    New-Item -ItemType Directory -Path "$work\res\values-zh-rCN" | Out-Null
+    Copy-Item -LiteralPath "res\values\strings.xml" -Destination "$work\res\values-zh-rCN\strings.xml"
+    Invoke-BuildTool "$tools\aapt2.exe" @("compile", "--dir", "$work\res", "-o", "$work\resources.zip")
     Invoke-BuildTool "$tools\aapt2.exe" @("link", "-o", "$work\package.apk", "--manifest", "AndroidManifest.xml",
         "-I", $android, "-A", "assets", "--java", "$work\gen", "$work\resources.zip")
     # The reporting host is fixed by the APK. Web content cannot select or change it.

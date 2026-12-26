@@ -1500,6 +1500,7 @@ test("offlineStatus on skips bundled boot preloading and reflects live state cha
 
   h.body.querySelector("#rm-me").click();
   assert.equal(h.body.querySelector("#rm-offline-state").textContent, "已开启");
+  assert.equal(h.body.querySelector("#rm-preload-state").textContent, "已加载 1 张");
   h.api.offlineIcons("off");
   assert.equal(h.body.querySelector("#rm-offline-state").textContent, "已关闭");
   await h.flushTimers(300);

@@ -57,9 +57,10 @@
     <string name="update_done">界面更新成功</string>
     <string name="update_temporary">更新未能保存，重启后将恢复原版本</string>
     <string name="offline_icons_title">离线图标包</string>
-    <string name="offline_icons_unavailable">此安装包未内置离线图标包，当前使用在线动态预热。</string>
+    <string name="offline_icons_unavailable">这个版本没有离线图标包，缺少的图片需要联网下载。</string>
     <string name="offline_icons_enable">启用离线包</string>
     <string name="offline_icons_disable">停用离线包</string>
     <string name="offline_icons_later">暂不启用</string>
-    <string name="offline_icons_details">客户端已内置 %1$d 个常用界面、干员头像与基建技能图标。开启后优先从本地读取以减少滚动卡顿并节省流量；若主站更新图标或新增干员，仍会自动联网拉取最新版本。\n\n不开启时将使用轻量的在线动态预热。你随时可以在「我的 → 离线图标包」修改此选项。</string>
+    <string name="offline_icons_details">开启后，优先用应用自带的 %1$d 张头像和图标，更省流量。缺少或更新过的图片仍需联网下载。\n\n以后可以在「我的」里更改。</string>
+    <string name="offline_icons_disable_details">停用后，手机上没缓存的头像和图标需要联网下载，可能会多用一些流量。</string>
 </resources>

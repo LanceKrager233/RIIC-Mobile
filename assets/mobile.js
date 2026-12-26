@@ -383,7 +383,7 @@
         !preloadEnabled ? t('已关闭','已關閉','Off') :
         navigator.onLine === false ? t('离线暂停','離線暫停','Offline') :
         slowNetwork() ? t('省流暂停','省流暫停','Paused') :
-        warmedIcons.size ? t('已预热 ' + warmedIcons.size,'已預熱 ' + warmedIcons.size, warmedIcons.size + ' cached') :
+        warmedIcons.size ? t('已加载 ' + warmedIcons.size + ' 张','已載入 ' + warmedIcons.size + ' 張', warmedIcons.size + ' loaded') :
         t('已开启','已開啟','On');
       if (badge.textContent !== status) badge.textContent = status;
     }
@@ -1108,7 +1108,7 @@
           ['找到要改的制造站，点想生产的物品。图中选的是「作战记录」。', '找到要調整的製造站，點想生產的物品。圖中選的是「作戰記錄」。', 'Check the factory number and tap a recipe. Factory 1 shows Battle Records in blue. The waiting message below means there is no schedule result yet.'],
           ['在贸易站点「龙门商法」或「开采协力」。亮起的就是当前订单。', '在貿易站點「龍門商法」或「開採協力」。亮起的就是目前訂單。', 'At a trading post, tap LMD Order or Originium Order. Both posts shown here have LMD Order selected. Switch shifts to review each room and its operators.']
         ],
-        tip: ['看到「等待排班」，说明这个房间还没有排班结果。', '看到「等待排班」，表示這個房間還沒有排班結果。', 'Room cards are white in light mode and dark in dark mode. The selected option keeps its highlight in both themes.'],
+        tip: ['看到「等待排班」，说明这个房间还没有排班结果。', '看到「等待排班」，表示這個房間還沒有排班結果。', '“Awaiting schedule” means this room has no schedule yet.'],
         action: {href: '/', label: ['查看自动排班', '查看自動排班', 'Open Auto Schedule']},
         related: ['first-schedule', 'production', 'shifts']
       },
@@ -1170,7 +1170,7 @@
             ? ['打开「作业图」，点「导出一页 PNG」，再点「保存到相册」。', '開啟「作業圖」，點「匯出一頁 PNG」，再點「儲存到相簿」。', 'Open the poster. Tap Export single-page PNG, then Save to gallery.']
             : ['打开「作业图」，点「导出一页 PNG」，选好文件夹后点「保存」。', '開啟「作業圖」，點「匯出一頁 PNG」，選好資料夾後點「儲存」。', 'Open the poster. Tap Export single-page PNG, choose a folder and tap Save.']
         ],
-        tip: ['点「2×」放大作业图，拖动就能看清每个房间。', '點「2×」放大作業圖，拖曳就能看清每個房間。', 'To leave the dorm list without applying your selection, tap Cancel.'],
+        tip: ['点「2×」放大作业图，拖动就能看清每个房间。', '點「2×」放大作業圖，拖曳就能看清每個房間。', 'Tap 2× to zoom in, then drag the poster to see each room.'],
         action: {href: '/manual', label: ['打开手动排班', '開啟手動排班', 'Open Manual Schedule']},
         related: ['dorm-beds', 'maa-import', 'first-schedule', 'shifts']
       },

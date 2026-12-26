@@ -1,5 +1,9 @@
 # 可露希尔基建终端 · Android 轻量版 1.5.1
 
+[下载 1.5.1 安装包](https://github.com/LanceKrager233/RIIC-Mobile/releases/download/v1.5.1/RIIC-Mobile-v1.5.1.apk) · [更新说明](https://github.com/LanceKrager233/RIIC-Mobile/releases/tag/v1.5.1)
+
+升级前请先保存正在编辑的排班，直接覆盖安装即可，无需卸载。应用会自动检查界面更新，无需手动下载 `RIIC-Mobile.ui`。
+
 本地封装的 RIIC-Web 正式站。安装包名为 `autos.riic.lite`，最低 Android 8.0，使用系统 WebView，需要联网。建议保持 Android 系统 WebView 更新。图标复用 RIIC-Web 的 `apps/arknights/public/icon.png`。
 
 ## 使用

@@ -104,7 +104,8 @@ final class OfflineIcons {
         boolean disabling = !initialConsent && enabled;
         AlertDialog.Builder builder = app.newPrompt()
                 .setTitle(R.string.offline_icons_title)
-                .setMessage(app.getString(R.string.offline_icons_details, manifest.size()))
+                .setMessage(disabling ? app.getString(R.string.offline_icons_disable_details)
+                        : app.getString(R.string.offline_icons_details, manifest.size()))
                 .setNegativeButton(initialConsent ? R.string.offline_icons_later : android.R.string.cancel, (ignored, which) -> {
                     if (initialConsent) {
                         saveDecision(false);
