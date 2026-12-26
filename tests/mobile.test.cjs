@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { readFileSync } = require("node:fs");
+const { readFileSync, readdirSync } = require("node:fs");
 const { join } = require("node:path");
 const vm = require("node:vm");
 
@@ -666,6 +666,35 @@ test("illustrated guides use bundled screenshots, restore scroll and keep the An
   image.onerror();
   assert.equal(root.querySelectorAll(".rm-guide-image").length, 2);
   assert.ok(root.querySelector(".rm-doc-steps li p").textContent);
+});
+
+test("day and night instructions cover every bundled screenshot, including offline troubleshooting", t => {
+  const h = createDomHarness(t, { pathname: "/docs", offlineStatus: "off" });
+  const root = h.body.querySelector("#rm-docs");
+  const dir = join(__dirname, "../assets/guide");
+  const seen = new Set();
+  for (const dark of [false, true]) {
+    h.docEl.classList.toggle("dark", dark);
+    const n = root.querySelectorAll(".rm-doc-acc .rm-doc-item").length;
+    for (let i = 0; i < n; i++) {
+      root.querySelectorAll(".rm-doc-acc .rm-doc-item")[i].click();
+      const files = Array.from(root.querySelectorAll(".rm-guide-image img"), img => img.src.split("/").pop());
+      assert.ok(files.length, h.loc.search);
+      if (h.loc.search === "?guide=connection") {
+        assert.deepEqual(files, ["loading", "offline", "connect-help"].map(name => name + (dark ? "-night" : "") + ".png"));
+        assert.match(root.querySelector(".rm-doc-steps").textContent, /连接帮助/);
+      }
+      for (const name of files) {
+        if (seen.has(name)) continue;
+        const png = readFileSync(join(dir, name));
+        assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", name);
+        assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [720, 1560], name);
+        seen.add(name);
+      }
+      assert.equal(h.api.back(), true);
+    }
+  }
+  assert.deepEqual([...seen].sort(), readdirSync(dir).filter(name => name.endsWith(".png")).sort());
 });
 
 test("opening help from Me leaves the current draft, history and profile scroll in place", t => {

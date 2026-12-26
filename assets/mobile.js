@@ -1049,15 +1049,16 @@
     },
     {
       id: 'manual-schedule', group: 'schedule',
-      title: ['手动编辑、宿舍锁定与作业图', '手動編輯、宿舍鎖定與作業圖', 'Manual editor, dorms & poster'],
-      summary: ['学会在手机上高效换人、安排宿舍、缩放作业图以及使用分层返回键。', '學會在手機上高效率換人、安排宿舍、縮放作業圖以及使用分層返回鍵。', 'Edit slots, lock dorms, zoom the schedule poster, and use layered Back navigation.'],
+      title: ['手动选人、安排宿舍与导出作业图', '手動選人、安排宿舍與匯出作業圖', 'Choose operators, fill dorms and export a poster'],
+      summary: ['给当前班次安排干员，检查宿舍顺序，再把排班保存为一页图片。', '為目前班次安排幹員，檢查宿舍順序，再將排班儲存為單頁圖片。', 'Assign operators to a shift, check the dorm order, and save your schedule as a single image.'],
       keywords: '手动 选人 宿舍 锁定 作业图 缩放 批量 心情 回放 垃圾桶',
       steps: [
         ['切到「手动排班」。已有排班就点「导入排班文件」，从头创建就点「配置 Box 与布局」。', '切到「手動排班」。已有排班就點「匯入排班檔案」，從頭建立就點「配置 Box 與佈局」。', 'Switch to Manual. Import a schedule file, or start a new plan with Box & Layout.'],
-        ['点房间空位选人，用「筛选」缩小范围。打开「宿舍安排」后，左右滑动锁定栏查看其他位置。', '點房間空位選人，用「篩選」縮小範圍。開啟「宿舍安排」後，左右滑動鎖定列查看其他位置。', 'Tap an empty slot and filter the list to pick an operator. In dorm assignments, swipe the lock row sideways to see more slots.'],
-        ['打开「作业图」，可切换全图、2× 或原尺寸。放大后拖动图片查看细节，点头像可重新选人。', '開啟「作業圖」，可切換全圖、2× 或原尺寸。放大後拖曳圖片查看細節，點頭像可重新選人。', 'Open the schedule image. Switch between Fit, 2× and Original. Drag to inspect details or tap a portrait to change the operator.']
+        ['在「排班编辑」中选好班次，点房间空位。输入干员名或技能，也可以点「筛选」缩小范围，再点头像选人。', '在「排班編輯」中選好班次，點房間空位。輸入幹員名或技能，也可以點「篩選」縮小範圍，再點頭像選人。', 'In the editor, choose a shift and tap an empty slot. Search by operator or skill, or use filters, then tap a portrait.'],
+        ['打开「宿舍安排」，按入住顺序点选干员。再点一次可以取消选中。确认顺序后点「应用宿舍安排」。', '開啟「宿舍安排」，依入住順序點選幹員。再點一次可取消選取。確認順序後點「套用宿舍安排」。', 'Open Dorm assignments and tap operators in the desired order. Tap again to deselect. Review the order, then apply it.'],
+        ['打开「作业图」，点「2×」放大，拖动查看细节。确认后点「导出一页 PNG」，在系统窗口选择保存位置。', '開啟「作業圖」，點「2×」放大，拖曳查看細節。確認後點「匯出一頁 PNG」，在系統視窗選擇儲存位置。', 'Open the poster and tap 2× to zoom. Drag to inspect it. Tap Export single-page PNG and choose where to save it.']
       ],
-      tip: ['从「手动排班 → 我的 → 账号与设置」进入设置后，点底部「排班」仍会精准回到手动排班页并保留草稿。', '從「手動排班 → 我的 → 帳號與設定」進入設定後，點底部「排班」仍會精準回到手動排班頁並保留草稿。', 'Your active workspace (Auto vs Manual) and scroll position stay preserved when jumping to Settings and back.'],
+      tip: ['只想查看宿舍名单时，点「取消」退出，不会应用这次选择。', '只想檢視宿舍名單時，點「取消」退出，不會套用這次選擇。', 'To leave the dorm list without applying your selection, tap Cancel.'],
       action: {href: '/manual', label: ['打开手动排班', '開啟手動排班', 'Open Manual Schedule']},
       related: ['maa-import', 'first-schedule', 'shifts']
     },
@@ -1204,9 +1205,9 @@
       summary: ['启动百分比表示页面加载进度。排班计算进度在工作台内单独显示。', '啟動百分比表示頁面載入進度。排班計算進度在工作台內單獨顯示。', 'Startup shows page load progress. Scheduling has its own status in the workspace.'],
       keywords: '进度条 百分比 99% 启动 白屏 超时 加载 网络 断网 重试 重连 loading progress offline retry',
       steps: [
-        ['看到「正在打开工作台」时，请等界面加载完成。网速较慢时，百分比可能短暂停留。', '看到「正在開啟工作台」時，請等介面載入完成。網速較慢時，百分比可能短暫停留。', 'While the workspace is opening, the percentage may pause briefly, especially on slow connections.'],
+        ['启动时先连接网站，再打开工作台。停在 99% 时，应用正在等待界面就绪。', '啟動時先連線至網站，再開啟工作台。停在 99% 時，應用程式正在等待介面就緒。', 'The app connects to the site, then opens the workspace. At 99%, it is waiting for the interface to be ready.'],
         ['如果出现连接失败提示，检查网络，点「重新连接」。仍打不开时，点「用浏览器打开」检查网站能否访问。', '若顯示連線失敗，檢查網路並點「重新連線」。仍打不開時，點「用瀏覽器開啟」檢查網站能否存取。', 'On the error screen, check your network and tap Retry. If it still fails, try Open in browser.'],
-        ['浏览器可访问而应用反复失败时，检查系统 WebView 和客户端更新。保留应用数据，以免丢失本机草稿。', '瀏覽器可存取但應用程式反覆失敗時，檢查系統 WebView 和用戶端更新。保留應用程式資料，以免遺失草稿。', 'If only the app fails, check for Android System WebView and app updates. Keep app data to preserve local drafts.']
+        ['断网时也能点「连接帮助」查看步骤。如果只有应用打不开，检查系统 WebView 和客户端更新。保留应用数据，以免丢失本机草稿。', '離線時也能點「連線說明」查看步驟。如果只有應用程式無法開啟，檢查系統 WebView 和用戶端更新。保留應用程式資料，以免遺失本機草稿。', 'Tap Connection help for offline instructions. If only the app fails, check for Android System WebView and app updates. Keep your app data to preserve local drafts.']
       ],
       action: {href: '/', label: ['返回工作台', '返回工作台', 'Back to workspace']},
       related: ['updates', 'icons']
@@ -1310,7 +1311,7 @@
     'shifts': [['collapsed', 28], ['production', 59, 20], ['production', 59, 75]],
     'skland-sync': [['profile', 31]],
     'maa-import': [['setup', 13], ['manual', 46]],
-    'manual-schedule': [['manual', 50]],
+    'manual-schedule': [['manual', 50], ['slots', 15, 72], ['dorms', 29], ['poster', 61, 76]],
     tools: [['sidebar', 43]],
     'gacha-analysis': [['profile', 31]],
     'account-settings': [['login', 60], ['profile', 9], ['updates', 60]],
@@ -1319,15 +1320,17 @@
     'appearance': [['profile', 61, 78], ['dark', 57, 76], ['links', 73]],
     'faq-box': [null, ['setup', 9], ['profile', 31]],
     'updates': [['updates', 83]],
-    'connection': [['loading', 63]],
+    'connection': [['loading', 63], ['offline', 60], ['connect-help', 50]],
     'recruitment': [['sidebar', 43], ['recruitment', 62]],
     'skills': [['skills', 12], ['filters', 33]]
   };
-  let zoomView = null;
+  let zoomView = null, zoomResize = null;
   function closeGuideImage() {
     if (!zoomView) return false;
     const viewer = zoomView;
     zoomView = null;
+    zoomResize?.disconnect();
+    zoomResize = null;
     viewer.close();
     viewer.remove();
     return true;
@@ -1352,31 +1355,45 @@
     exit.ariaLabel = t('关闭截图', '關閉螢幕截圖', 'Close screenshot');
     exit.onclick = closeGuideImage;
     viewer.oncancel = event => { event.preventDefault(); closeGuideImage(); };
-    function scale(x, y) {
-      if (!img.naturalWidth) return;
-      const expanded = zoom.getAttribute('aria-pressed') !== 'true';
-      const bounds = img.getBoundingClientRect();
+    // In landscape, show the relevant part at full width on opening or rotation.
+    let wide = false;
+    function scale(expanded, x = horizontal / 100, y = position / 100) {
+      if (!img.naturalWidth || zoomView !== viewer) return;
+      img.style.removeProperty('width');
       const area = pan.getBoundingClientRect();
       zoom.setAttribute('aria-pressed', String(expanded));
-      zoom.ariaLabel = expanded ? t('恢复全图', '恢復全圖', 'Fit to screen') : zoomLabel;
+      zoom.textContent = expanded ? t('全图','全圖','Fit') : wide ? t('适宽','適寬','Fill') : '2×';
+      zoom.ariaLabel = expanded ? t('恢复全图', '恢復全圖', 'Fit to screen') :
+        wide ? t('按屏幕宽度显示', '依螢幕寬度顯示', 'Fit to width') : zoomLabel;
       if (expanded) {
-        img.style.width = bounds.width * 2 + 'px';
-        pan.scrollLeft = (x - bounds.left) * 2 - area.width / 2;
-        pan.scrollTop = (y - bounds.top) * 2 - area.height / 2;
+        img.style.width = (wide ? area.width : img.getBoundingClientRect().width * 2) + 'px';
+        const size = img.getBoundingClientRect();
+        pan.scrollLeft = x * size.width - area.width / 2;
+        pan.scrollTop = y * size.height - area.height / 2;
       } else {
-        img.style.removeProperty('width');
         pan.scrollTo(0, 0);
       }
     }
-    zoom.onclick = () => {
+    function fitScreen() {
+      if (!img.naturalWidth || zoomView !== viewer) return;
+      wide = pan.clientWidth > pan.clientHeight;
+      scale(wide);
+    }
+    zoom.onclick = () => scale(zoom.getAttribute('aria-pressed') !== 'true');
+    img.onclick = event => {
       const rect = img.getBoundingClientRect();
-      // Center the magnifier on the part shown in the step preview.
-      scale(rect.left + rect.width * horizontal / 100, rect.top + rect.height * position / 100);
+      scale(zoom.getAttribute('aria-pressed') !== 'true',
+        (event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
     };
-    img.onclick = event => scale(event.clientX, event.clientY);
     surface.append(viewer);
     zoomView = viewer;
     viewer.showModal();
+    img.onload = fitScreen;
+    if (typeof ResizeObserver !== 'undefined') {
+      zoomResize = new ResizeObserver(fitScreen);
+      zoomResize.observe(pan);
+    }
+    fitScreen();
   }
   function addGuideImage(item, article, index) {
     const shot = guideScreens[article.id]?.[index];
