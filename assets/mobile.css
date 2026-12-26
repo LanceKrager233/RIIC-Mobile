@@ -402,6 +402,16 @@ html[data-rm-page] [data-mobile="true"] [data-sidebar="menu-button"] { min-heigh
   html[data-rm-ime] [data-workbench-dock] { bottom: 28px; }
 }
 
+/* Keep the selected shift readable while the site takes its snapshot. */
+[data-app-scroll-area="calculator"] [data-schedule-view-controls] :is([data-shift-tabs], [role="tablist"], select)[inert] {
+  pointer-events: none;
+}
+[data-app-scroll-area="calculator"] [data-schedule-view-controls] [inert] [role="tab"][aria-selected="false"] {
+  opacity: .58;
+}
+[data-app-scroll-area="calculator"] [data-calculator-export-actions] button[aria-busy="true"] {
+  background: var(--rm-accent); border-color: var(--rm-accent); color: #191b1f; opacity: 1;
+}
 /* Both boards keep their native shift controls. Put the room index outside
    the tablist and outside the board captured by image export. */
 .rm-room-jump { display: none; }

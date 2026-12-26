@@ -2667,6 +2667,34 @@
       target.scrollIntoView({block:'start', inline:'nearest'});
     });
   };
+  // The site names the file on tap but snapshots the live board after loading images.
+  // Follow its actual export state, including failures and replaced toolbar controls.
+  let exportToolbar;
+  const lockedViews = new Set();
+  function syncExportControls() {
+    const busy = exportToolbar && find('[data-calculator-export-actions] button[aria-busy="true"]', exportToolbar);
+    for (const control of lockedViews) {
+      if (busy && exportToolbar.contains(control)) continue;
+      control.removeAttribute('inert');
+      lockedViews.delete(control);
+    }
+    if (!busy) return;
+    const views = find('[data-schedule-view-controls]', exportToolbar);
+    for (const control of views?.querySelectorAll('[data-shift-tabs], [role="tablist"], :scope > label > select') || []) {
+      if (control.hasAttribute('inert')) continue;
+      control.setAttribute('inert', '');
+      lockedViews.add(control);
+    }
+  }
+  const exportChanges = new MutationObserver(syncExportControls);
+  function bindExportControls(area) {
+    const toolbar = page === 'calculator' && area && find('[data-schedule-toolbar]', area);
+    if (toolbar === exportToolbar) return;
+    exportChanges.disconnect();
+    exportToolbar = toolbar;
+    if (toolbar) exportChanges.observe(toolbar, {childList:true, subtree:true, attributes:true, attributeFilter:['aria-busy']});
+    syncExportControls();
+  }
   function bindRoomJump(area) {
     const board = page === 'calculator' ? area : page === 'manual' && area &&
       find('[data-manual-editor-board][data-board-mode="edit"]', area);
@@ -3144,6 +3172,7 @@
     const changed = locale !== lang();
     if (changed) { locale = lang(); labels(); }
     if (profileGuide && changed) renderDocs(false);
+    bindExportControls(area);
     if (page === 'docs') {
       docsView.hidden = false;
       renderDocs(changed || pageChanged || !docsRendered);

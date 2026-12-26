@@ -120,7 +120,7 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
     return out;
   }
 
-  function matchSelector(el, selector) {
+  function matchSelector(el, selector, scope = el) {
     for (const part of splitTop(selector, ",")) {
       const tokens = [];
       let cur = "", depth = 0;
@@ -140,16 +140,13 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
       }
       if (cur.trim()) tokens.push(cur.trim());
       if (!tokens.length) continue;
-      if (tokens[0] === ":scope" && tokens[1] === ">") {
-        if (matchSingle(el, tokens[2])) return true;
-        continue;
-      }
       if (!matchSingle(el, tokens[tokens.length - 1])) continue;
       let ok = true, cursor = el;
       for (let i = tokens.length - 2; i >= 0; i--) {
         if (tokens[i] === ">") {
           cursor = cursor.parentElement;
-          if (!cursor || !matchSingle(cursor, tokens[--i])) { ok = false; break; }
+          const parent = tokens[--i];
+          if (!cursor || (parent === ":scope" ? cursor !== scope : !matchSingle(cursor, parent))) { ok = false; break; }
         } else {
           let p = cursor.parentElement;
           while (p && !matchSingle(p, tokens[i])) p = p.parentElement;
@@ -346,7 +343,7 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
       const out = [];
       const walk = root => {
         for (const child of root.children) {
-          if (matchSelector(child, selector)) out.push(child);
+          if (matchSelector(child, selector, this)) out.push(child);
           walk(child);
         }
       };
@@ -979,6 +976,45 @@ test("opening help from Me leaves the current draft, history and profile scroll 
   assert.equal(guide.hidden, true);
   assert.equal(profile.hidden, true);
   assert.equal(h.body.querySelector("[data-app-scroll-area]"), area);
+});
+
+test("image export keeps the shift until capture finishes and releases only its own controls", t => {
+  const h = createDomHarness(t, { workbenchArea: "calculator", arrange({area}) {
+    area.insertAdjacentHTML("beforeend", '<div data-schedule-toolbar><div data-schedule-view-controls>' +
+      '<div><div data-shift-tabs role="tablist"></div><label class="rm-room-jump"><select></select></label></div>' +
+      '<label><select id="shift"></select></label><div role="tablist" inert></div>' +
+      '<button aria-busy="true"></button><div data-calculator-export-actions="mobile">' +
+      '<button aria-busy="false" disabled></button></div></div></div>');
+  } });
+  const toolbar = h.body.querySelector("[data-schedule-toolbar]");
+  const watcher = h.observers.find(obs => obs.target === toolbar);
+  assert.ok(watcher.options.attributeFilter.includes("aria-busy"));
+  const tabs = toolbar.querySelector("[data-shift-tabs]");
+  const original = toolbar.querySelector("[inert]");
+  const select = toolbar.querySelector("#shift");
+  const roomJump = toolbar.querySelector(".rm-room-jump select");
+  const button = toolbar.querySelector("[data-calculator-export-actions] button");
+  assert.equal(tabs.hasAttribute("inert"), false);
+  button.setAttribute("aria-busy", "true");
+  watcher.cb([]);
+  assert.ok(tabs.hasAttribute("inert") && select.hasAttribute("inert"));
+  assert.equal(roomJump.hasAttribute("inert"), false);
+  tabs.remove();
+  const views = toolbar.querySelector("[data-schedule-view-controls]");
+  views.insertAdjacentHTML("beforeend", '<div data-shift-tabs></div>');
+  const next = views.querySelector("[data-shift-tabs]");
+  watcher.cb([]);
+  assert.equal(tabs.hasAttribute("inert"), false);
+  assert.equal(next.hasAttribute("inert"), true);
+  button.setAttribute("aria-busy", "false");
+  watcher.cb([]);
+  assert.equal(next.hasAttribute("inert") || select.hasAttribute("inert"), false);
+  assert.ok(original.hasAttribute("inert") && button.hasAttribute("disabled"));
+  button.setAttribute("aria-busy", "true");
+  watcher.cb([]);
+  button.remove();
+  watcher.cb([]);
+  assert.equal(next.hasAttribute("inert"), false);
 });
 
 test("Back from settings resumes the original guide and its expanded instructions only when opened there", t => {
