@@ -878,6 +878,10 @@ test("guide search prioritizes titles, handles phone punctuation and returns to 
   for (const [query, slug] of [
     ["ＰＮＧ", "save-image"], ["下载图片", "save-image"], ["保存到相册", "save-image"],
     ["相簿", "save-image"], ["gallery", "save-image"],
+    ["图片保存在哪？", "save-image"], ["请问如何保存到相册？", "save-image"],
+    ["第 2 班排班图.png", "save-image"], ["第３班排班圖（1）.png", "save-image"],
+    ["下载排班图", "save-image"], ["儲存圖片", "save-image"], ["图库里找不到", "save-image"],
+    ["日间模式", "appearance"], ["换班", "shifts"], ["关闭提醒", "schedule-popup"],
     ["制造站配方", "room-products"], ["等待排班", "room-products"], ["开采协力", "room-products"],
     ["recipe", "room-products"], ["製造站配方", "room-products"], ["离线指南", "connection"],
     ["床位锁", "dorm-beds"], ["自動補位", "dorm-beds"], ["unlock a dorm bed", "dorm-beds"],
@@ -888,7 +892,8 @@ test("guide search prioritizes titles, handles phone punctuation and returns to 
     assert.ok(hit, query);
     if (query === "ＰＮＧ") assert.equal(hit.querySelector("mark").textContent, "PNG");
     hit.click();
-    assert.equal(h.loc.search, "?guide=" + slug, query);
+    // Shared web articles have their own route. Android-only articles use /docs?guide=…
+    assert.equal(h.loc.pathname + h.loc.search, slug === "shifts" ? "/docs/shifts" : "/docs?guide=" + slug, query);
     assert.equal(h.api.back(), true);
     assert.equal(root.querySelector(".rm-doc-search input").value, query);
   }
@@ -897,6 +902,24 @@ test("guide search prioritizes titles, handles phone punctuation and returns to 
   assert.equal(root.querySelector(".rm-doc-catalog img"), null);
   assert.ok(search(""));
   assert.equal(root.querySelector(".rm-doc-acc-head").getAttribute("aria-expanded"), "false");
+});
+
+test("guide search accepts everyday descriptions and variant step numbers in troubleshooting", t => {
+  const h = createDomHarness(t, { pathname: "/docs" });
+  const root = h.body.querySelector("#rm-docs");
+  for (const [query, expected] of [
+    ["没有的干员", "出现未拥有干员"],
+    ["第２步", "从第 2 步开始"],
+    ["第 2 步", "从第 2 步开始"],
+    ["导入后结果没变", "修改后结果没变"]
+  ]) {
+    const input = root.querySelector(".rm-doc-search input");
+    input.value = query;
+    input.dispatchEvent({ type: "input" });
+    assert.equal(root.querySelector(".rm-doc-issue-btn").textContent, expected);
+    assert.ok(root.querySelector(".rm-doc-solution"));
+    assert.equal(input.value, query);
+  }
 });
 
 test("terms start collapsed, expand without replacing links, and do not touch consent forms", t => {
