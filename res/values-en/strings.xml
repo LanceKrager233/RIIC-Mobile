@@ -29,6 +29,10 @@
     <string name="picker_error">Could not open the file picker.</string>
     <string name="saved">File saved.</string>
     <string name="image_destination">Save image</string>
+    <string name="shift_image_name">Shift %1$s schedule</string>
+    <string name="gacha_image_name">Pull history</string>
+    <string name="album_name">RIIC</string>
+    <string name="album_hint">%1$s album</string>
     <string name="album_save">Save to gallery</string>
     <string name="image_folder">Choose folder</string>
     <string name="album_saved">Saved to the RIIC album</string>

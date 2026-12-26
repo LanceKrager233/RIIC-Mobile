@@ -29,9 +29,13 @@
     <string name="picker_error">无法打开文件选择器</string>
     <string name="saved">文件已保存</string>
     <string name="image_destination">保存图片</string>
+    <string name="shift_image_name">第 %1$s 班排班图</string>
+    <string name="gacha_image_name">抽卡记录</string>
+    <string name="album_name">基建排班</string>
+    <string name="album_hint">存入「%1$s」相册</string>
     <string name="album_save">保存到相册</string>
     <string name="image_folder">选择文件夹</string>
-    <string name="album_saved">已保存到相册 · RIIC</string>
+    <string name="album_saved">已保存到「基建排班」相册</string>
     <string name="album_failed">未能保存到相册</string>
     <string name="album_retry">重试保存到相册</string>
     <string name="save_error">文件保存失败，请重试或用浏览器导出</string>

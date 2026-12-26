@@ -10,7 +10,7 @@ import android.provider.MediaStore;
 import java.io.IOException;
 import java.io.OutputStream;
 
-/** Only creates images in Pictures/RIIC. Never queries existing photos or replaces a user's file. */
+/** Only creates images in the app's album. Never queries existing photos or replaces a user's file. */
 @android.annotation.TargetApi(29)
 final class Album {
     private Album() {}
@@ -23,11 +23,11 @@ final class Album {
         return info.outWidth > 0 && info.outHeight > 0 && mime.equals(info.outMimeType);
     }
 
-    static void save(ContentResolver resolver, String name, String mime, byte[] bytes) throws IOException {
+    static void save(ContentResolver resolver, String album, String name, String mime, byte[] bytes) throws IOException {
         ContentValues values = new ContentValues();
-        values.put(MediaStore.Images.Media.DISPLAY_NAME, name.startsWith(".") ? "RIIC-" + name : name);
+        values.put(MediaStore.Images.Media.DISPLAY_NAME, name.startsWith(".") ? album + "-" + name : name);
         values.put(MediaStore.Images.Media.MIME_TYPE, mime);
-        values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/RIIC/");
+        values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/" + album + "/");
         values.put(MediaStore.Images.Media.IS_PENDING, 1);
         Uri collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
         Uri item = resolver.insert(collection, values);

@@ -110,6 +110,10 @@ final class Documents {
                 .replaceAll("[\\p{Cntrl}\\p{Cf}/\\\\:*?\"<>|]", "_");
         String type = mime(name);
         if (type == null) { toast(R.string.save_error); return; }
+        if (type.startsWith("image/")) {
+            name = ExportNames.localized(name, activity.getString(R.string.shift_image_name),
+                    activity.getString(R.string.gacha_image_name));
+        }
         queue.add(new Export(name, type, message.substring(split + 1)));
         queuedChars += length;
         next();
@@ -130,7 +134,9 @@ final class Documents {
     private void chooseImageDestination(Export file) {
         AlertDialog.Builder builder = activity.newPrompt();
         View panel = LayoutInflater.from(builder.getContext()).inflate(R.layout.image_destination, null);
-        ((TextView) panel.findViewById(R.id.image_name)).setText(file.name);
+        ((TextView) panel.findViewById(R.id.image_name)).setText(ExportNames.caption(file.name));
+        ((TextView) panel.findViewById(R.id.image_hint)).setText(
+                activity.getString(R.string.album_hint, activity.getString(R.string.album_name)));
         if (file.albumFailed) {
             ((TextView) panel.findViewById(R.id.image_title)).setText(R.string.album_failed);
             ((TextView) panel.findViewById(R.id.image_album)).setText(R.string.album_retry);
@@ -202,7 +208,8 @@ final class Documents {
                         return;
                     }
                     writingAlbum = true;
-                    Album.save(activity.getContentResolver(), file.name, file.type, bytes);
+                    Album.save(activity.getContentResolver(), activity.getString(R.string.album_name),
+                            file.name, file.type, bytes);
                 } else {
                     try (OutputStream stream = activity.getContentResolver().openOutputStream(uri, "wt")) {
                         if (stream == null) throw new IOException();

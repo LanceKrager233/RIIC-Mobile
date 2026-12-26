@@ -17,7 +17,7 @@
             android:textColor="@color/ink_on_signal" android:background="@drawable/album_button"
             android:padding="10dp" android:minHeight="50dp" android:layout_marginTop="18dp"
             android:layout_width="match_parent" android:layout_height="wrap_content"/>
-        <TextView android:id="@+id/image_hint" android:text="Pictures/RIIC"
+        <TextView android:id="@+id/image_hint"
             android:textSize="13sp" android:gravity="center" android:layout_marginTop="6dp"
             android:textColor="?android:attr/textColorSecondary"
             android:layout_width="match_parent" android:layout_height="wrap_content"/>

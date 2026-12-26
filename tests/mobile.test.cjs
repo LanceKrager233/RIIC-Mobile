@@ -801,17 +801,17 @@ test("day and night instructions cover every bundled screenshot, including offli
   assert.deepEqual([...seen].sort(), readdirSync(dir).filter(name => name.endsWith(".png")).sort());
 });
 
-test("image guide shows both the RIIC album and the Android folder picker", t => {
+test("image guide shows the localized album and the Android folder picker", t => {
   const h = createDomHarness(t, { pathname: "/docs", search: "?guide=save-image" });
   const guide = h.body.querySelector(".rm-doc-article");
   assert.match(guide.querySelector("h2").textContent, /保存到相册/);
-  assert.match(guide.querySelector(".rm-doc-head p").textContent, /PNG/);
+  assert.match(guide.querySelector(".rm-doc-head p").textContent, /基建排班/);
   assert.equal(guide.querySelector(".rm-doc-cta").href, "/settings#riic-mobile-scheduling");
   const steps = guide.querySelectorAll(".rm-doc-steps li");
   assert.equal(steps.length, 4);
-  assert.match(steps[2].textContent, /Android 10.*保存到相册.*Pictures\/RIIC/);
+  assert.match(steps[2].textContent, /安卓 10.*保存到相册.*基建排班.*第 1 班排班图/);
   assert.equal(steps[2].querySelector("img").src, "/.riic-mobile/guide/album.png");
-  assert.match(steps[3].textContent, /下载.*选择文件夹.*Android 8 和 9/);
+  assert.match(steps[3].textContent, /下载.*选择文件夹.*安卓 8 和 9/);
   assert.equal(steps[3].querySelector("img").src, "/.riic-mobile/guide/save-image.png");
   assert.match(guide.querySelector(".rm-doc-tip").textContent, /重试.*取消/);
 });
