@@ -533,12 +533,18 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
     removeItem: k => { storageData.delete(k); }
   };
 
+  const sizes = new Map();
   const ctx = vm.createContext({
     ...windowObj,
     window: windowObj,
     document: documentObj,
     localStorage,
     MutationObserver,
+    ResizeObserver: class {
+      constructor(callback) { this.callback = callback; }
+      observe(el) { sizes.set(el, this.callback); }
+      disconnect() { for (const [el, cb] of sizes) if (cb === this.callback) sizes.delete(el); }
+    },
     URL,
     URLSearchParams,
     AbortController,
@@ -553,7 +559,7 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
   fn("/* css */", false, "1.5.1", "1.5.1", "off", offlineStatus, localGuide);
   const api = windowObj[Symbol.for("riic.mobile.ui")];
   return {
-    api, docEl, body, loc, history, storageData, loadedImages, historyCalls, locationCalls, observers,
+    api, docEl, body, loc, history, storageData, loadedImages, historyCalls, locationCalls, observers, sizes,
     resizeWithFocus(field) {
       documentObj.activeElement = field;
       dispatch(windowObj, { type: "resize" });
@@ -568,6 +574,23 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
     flushTimers: (ms = 260) => new Promise(r => setTimeout(r, ms))
   };
 }
+
+test("schedule labels adapt to measured text without changing their accessible names or active mode", t => {
+  const h = createDomHarness(t, { workbenchArea: "calculator" });
+  const group = h.body.querySelector("#rm-mode");
+  const resize = h.sizes.get(group);
+  const { firstElementChild: auto, lastElementChild: manual } = group;
+  group.clientWidth = 196;
+  auto.clientWidth = manual.clientWidth = 95;
+  auto.scrollWidth = manual.scrollWidth = 116;
+  resize();
+  assert.deepEqual([auto.textContent, manual.textContent], ["自动", "手动"]);
+  assert.deepEqual([auto.ariaLabel, manual.ariaLabel], ["自动排班", "手动排班"]);
+  assert.equal(auto.getAttribute("aria-current"), "page");
+  auto.scrollWidth = manual.scrollWidth = 95;
+  resize();
+  assert.deepEqual([auto.textContent, manual.textContent], ["自动排班", "手动排班"]);
+});
 
 test("offline guide only runs in its own document without a workbench or external navigation", t => {
   const documentUrl = "file:///android_asset/offline-guide.html";

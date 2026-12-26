@@ -160,6 +160,18 @@
     if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
+  function fitModeLabels() {
+    if (!switcher.clientWidth) return;
+    const auto = switcher.firstElementChild, manual = switcher.lastElementChild;
+    auto.textContent = auto.ariaLabel;
+    manual.textContent = manual.ariaLabel;
+    // Android WebView can enlarge the actual glyphs even with a CSS size cap.
+    if (auto.scrollWidth > auto.clientWidth || manual.scrollWidth > manual.clientWidth) {
+      auto.textContent = t('自动', '自動', 'Auto');
+      manual.textContent = t('手动', '手動', 'Edit');
+    }
+  }
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fitModeLabels).observe(switcher);
   function labels() {
     find('b', plan).textContent = t('排班', '排班', 'Schedule');
     find('b', me).textContent = t('我的', '我的', 'Me');
@@ -167,8 +179,9 @@
     title.textContent = t('我的', '我的', 'Me');
     menu.ariaLabel = t('打开侧边栏', '開啟側邊欄', 'Open sidebar');
     switcher.ariaLabel = t('排班方式', '排班方式', 'Schedule mode');
-    switcher.firstElementChild.textContent = t('自动排班', '自動排班', 'Auto');
-    switcher.lastElementChild.textContent = t('手动排班', '手動排班', 'Manual');
+    switcher.firstElementChild.textContent = switcher.firstElementChild.ariaLabel = t('自动排班', '自動排班', 'Auto');
+    switcher.lastElementChild.textContent = switcher.lastElementChild.ariaLabel = t('手动排班', '手動排班', 'Manual');
+    fitModeLabels();
     renderOptions();
   }
 
@@ -247,7 +260,7 @@
     const preloadBadge = document.createElement('small');
     preloadBadge.id = 'rm-preload-state';
     preloadBadge.setAttribute('aria-live', 'polite');
-    preloadRow.lastElementChild.before(preloadBadge);
+    find('.rm-caption', preloadRow).append(preloadBadge);
     reflectPreload();
     if (offlineStatus === 'on' || offlineStatus === 'off') {
       const offlineRow = row(prefs, 'picture', t('离线图标包','離線圖示包','Offline icon pack'), 'riic-mobile://icons/settings');
@@ -255,7 +268,7 @@
       const offlineBadge = document.createElement('small');
       offlineBadge.id = 'rm-offline-state';
       offlineBadge.setAttribute('aria-live', 'polite');
-      offlineRow.lastElementChild.before(offlineBadge);
+      find('.rm-caption', offlineRow).append(offlineBadge);
       offlineIcons(offlineStatus);
     }
     if (usageStatus) {
@@ -264,7 +277,7 @@
       const state = document.createElement('small');
       state.id = 'rm-usage-state';
       state.setAttribute('aria-live', 'polite');
-      link.lastElementChild.before(state);
+      find('.rm-caption', link).append(state);
       usage(usageStatus);
     }
     const help = group(t('帮助与关于', '說明與關於', 'Help & information'));
@@ -277,7 +290,7 @@
     update.onclick = null;
     const badge = document.createElement('small');
     badge.textContent = 'v' + (uiVersion || appVersion || '');
-    update.lastElementChild.before(badge);
+    find('.rm-caption', update).append(badge);
     row(help, 'about', t('关于我们','關於我們','About us'), '/about');
   }
 
@@ -1785,7 +1798,7 @@
     searchRow.innerHTML = icon('search') + '<input type="search" enterkeyhint="search"><button type="button" hidden>' + icon('close') + '</button>';
     const searchInput = find('input', searchRow);
     const searchClear = find('button', searchRow);
-    searchInput.placeholder = t('搜索指南或问题，如「森空岛」', '搜尋指南或問題，如「森空島」', 'Search guides and issues');
+    searchInput.placeholder = t('搜索指南或问题', '搜尋指南或問題', 'Search guides');
     searchInput.ariaLabel = t('搜索使用指南', '搜尋使用指南', 'Search user guides');
     searchClear.ariaLabel = t('清空搜索', '清空搜尋', 'Clear search');
     searchInput.value = docsQuery;
