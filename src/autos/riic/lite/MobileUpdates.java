@@ -77,6 +77,7 @@ final class MobileUpdates {
     UiBundle selected() { return trial == null ? active : trial.ui; }
     boolean testing() { return trial != null || validatingCache; }
     boolean applying() { return trial != null; }
+    boolean hasPrompt() { return prompt != null; }
 
     void pageLoaded() {
         if (validatingCache && !cacheTimerStarted) {

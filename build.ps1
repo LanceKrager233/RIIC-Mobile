@@ -3,7 +3,9 @@ param(
     [string] $BuildTools = "36.1.0",
     [string] $OutDir = "$PSScriptRoot\dist",
     [int] $RequiredNativeCode = 0,
-    [string] $UsageOrigin = ""
+    [string] $UsageOrigin = "",
+    [switch] $SyncIcons,
+    [string] $WebRoot = ""
 )
 $ErrorActionPreference = "Stop"
 if ($UsageOrigin) {
@@ -57,6 +59,13 @@ if ($RequiredNativeCode -eq 0) {
 } elseif ($RequiredNativeCode -lt 9 -or $RequiredNativeCode -gt $versionCode) {
     throw "RequiredNativeCode must be 0 or an Android versionCode from 9 through $versionCode."
 }
+if ($SyncIcons -or $WebRoot) {
+    $syncArgs = @("$PSScriptRoot\tools\sync-icons.cjs")
+    if ($WebRoot) { $syncArgs += @("--web-root", $WebRoot) }
+    Invoke-BuildTool "node" $syncArgs
+} elseif (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot "assets\icons\manifest.tsv"))) {
+    Write-Warning "assets\icons\manifest.tsv not found; building APK without bundled offline icons."
+}
 New-Item -ItemType Directory -Force -Path @("$work\gen","$work\classes","$work\tool-classes","$work\dex",$OutDir,$store) | Out-Null
 $OutDir = (Resolve-Path -LiteralPath $OutDir).Path
 $apk = Join-Path $OutDir ("RIIC-Mobile-v" + $versionName + ".apk")
@@ -76,10 +85,13 @@ try {
     Invoke-BuildTool "java" @("-cp", "$tools\lib\d8.jar", "com.android.tools.r8.D8", "--release",
         "--min-api", "26", "--lib", $android, "--output", "$work\dex", "$work\classes.jar")
     Invoke-BuildTool "jar" @("uf", "$work\package.apk", "-C", "$work\dex", "classes.dex")
-    Invoke-BuildTool "$tools\zipalign.exe" @("-f", "4", "$work\package.apk", "$work\aligned.apk")
     # Keep the desktop packer outside the classes directory passed to D8.
     Invoke-BuildTool "javac" @("-encoding", "UTF-8", "--release", "8", "-d", "$work\tool-classes",
-        "src\autos\riic\lite\UiBundle.java", "tools\PackUi.java")
+        "src\autos\riic\lite\UiBundle.java", "tools\PackUi.java", "tools\NormalizeApkZip.java")
+    # Windows aapt2 -A stores nested assets with '\' separators; normalize before zipalign and signing.
+    Invoke-BuildTool "java" @("-cp", "$work\tool-classes", "autos.riic.lite.NormalizeApkZip",
+        "$work\package.apk", "$work\normalized.apk")
+    Invoke-BuildTool "$tools\zipalign.exe" @("-f", "4", "$work\normalized.apk", "$work\aligned.apk")
     try {
         $env:RIIC_LITE_KS_PASS = Get-LocalSigningPassword
         Invoke-BuildTool "java" @("-jar", $signer, "sign", "--ks", $key, "--ks-key-alias", $aliasName,

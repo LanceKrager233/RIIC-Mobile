@@ -31,4 +31,10 @@
     <string name="update_rollback">新版介面載入失敗，正在還原原版本</string>
     <string name="update_done">介面更新成功</string>
     <string name="update_temporary">更新無法儲存，重新啟動後將還原原版本</string>
+    <string name="offline_icons_title">離線圖示包</string>
+    <string name="offline_icons_unavailable">此安裝包未內建離線圖示包，目前使用線上動態預熱。</string>
+    <string name="offline_icons_enable">啟用離線包</string>
+    <string name="offline_icons_disable">停用離線包</string>
+    <string name="offline_icons_later">暫不啟用</string>
+    <string name="offline_icons_details">用戶端已內建 %1$d 個常用介面、幹員頭像與基建技能圖示。開啟後優先從本機讀取以減少捲動卡頓並節省流量；若主站更新圖示或新增幹員，仍會自動聯網取得最新版本。\n\n不開啟時將使用輕量的線上動態預熱。你隨時可以在「我的 → 離線圖示包」修改此選項。</string>
 </resources>

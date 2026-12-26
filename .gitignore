@@ -1,6 +1,7 @@
 # Build outputs
 /build/
 /dist/
+/assets/icons/
 *.apk
 *.aab
 *.idsig

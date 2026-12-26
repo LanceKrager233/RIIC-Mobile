@@ -35,6 +35,7 @@ public final class MainActivity extends Activity {
     private Documents files;
     private MobileUpdates updates;
     private UsageReporting usage;
+    private OfflineIcons offlineIcons;
     private boolean resumed, pageReady;
     private int navigation;
     private boolean checkedThisLaunch;
@@ -122,7 +123,8 @@ public final class MainActivity extends Activity {
         }
         usage = new UsageReporting(this, appVersion);
         updates = new MobileUpdates(this);
-        updates.prepare(this::startTerminal);
+        offlineIcons = new OfflineIcons(this);
+        offlineIcons.prepare(() -> updates.prepare(this::startTerminal));
     }
 
     private String asset(String name) throws IOException {
@@ -174,6 +176,7 @@ public final class MainActivity extends Activity {
     private void startTerminal() {
         pageReady = false;
         usage.foreground(false);
+        offlineIcons.foreground(false);
         failed = false;
         cover.setVisibility(View.VISIBLE);
         progress.setVisibility(View.VISIBLE);
@@ -190,6 +193,7 @@ public final class MainActivity extends Activity {
         failed = true;
         pageReady = false;
         usage.foreground(false);
+        offlineIcons.foreground(false);
         web.removeCallbacks(timeout);
         web.stopLoading();
         applyBarTheme(coverDark);
@@ -223,7 +227,8 @@ public final class MainActivity extends Activity {
                 "(" + ui.js + ")(" + org.json.JSONObject.quote(ui.css) + ",";
         String uiVersion = ui == null ? version : org.json.JSONObject.quote(ui.versionName);
         if (script == null) return;
-        web.evaluateJavascript(script + keyboardOpen + "," + version + "," + uiVersion + ",'" + usage.status() + "')", null);
+        web.evaluateJavascript(script + keyboardOpen + "," + version + "," + uiVersion + ",'" +
+                usage.status() + "','" + offlineIcons.status() + "')", null);
         if (updates.testing()) checkInterface(navigation, uiVersion, 24);
     }
 
@@ -243,12 +248,15 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private static boolean trusted(String url) {
-        if (url == null) return false;
-        Uri uri = Uri.parse(url);
+    static boolean isTrustedUri(Uri uri) {
+        if (uri == null) return false;
         String authority = uri.getEncodedAuthority();
         return "https".equals(uri.getScheme()) &&
                 ("riic.autos".equalsIgnoreCase(authority) || "riic.autos:443".equalsIgnoreCase(authority));
+    }
+
+    private static boolean trusted(String url) {
+        return url != null && isTrustedUri(Uri.parse(url));
     }
 
     void openOutside(Uri uri) {
@@ -293,6 +301,12 @@ public final class MainActivity extends Activity {
                 }
                 return true;
             }
+            if (OfflineIcons.SETTINGS.equals(req.getUrl().toString())) {
+                if (req.isForMainFrame() && req.hasGesture() && !failed && trusted(view.getUrl())) {
+                    offlineIcons.show(MainActivity.this::reflectOfflineIcons);
+                }
+                return true;
+            }
             if (MobileUpdates.CHECK.equals(req.getUrl().toString())) {
                 if (req.isForMainFrame() && req.hasGesture() && !failed && trusted(view.getUrl()))
                     updates.check(true);
@@ -308,6 +322,10 @@ public final class MainActivity extends Activity {
             if (req.isForMainFrame() && !trusted(req.getUrl().toString()))
                 return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked",
                         null, new ByteArrayInputStream(new byte[0]));
+            if (!req.isForMainFrame()) {
+                WebResourceResponse icon = offlineIcons.intercept(req);
+                if (icon != null) return icon;
+            }
             return null;
         }
 
@@ -315,6 +333,7 @@ public final class MainActivity extends Activity {
             navigation++;
             pageReady = false;
             usage.foreground(false);
+            offlineIcons.foreground(false);
             disconnect();
             if (!trusted(url)) showError();
         }
@@ -326,9 +345,11 @@ public final class MainActivity extends Activity {
             updates.pageLoaded();
             pageReady = true;
             usage.foreground(resumed);
+            offlineIcons.foreground(resumed);
             installInterface();
             attachExports();
             checkForUpdatesOnce();
+            askOfflineIconsSoon();
         }
 
         @Override public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError error) {
@@ -362,18 +383,36 @@ public final class MainActivity extends Activity {
             web.evaluateJavascript(MOBILE + "?.usage?.('" + usage.status() + "')", null);
     }
 
+    private void reflectOfflineIcons() {
+        if (pageReady && !isDestroyed() && !failed && trusted(web.getUrl()))
+            web.evaluateJavascript(MOBILE + "?.offlineIcons?.('" + offlineIcons.status() + "')", null);
+    }
+
+    private void askOfflineIconsSoon() {
+        web.postDelayed(() -> {
+            if (pageReady && resumed && !isDestroyed() && !failed && trusted(web.getUrl())) {
+                offlineIcons.maybeAsk(this::reflectOfflineIcons, updates.hasPrompt() || usage.hasPrompt());
+            }
+        }, 650);
+    }
+
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
-        usage.foreground(pageReady && !failed && trusted(web.getUrl()));
+        boolean ready = pageReady && !failed && trusted(web.getUrl());
+        usage.foreground(ready);
+        offlineIcons.foreground(ready);
         reflectUsage();
+        reflectOfflineIcons();
         updates.foreground(true);
         if (checkedThisLaunch && !failed) updates.check(false);
+        if (ready) askOfflineIconsSoon();
     }
 
     @Override protected void onPause() {
         resumed = false;
         usage.foreground(false);
+        offlineIcons.foreground(false);
         updates.foreground(false);
         CookieManager.getInstance().flush();
         super.onPause();
@@ -381,6 +420,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         usage.close();
+        offlineIcons.close();
         updates.close();
         web.removeCallbacks(timeout);
         disconnect();

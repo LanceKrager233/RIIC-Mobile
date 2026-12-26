@@ -26,10 +26,14 @@ function Invoke-UiTestProcess([string]$Program, [string[]]$Arguments) {
 New-Item -ItemType Directory -Path $dir | Out-Null
 try {
     $tests = @('UiBundle')
-    if (-not $BundleOnly) { $tests += 'UpdateSource', 'UiStore' }
+    if (-not $BundleOnly) { $tests += 'UpdateSource', 'UiStore', 'OfflineIcons' }
     $sources = @('tools/PackUi.java')
     foreach ($test in $tests) {
-        $sources += "src/autos/riic/lite/$test.java", "tests/$($test)Test.java"
+        if ($test -eq 'OfflineIcons') {
+            $sources += 'src/autos/riic/lite/IconManifest.java', 'tests/OfflineIconsTest.java'
+        } else {
+            $sources += "src/autos/riic/lite/$test.java", "tests/$($test)Test.java"
+        }
     }
     Invoke-UiTestProcess 'javac' (@('-encoding', 'UTF-8', '--release', '8', '-d', $dir) + $sources)
     Invoke-UiTestProcess 'keytool' @('-genkeypair', '-storetype', 'PKCS12', '-keystore', (Join-Path $dir 'fixture.p12'),

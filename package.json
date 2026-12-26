@@ -4,6 +4,7 @@
   "engines": { "node": ">=22.13" },
   "scripts": {
     "test": "node --check assets/mobile.js && node --check stats/panel.js && node --test tests/*.test.cjs",
+    "icons:sync": "node tools/sync-icons.cjs",
     "stats": "node stats/server.cjs",
     "stats:demo": "node stats/server.cjs --demo",
     "stats:downloads": "node stats/downloads.cjs stats/data/downloads.json"

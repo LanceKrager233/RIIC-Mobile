@@ -30,6 +30,7 @@ final class UsageReporting {
     }
 
     String status() { return !pulse.available() ? "unavailable" : pulse.enabled() ? "on" : "off"; }
+    boolean hasPrompt() { return dialog != null; }
 
     void show(Runnable changed) {
         if (!active || dialog != null || app.isFinishing()) return;
