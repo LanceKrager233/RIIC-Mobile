@@ -1039,7 +1039,21 @@
       ],
       tip: ['展开排班搜索栏后，按 Android 系统返回键会先清空搜索词并恢复完整房间列表，不会误退出应用。', '展開排班搜尋欄後，按 Android 系統返回鍵會先清空搜尋詞並恢復完整房間列表，不會誤退出應用。', 'While searching rooms, pressing Android Back clears the search filter before navigating away.'],
       action: {href: '/', label: ['回到自动排班', '回到自動排班', 'Go to Auto Schedule']},
-      related: ['production', 'schedule-popup', 'manual-schedule', 'shifts']
+      related: ['room-products', 'production', 'manual-schedule', 'shifts']
+    },
+    {
+      id: 'room-products', group: 'schedule',
+      title: ['切换制造站配方和贸易站订单', '切換製造站配方與貿易站訂單', 'Change factory recipes and trading post orders'],
+      summary: ['按设施编号找到房间，看高亮按钮确认当前配方或订单。', '依設施編號找到房間，看醒目顯示的按鈕確認目前配方或訂單。', 'Find a room by number and check its highlighted recipe or order.'],
+      keywords: '定位设施 制造站 贸易站 贵金属 赤金 作战记录 源石碎片 龙门商法 开采协力 配方 订单 等待排班 製造站 貿易站 作戰記錄 龍門商法 開採協力 factory battle records gold originium shards LMD order',
+      steps: [
+        ['有班次栏时，点「设施」选「制造站」或「贸易站」。还没生成排班时，往下滑到对应分组，点标题展开。', '有班次列時，點「設施」選「製造站」或「貿易站」。還沒產生排班時，往下滑到對應分組，點標題展開。', 'In the shift bar, tap Rooms and choose Factories or Trading Posts. Before your first schedule, scroll to the group and tap its heading if collapsed.'],
+        ['核对制造站编号，点要生产的配方。图中「制造站 1」选了蓝色的「作战记录」。下方的「等待排班」表示这里还没有排班结果。', '核對製造站編號，點要生產的配方。圖中「製造站 1」選了藍色的「作戰記錄」。下方的「等待排班」表示這裡還沒有排班結果。', 'Check the factory number and tap a recipe. Factory 1 shows Battle Records in blue. The waiting message below means there is no schedule result yet.'],
+        ['在贸易站卡片点「龙门商法」或「开采协力」。图中的两个贸易站都选了「龙门商法」。切换班次后，可逐个核对房间和干员。', '在貿易站卡片點「龍門商法」或「開採協力」。圖中的兩個貿易站都選了「龍門商法」。切換班次後，可逐一核對房間與幹員。', 'At a trading post, tap LMD Order or Originium Order. Both posts shown here have LMD Order selected. Switch shifts to review each room and its operators.']
+      ],
+      tip: ['日间卡片是白底，夜间是深色。选中的配方和订单在两种模式下都保留颜色。', '日間卡片為白底，夜間為深色。選取的配方和訂單在兩種模式下都會保留顏色。', 'Room cards are white in light mode and dark in dark mode. The selected option keeps its highlight in both themes.'],
+      action: {href: '/', label: ['查看自动排班', '查看自動排班', 'Open Auto Schedule']},
+      related: ['first-schedule', 'production', 'shifts']
     },
     {
       id: 'production', group: 'schedule',
@@ -1053,7 +1067,7 @@
       ],
       tip: ['这些数字是排班预计产量。要查看当前游戏基建状态，请到「我的」→「森空岛」→「基建」。', '這些數字是排班預計產量。要查看目前遊戲基建狀態，請到「我的」→「森空島」→「基建」。', 'These are estimates. Check Me → Skland → Base for your synced in-game status.'],
       action: {href: '/', label: ['回到排班', '回到排班', 'Open Schedule']},
-      related: ['shifts', 'schedule-popup', 'save-image']
+      related: ['room-products', 'shifts', 'schedule-popup', 'save-image']
     },
     {
       id: 'save-image', group: 'schedule',
@@ -1343,6 +1357,7 @@
   const guideScreens = {
     'first-import': [['home', 8], ['setup', 13]],
     'first-schedule': [['home', 6], ['collapsed', 17, 78], ['collapsed', 32, 75]],
+    'room-products': [['rooms', 38, 25], ['recipe', 57, 50], ['orders', 34, 30]],
     'sample-plan': [['sidebar', 91, 30], ['sample', 74, 32], ['collapsed', 25]],
     'production': [['collapsed', 17, 80], ['production', 32], ['details', 23]],
     'save-image': [['settings', 36, 77], ['collapsed', 40, 76], ['save-image', 93, 83]],

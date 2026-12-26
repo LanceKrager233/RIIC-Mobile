@@ -798,10 +798,10 @@ html[data-rm-page="manual"] [data-manual-schedule-empty] {
   [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child:not(:has([data-room-primary-efficiency])) > div:first-child > .flex > button:first-of-type {
     margin-left: auto;
   }
-  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex > button:not(:has(> span)) {
+  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex > button:has(> svg:only-child) {
     width: 36px; min-width: 36px; padding: 0;
   }
-  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex > button:has(> span) {
+  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex > button:not(:has(> svg:only-child)) {
     width: auto; min-width: 0; padding-inline: 10px;
   }
   [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex > button::after,
@@ -983,6 +983,37 @@ html[data-rm-page]:not(.dark) [data-schedule-room] .infra-operator-slot span[cla
 @media (min-width: 819px) and (width < 820px) {
   [data-list-room-group] .infra-list-operator-grid { grid-auto-flow: column; grid-auto-columns: max-content; }
 }
+
+/* Give each bed its own button below the portrait. Keep the original control
+   and tap handler separate from the operator picker, even in the 5-bed row. */
+[data-list-room-group] [data-schedule-room][data-room-group="dormitory"]:has([data-dorm-slot-toggle]) {
+  height: auto;
+}
+[data-list-room-group] .infra-operator-slot:has([data-dorm-slot-toggle]) {
+  display: flex; flex-direction: column; gap: 5px; height: auto;
+}
+[data-list-room-group] .infra-operator-slot:has([data-dorm-slot-toggle]) > div:first-child {
+  height: auto;
+}
+[data-list-room-group] .infra-operator-slot:has([data-dorm-slot-toggle]) .aspect-square {
+  position: relative; inset: auto; translate: none; transform: none;
+  width: 100%; height: auto; border-radius: 7px;
+}
+[data-list-room-group] .infra-operator-slot:has([data-dorm-slot-toggle]) > div:first-child > span {
+  position: static; display: block; margin-top: 4px; line-height: 1.35; font-size: .6875rem;
+}
+[data-list-room-group] .infra-operator-slot > div:has(> [data-dorm-slot-toggle]) {
+  position: static; width: 100%;
+}
+[data-list-room-group] [data-dorm-slot-toggle] {
+  width: 100%; height: 40px; border: 1px solid var(--rm-line); border-radius: 9px;
+  background: var(--rm-bg); color: var(--rm-muted); box-shadow: none;
+}
+[data-list-room-group] [data-dorm-slot-toggle] svg { width: 17px; height: 17px; }
+[data-list-room-group] [data-dorm-slot-toggle][aria-pressed="true"] {
+  background: var(--rm-accent); color: #16181c; border-color: var(--rm-accent);
+}
+[data-list-room-group] [data-dorm-slot-toggle]:active { filter: brightness(.91); }
 
 /* Plan setup shares the site's three steps and scroll area. Keep validation
    on a separate line so that changing the previous step is always possible. */
