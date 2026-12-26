@@ -1,8 +1,14 @@
-// Invoked by MainActivity on trusted RIIC pages.
-(function installMobile(css, keyboardOpen, appVersion, uiVersion, usageStatus, offlineStatus) {
-  if (window !== window.top || location.origin !== 'https://riic.autos') return;
+// The local viewer runs only the packaged guide and never mounts the workbench.
+(function installMobile(css, keyboardOpen, appVersion, uiVersion, usageStatus, offlineStatus, localGuide = false) {
+  if (window !== window.top) return;
+  if (localGuide ? location.href !== 'file:///android_asset/offline-guide.html'
+                 : location.origin !== 'https://riic.autos') return;
   const key = Symbol.for('riic.mobile.ui');
-  if (window[key]) { window[key].keyboard(keyboardOpen); return; }
+  if (window[key]) {
+    if (localGuide) return true;
+    window[key].keyboard(keyboardOpen);
+    return;
+  }
 
   // The app hydrates the entire document. Wait before adding siblings or
   // children to the server-rendered markup, even if WebView finished loading.
@@ -13,7 +19,7 @@
   }
   const hydrated = () => (publicPage() && document.body.dataset.appHydrated === 'true') ||
     document.querySelector('[data-workbench-hydrated="true"] [data-app-scroll-area]');
-  if (!hydrated()) {
+  if (!localGuide && !hydrated()) {
     const pending = {keyboard(open) { keyboardOpen = open; }, back() { return false; }};
     window[key] = pending;
     const ready = new MutationObserver(() => {
@@ -94,6 +100,28 @@
   const docsTitle = find('#rm-docs-title', docsView);
   const docsHomeBtn = find('#rm-docs-home', docsView);
   const docsBody = find('#rm-docs-body', docsView);
+  const { DOC_GROUPS, DOC_ARTICLES, DOC_ISSUES, DOC_SLUG_MAP, DOC_ISSUE_MAP, webArticles, guideScreens } = guideCatalog();
+  let zoomView = null, zoomResize = null;
+  let profileGuide = false;
+  let docsRendered = false, docsLocale = -1, docsSlug = '', docsQuery = '', docsHistory = [];
+  let docsIssue = '', docsIssueUserPicked = false, autoIssue = true;
+  const docsOpenGroups = new Set();
+  docsHomeBtn.onclick = () => {
+    docsIssue = '';
+    docsQuery = '';
+    docsIssueUserPicked = false;
+    openDoc('', false);
+  };
+  if (localGuide) {
+    root.dataset.rmPage = 'docs';
+    find('#rm-nav', surface).remove();
+    profile.remove();
+    surface.hidden = false;
+    docsView.hidden = false;
+    renderDocs(true);
+    window[key] = { back: () => closeGuideImage() || docsBack() };
+    return true;
+  }
   const plan = find('#rm-plan', surface);
   const me = find('#rm-me', surface);
   const menu = find('#rm-menu', surface);
@@ -964,420 +992,422 @@
 
   // Standalone mobile user guide taking over /docs so instructions always
   // match the Android phone layout without desktop screenshots or shortcuts.
-  const DOC_GROUPS = [
-    {id: 'start', title: ['快速上手', '快速上手', 'Getting started']},
-    {id: 'schedule', title: ['排班操作', '排班操作', 'Scheduling']},
-    {id: 'tools', title: ['常用工具', '常用工具', 'Tools']},
-    {id: 'faq', title: ['设置与常见问题', '設定與常見問題', 'Settings & troubleshooting']}
-  ];
-  const DOC_ARTICLES = [
-    {
-      id: 'first-import', group: 'start',
-      title: ['3 步完成首次配置与排班', '3 步完成首次配置與排班', '3-step box & layout setup'],
-      summary: ['在手机上导入干员 Box、选定基建布局并生成你的第一份排班。', '在手機上匯入幹員 Box、選定基建佈局並產生第一份排班。', 'Import your operators, pick a layout, and generate your first plan on mobile.'],
-      keywords: 'box setup 首次 导入 配置 布局 电力 换班 手动 批量',
-      steps: [
-        ['先登录网站账号，按提示完成验证。在「自动排班」顶部点「配置 Box 与布局」。', '先登入網站帳號，依提示完成驗證。在「自動排班」上方點「配置 Box 與佈局」。', 'Sign in and complete verification if prompted. Tap Box & Layout at the top of Auto Schedule.'],
-        ['选「森空岛」「MAA」或「手动选择」。手选时，勾选已有干员并核对练度，点「使用这份 Box」。', '選「森空島」「MAA」或「手動選擇」。手選時，勾選已有幹員並核對練度，點「使用這份 Box」。', 'Choose Skland, MAA or manual selection. For manual entry, select your operators, check their levels and apply the Box.'],
-        ['核对基建布局和各设施等级。按页面提示处理电力或换班问题，完成配置后点「生成排班」。', '核對基建佈局和各設施等級。依畫面提示處理電力或換班問題，完成設定後點「生成排班」。', 'Review the layout and facility levels. Resolve any power or shift warnings, finish setup and tap Generate Schedule.']
-      ],
-      tip: ['生成后如需只改练度或改排班，可点方案卡片里的「调整方案」切换修改练度或转入手动编辑。', '產生後若只需調整練度或改排班，可點方案卡片裡的「調整方案」切換修改練度或轉入手動編輯。', 'Use "Adjust plan" after solving to tweak operator promotion levels or jump directly into Manual editing.'],
-      action: {href: '/', label: ['打开自动排班', '開啟自動排班', 'Open Auto Schedule']},
-      related: ['sample-plan', 'skland-sync', 'maa-import', 'faq-box']
-    },
-    {
-      id: 'sample-plan', group: 'start',
-      title: ['免登录体验示例排班', '免登入體驗範例排班', 'Try a sample schedule without signing in'],
-      summary: ['用网站提供的全角色示例熟悉排班流程。截图中的干员和产出仅供演示。', '用網站提供的全角色範例熟悉排班流程。圖中的幹員和產出僅供示範。', 'Explore the workflow using the website’s sample roster. The operators and output shown here are examples.'],
-      keywords: '免登录 未登录 体验 试用 入门任务 全角色 全干员 例子 demo guest anonymous trial',
-      steps: [
-        ['在排班页点左上角菜单，打开侧栏底部的「入门任务」。', '在排班頁點左上角選單，開啟側欄底部的「入門任務」。', 'Open the menu at the top left of Schedule and tap the onboarding checklist near the bottom of the sidebar.'],
-        ['滑到任务列表底部，点「直接查看示例排班」，等待生成结果。', '滑到任務清單底部，點「直接查看範例排班」，等待產生結果。', 'Scroll to the bottom of the checklist and tap the sample schedule button. Wait for the result.'],
-        ['点班次查看各房间安排，点方案右侧「展开」查看预计日产物。使用自己的干员前，先登录并导入个人 Box。', '點班次查看各房間安排，點方案右側「展開」查看預計日產物。使用自己的幹員前，先登入並匯入個人 Box。', 'Switch shifts to see staffing or expand the plan to see daily output. Sign in and import your own Box before planning with your roster.']
-      ],
-      tip: ['已经登录、已有个人 Box 或已有排班结果时，可能看不到示例入口。无需清除已有数据。', '已經登入、已有個人 Box 或已有排班結果時，可能看不到範例入口。無需清除已有資料。', 'The sample may be hidden if you are signed in or already have a roster or result. Keep your existing data.'],
-      action: {href: '/', label: ['打开自动排班', '開啟自動排班', 'Open Auto Schedule']},
-      related: ['production', 'first-import', 'schedule-popup']
-    },
-    {
-      id: 'skland-sync', group: 'start',
-      title: ['森空岛同步与角色切换', '森空島同步與角色切換', 'Skland sync & characters'],
-      summary: ['从底部「我的」直接进入概览、背包、基建与抽卡，并同步当前游戏角色数据。', '從底部「我的」直接進入概覽、背包、基建與抽卡，並同步目前遊戲角色資料。', 'Open Overview, Backpack, Base, and Pulls from Me and sync your active character.'],
-      keywords: 'skland 森空岛 绑定 扫码 凭据 管理 角色 概览 背包 基建',
-      steps: [
-        ['点击底部导航「我的」，在「森空岛」卡片中可直达「概览」「背包」「基建」「抽卡」。', '點擊底部導覽「我的」，在「森空島」卡片中可直達「概覽」「背包」「基建」「抽卡」。', 'Open the Me tab and jump directly to Overview, Backpack, Base, or Pulls under Skland.'],
-        ['首次使用按页面提示完成登录或凭据绑定；如需切换官服/B服角色或解绑，点角色卡右侧「管理」。', '首次使用依頁面提示完成登入或憑據綁定；如需切換角色或解除綁定，點角色卡右側「管理」。', 'Follow the on-screen sign-in or credential prompt. Tap Manage on the character card to switch characters or sign out.'],
-        ['同步完成后，回到排班页「配置 Box 与布局」的第 1 步即可选用最新森空岛 Box。', '同步完成後，回到排班頁「配置 Box 與佈局」的第 1 步即可選用最新森空島 Box。', 'After syncing, select Skland in Step 1 of Box & Layout to solve with your latest roster.']
-      ],
-      tip: ['若站点未开启森空岛功能，「我的」页面会自动隐藏该组快捷入口；按系统返回键可逐层收起角色管理面板。', '若站點未開啟森空島功能，「我的」頁面會自動隱藏該組捷徑；按系統返回鍵可逐層收合角色管理面板。', 'If Skland is disabled on the site, this section stays hidden. Android Back closes menus and panels layer by layer.'],
-      action: {href: '/skland', label: ['前往森空岛', '前往森空島', 'Open Skland']},
-      related: ['first-import', 'faq-box', 'gacha-analysis']
-    },
-    {
-      id: 'maa-import', group: 'start',
-      title: ['MAA / Mower 排班导入与导出', 'MAA / Mower 排班匯入與匯出', 'MAA & Mower import / export'],
-      summary: ['区分干员数据与排班文件，按需要选择导入入口或保存排班。', '區分幹員資料與排班檔案，依需要選擇匯入入口或儲存排班。', 'Choose the right import for an operator list or a schedule, then save your plan.'],
-      keywords: 'maa mower json export import 文件 导出 导入 8mb 作业图',
-      steps: [
-        ['登录已验证的网站账号，在「配置 Box 与布局」的第 1 步点「MAA」，按提示导入干员数据。', '登入已驗證的網站帳號，在「配置 Box 與佈局」的第 1 步點「MAA」，依提示匯入幹員資料。', 'Sign in with a verified account, tap MAA in step 1 of Box & Layout and follow the prompts to import operators.'],
-        ['已有 MAA 或 Mower 排班文件时，点「手动排班」→「导入排班文件」。正在编辑时，入口在「更多工具」里。', '已有 MAA 或 Mower 排班檔案時，點「手動排班」→「匯入排班檔案」。正在編輯時，入口在「更多工具」裡。', 'To import a MAA or Mower schedule, select Import schedule file in Manual. If already editing, look under More tools.'],
-        ['导出时，在系统窗口选择文件夹，确认文件名后点「保存」。多周期排班需逐份保存，每个文件最大 8 MiB。', '匯出時，在系統視窗選擇資料夾，確認檔名後點「儲存」。多週期排班需逐份儲存，每個檔案最大 8 MiB。', 'When exporting, choose a folder and filename, then tap Save. Save each cycle separately. Each file can be up to 8 MiB.']
-      ],
-      tip: ['应用通过系统文件选择器读写你选定的文件。支持导出 JSON、CSV、TXT、PNG、JPEG 和 WebP。', '應用程式透過系統檔案選擇器讀寫你選定的檔案。支援匯出 JSON、CSV、TXT、PNG、JPEG 和 WebP。', 'The app uses the system picker to access files you select. Supported exports include JSON, CSV, TXT, PNG, JPEG and WebP.'],
-      action: {href: '/manual', label: ['打开手动排班', '開啟手動排班', 'Open Manual Schedule']},
-      related: ['first-import', 'manual-schedule', 'save-image']
-    },
-    {
-      id: 'first-schedule', group: 'schedule',
-      title: ['切换排班、查看摘要和查找设施', '切換排班、檢視摘要與尋找設施', 'Switch shifts and find rooms'],
-      summary: ['快速回到顶部、展开排班摘要，或从班次栏直接跳到目标设施。', '快速回到頂部、展開排班摘要，或從班次列直接跳到目標設施。', 'Return to the top, expand the plan summary or jump straight to a room.'],
-      keywords: '自动 排班 摘要 匹配率 产物 吸顶 设施 搜索 返回',
-      steps: [
-        ['竖屏时，点顶部的「自动排班」或「手动排班」切换模式。在排班页再次点底部「排班」可回到顶部。', '直立時，點頂部的「自動排班」或「手動排班」切換模式。在排班頁再點底部「排班」可回到頂部。', 'In portrait, switch between Auto and Manual at the top. Tap the active Schedule tab again to scroll to the top.'],
-        ['排班摘要默认收起。点右侧「展开」看产出，再点方案标题查看日产物明细。', '排班摘要預設收合。點右側「展開」看產出，再點方案標題檢視日產物明細。', 'Tap Expand on the right of the summary. Tap the plan title for a breakdown of daily output.'],
-        ['向下滑动时，班次栏会留在顶部。先切换班次，再点「设施」选择要查看的房间。', '往下滑動時，班次列會留在頂部。先切換班次，再點「設施」選擇要檢視的房間。', 'The shift bar stays visible as you scroll. Choose a shift, then use Rooms to jump to a facility.']
-      ],
-      tip: ['展开排班搜索栏后，按 Android 系统返回键会先清空搜索词并恢复完整房间列表，不会误退出应用。', '展開排班搜尋欄後，按 Android 系統返回鍵會先清空搜尋詞並恢復完整房間列表，不會誤退出應用。', 'While searching rooms, pressing Android Back clears the search filter before navigating away.'],
-      action: {href: '/', label: ['回到自动排班', '回到自動排班', 'Go to Auto Schedule']},
-      related: ['room-products', 'production', 'manual-schedule', 'shifts']
-    },
-    {
-      id: 'room-products', group: 'schedule',
-      title: ['切换制造站配方和贸易站订单', '切換製造站配方與貿易站訂單', 'Change factory recipes and trading post orders'],
-      summary: ['按设施编号找到房间，看高亮按钮确认当前配方或订单。', '依設施編號找到房間，看醒目顯示的按鈕確認目前配方或訂單。', 'Find a room by number and check its highlighted recipe or order.'],
-      keywords: '定位设施 制造站 贸易站 贵金属 赤金 作战记录 源石碎片 龙门商法 开采协力 配方 订单 等待排班 製造站 貿易站 作戰記錄 龍門商法 開採協力 factory battle records gold originium shards LMD order',
-      steps: [
-        ['有班次栏时，点「设施」选「制造站」或「贸易站」。还没生成排班时，往下滑到对应分组，点标题展开。', '有班次列時，點「設施」選「製造站」或「貿易站」。還沒產生排班時，往下滑到對應分組，點標題展開。', 'In the shift bar, tap Rooms and choose Factories or Trading Posts. Before your first schedule, scroll to the group and tap its heading if collapsed.'],
-        ['核对制造站编号，点要生产的配方。图中「制造站 1」选了蓝色的「作战记录」。下方的「等待排班」表示这里还没有排班结果。', '核對製造站編號，點要生產的配方。圖中「製造站 1」選了藍色的「作戰記錄」。下方的「等待排班」表示這裡還沒有排班結果。', 'Check the factory number and tap a recipe. Factory 1 shows Battle Records in blue. The waiting message below means there is no schedule result yet.'],
-        ['在贸易站卡片点「龙门商法」或「开采协力」。图中的两个贸易站都选了「龙门商法」。切换班次后，可逐个核对房间和干员。', '在貿易站卡片點「龍門商法」或「開採協力」。圖中的兩個貿易站都選了「龍門商法」。切換班次後，可逐一核對房間與幹員。', 'At a trading post, tap LMD Order or Originium Order. Both posts shown here have LMD Order selected. Switch shifts to review each room and its operators.']
-      ],
-      tip: ['日间卡片是白底，夜间是深色。选中的配方和订单在两种模式下都保留颜色。', '日間卡片為白底，夜間為深色。選取的配方和訂單在兩種模式下都會保留顏色。', 'Room cards are white in light mode and dark in dark mode. The selected option keeps its highlight in both themes.'],
-      action: {href: '/', label: ['查看自动排班', '查看自動排班', 'Open Auto Schedule']},
-      related: ['first-schedule', 'production', 'shifts']
-    },
-    {
-      id: 'production', group: 'schedule',
-      title: ['查看基建收成与日产物明细', '查看基建收成與日產物明細', 'View daily base output'],
-      summary: ['展开方案查看预计产出，再点标题查看来源。配图使用网站示例排班。', '展開方案查看預計產出，再點標題查看來源。配圖使用網站範例排班。', 'Expand the plan for estimates and tap its title for a breakdown. Screenshots show the sample plan.'],
-      keywords: '收益 收成 产量 产出 预计日产物 合成玉 经验 赤金 龙门币 无人机 详情 黑色 output LMD EXP',
-      steps: [
-        ['排班生成后，点「基建方案」右侧的「展开」。手动排班中点「产出与无人机」。', '排班產生後，點「基建方案」右側的「展開」。手動排班中點「產出與無人機」。', 'Tap Expand beside the base plan. In Manual, tap Output & drones.'],
-        ['先看经验、龙门币和合成玉。赤金和源石碎片列在对应产物旁，卡片下方显示无人机和换心情状态。', '先看經驗、龍門幣和合成玉。赤金和源石碎片列在對應產物旁，卡片下方顯示無人機和換心情狀態。', 'Check EXP, LMD and Orundum first. Pure Gold and Originium Shards sit beside their products. Drone and morale controls are below.'],
-        ['点展开后的方案标题，查看「日产物」明细。按系统返回键收起明细，再点右侧「收起」回到单行摘要。', '點展開後的方案標題，查看「日產物」明細。按系統返回鍵收起明細，再點右側「收合」回到單列摘要。', 'Tap the expanded plan title to view the output breakdown. Press Back to close it, then Collapse to return to one row.']
-      ],
-      tip: ['这些数字是排班预计产量。要查看当前游戏基建状态，请到「我的」→「森空岛」→「基建」。', '這些數字是排班預計產量。要查看目前遊戲基建狀態，請到「我的」→「森空島」→「基建」。', 'These are estimates. Check Me → Skland → Base for your synced in-game status.'],
-      action: {href: '/', label: ['回到排班', '回到排班', 'Open Schedule']},
-      related: ['room-products', 'shifts', 'schedule-popup', 'save-image']
-    },
-    {
-      id: 'save-image', group: 'schedule',
-      title: ['把排班保存为 PNG 长图', '將排班儲存為 PNG 長圖', 'Save a shift as a PNG image'],
-      summary: ['选好班次后在系统窗口保存图片。找不到文件或按钮显示「维护中」时，也可以按这里排查。', '選好班次後在系統視窗儲存圖片。找不到檔案或按鈕顯示「維護中」時，也可以依此排查。', 'Save a shift in the Android file picker, find your image, or check why export says Under maintenance.'],
-      keywords: '导出图片 保存图片 保存排班 导出长图 下载图片 文件 保存位置 保存在哪 找不到 相册 截图 图片导出 一班 全部班次 png export download save gallery',
-      steps: [
-        ['打开「我的」→「排班与导出」，确认「导出图片范围」选了「一班」。如按钮显示「维护中」，也可在这里切回「一班」。', '開啟「我的」→「排班與匯出」，確認「匯出圖片範圍」選了「一班」。若按鈕顯示「維護中」，也可在這裡切回「一班」。', 'In Me → Schedule & export, select One shift for image export. This also works if the all-shifts option is under maintenance.'],
-        ['返回「自动排班」，切到要保存的班次，点「导出图片」。看到「导出中」时，请等系统保存窗口出现。', '返回「自動排班」，切到要儲存的班次，點「匯出圖片」。看到「匯出中」時，請等系統儲存視窗出現。', 'In Auto, choose a shift and tap Export image. Wait for the Android save window while the image is being prepared.'],
-        ['选择文件夹，确认文件名，点「保存」。看到「文件已保存」后，在手机的文件管理器里打开刚才的文件夹。', '選擇資料夾，確認檔名，點「儲存」。看到「檔案已儲存」後，在手機的檔案管理員裡開啟剛才的資料夾。', 'Pick a folder, check the filename and tap Save. After the confirmation appears, open that folder in your phone’s Files app.']
-      ],
-      tip: ['示例保存在「下载」文件夹。按系统返回键可取消保存。要导出横向作业图，请看「手动选人、安排宿舍与导出作业图」。', '範例儲存在「下載」資料夾。按系統返回鍵可取消儲存。要匯出橫向作業圖，請看「手動選人、安排宿舍與匯出作業圖」。', 'The example uses Downloads. Press Back to cancel. For a landscape poster, see the manual editor guide.'],
-      action: {href: '/settings#riic-mobile-scheduling', label: ['检查导出图片范围', '檢查匯出圖片範圍', 'Check image export settings']},
-      related: ['first-schedule', 'manual-schedule', 'maa-import']
-    },
-    {
-      id: 'schedule-popup', group: 'schedule',
-      title: ['关闭「排班已生成」弹窗', '關閉「排班已生成」彈窗', 'Turn off the “Schedule generated” dialog'],
-      summary: ['默认会弹窗。关闭后可以直接查看结果，仍会收到异常提醒。', '預設會顯示彈窗。關閉後可以直接檢視結果，仍會收到異常提醒。', 'The dialog is on by default. Turn it off to go straight to the result while keeping warnings.'],
-      keywords: '通知 弹窗 弹框 提醒 成功 生成 排班结果 关闭 提示 开关 排班弹窗 关闭弹窗 关闭排班弹窗 取消弹窗 不弹窗 生成提示 排班彈窗 關閉彈窗 popup alert dismiss dialog',
-      steps: [
-        ['打开「我的」→「排班与导出」。第一项控制排班弹窗，黄色表示开启。', '開啟「我的」→「排班與匯出」。第一項控制排班彈窗，黃色表示開啟。', 'Open Me → Schedule & export. The first switch controls the success dialog. Yellow means on.'],
-        ['点这一行，开关变灰即关闭。点右上角「说明」可查看开关的作用。', '點這一列，開關變灰即關閉。點右上角「說明」可查看設定的作用。', 'Tap the row to turn the switch gray. Tap Details to see what changes.'],
-        ['下次生成排班后，直接展开方案卡查看产出。要恢复弹窗，再打开同一开关。', '下次產生排班後，直接展開方案卡檢視產出。要恢復彈窗，再打開同一開關。', 'After the next run, expand the plan to see output. Turn the same switch back on to restore the dialog.']
-      ],
-      tip: ['此开关只在本机生效。排队、计算失败和 MAA 识别提醒仍会显示。', '此開關只在本機生效。排隊、計算失敗和 MAA 辨識提醒仍會顯示。', 'This setting is local. Queue status, errors and MAA warnings stay visible.'],
-      action: {href: '/settings#riic-mobile-scheduling', label: ['打开排班与导出', '開啟排班與匯出', 'Open schedule & export']},
-      related: ['first-schedule', 'appearance']
-    },
-    {
-      id: 'manual-schedule', group: 'schedule',
-      title: ['手动选人、安排宿舍与导出作业图', '手動選人、安排宿舍與匯出作業圖', 'Choose operators, fill dorms and export a poster'],
-      summary: ['给当前班次安排干员，检查宿舍顺序，再把排班保存为一页图片。', '為目前班次安排幹員，檢查宿舍順序，再將排班儲存為單頁圖片。', 'Assign operators to a shift, check the dorm order, and save your schedule as a single image.'],
-      keywords: '手动 选人 宿舍 锁定 作业图 缩放 批量 心情 回放 垃圾桶',
-      steps: [
-        ['切到「手动排班」。已有排班就点「导入排班文件」，从头创建就点「配置 Box 与布局」。', '切到「手動排班」。已有排班就點「匯入排班檔案」，從頭建立就點「配置 Box 與佈局」。', 'Switch to Manual. Import a schedule file, or start a new plan with Box & Layout.'],
-        ['在「排班编辑」中选好班次，点房间空位。输入干员名或技能，也可以点「筛选」缩小范围，再点头像选人。', '在「排班編輯」中選好班次，點房間空位。輸入幹員名或技能，也可以點「篩選」縮小範圍，再點頭像選人。', 'In the editor, choose a shift and tap an empty slot. Search by operator or skill, or use filters, then tap a portrait.'],
-        ['打开「宿舍安排」，按入住顺序点选干员。再点一次可以取消选中。确认顺序后点「应用宿舍安排」。', '開啟「宿舍安排」，依入住順序點選幹員。再點一次可取消選取。確認順序後點「套用宿舍安排」。', 'Open Dorm assignments and tap operators in the desired order. Tap again to deselect. Review the order, then apply it.'],
-        ['打开「作业图」，点「2×」放大，拖动查看细节。确认后点「导出一页 PNG」，在系统窗口选择保存位置。', '開啟「作業圖」，點「2×」放大，拖曳查看細節。確認後點「匯出一頁 PNG」，在系統視窗選擇儲存位置。', 'Open the poster and tap 2× to zoom. Drag to inspect it. Tap Export single-page PNG and choose where to save it.']
-      ],
-      tip: ['只想查看宿舍名单时，点「取消」退出，不会应用这次选择。', '只想檢視宿舍名單時，點「取消」退出，不會套用這次選擇。', 'To leave the dorm list without applying your selection, tap Cancel.'],
-      action: {href: '/manual', label: ['打开手动排班', '開啟手動排班', 'Open Manual Schedule']},
-      related: ['maa-import', 'first-schedule', 'shifts']
-    },
-    {
-      id: 'shifts', group: 'schedule',
-      title: ['查看轮班、无人机和心情', '查看輪班、無人機和心情', 'Check shifts, drones and morale'],
-      summary: ['按班次检查房间安排，再看无人机分配和换心情状态。', '按班次檢查房間安排，再看無人機分配和換心情狀態。', 'Check room staffing, drone assignments and morale swaps for each shift.'],
-      keywords: '轮班 班次 无人机 菲亚梅塔 宿舍 心情 243 153 效率 Fiammetta',
-      steps: [
-        ['在排班页切换班次，对照每班时长，检查各房间的上岗干员和宿舍安排。', '在排班頁切換班次，對照每班時長，檢查各房間的上崗幹員和宿舍安排。', 'Switch shifts, check each shift length and review the operators assigned to each room and dorm.'],
-        ['展开摘要查看无人机目标。要自己选择设施时，先关闭「自动分配无人机」，再点目标名称或「未分配」。', '展開摘要查看無人機目標。要自行選擇設施時，先關閉「自動分配無人機」，再點目標名稱或「未分配」。', 'Expand the summary. Turn off Auto-assign drones, then tap the current target or Not assigned to choose a facility.'],
-        ['查看「换心情」下的当前班次状态。使用菲亚梅塔时，逐班核对换心情对象和宿舍位置。', '查看「換心情」下的目前班次狀態。使用菲亞梅塔時，逐班核對換心情對象和宿舍位置。', 'Check morale recovery for the current shift. When using Fiammetta, verify the swap target and dorm slot for each shift.']
-      ],
-      tip: ['在手动排班里打开「心情回放」，可按时间查看干员心情变化。', '在手動排班裡開啟「心情回放」，可按時間查看幹員心情變化。', 'Open morale playback in Manual to review changes over time.'],
-      action: {href: '/', label: ['调整轮班配置', '調整輪班配置', 'Configure Rotation']},
-      related: ['first-schedule', 'manual-schedule', 'faq-box']
-    },
-    {
-      id: 'tools', group: 'tools',
-      title: ['养成规划、专精、公招与技能 Wiki', '養成規劃、專精、公招與技能 Wiki', 'Training, mastery, recruitment & Skills'],
-      summary: ['从顶部菜单栏进入各项养成与查询工具，支持窄屏筛选与快捷锚点跳转。', '從頂部選單欄進入各項養成與查詢工具，支援窄螢幕篩選與快速錨點跳轉。', 'Access Account Health, Training, Mastery, Recruitment, and Skill Wiki from the drawer.'],
-      keywords: '侧栏 养成 体检 计算 专精 公招 技能 wiki 助手 练卡',
-      steps: [
-        ['点击左上角菜单打开侧栏进入「账号体检」「养成计算」「专精规划」「公招计算」「练卡建议」或「技能 Wiki」；底部仍保留「排班」「我的」。', '點擊左上角選單開啟側欄進入「帳號體檢」「養成計算」「專精規劃」「公招計算」「練卡建議」或「技能 Wiki」；底部仍保留「排班」「我的」。', 'Open the navigation drawer for Health, Training, Mastery, Recruitment, Advice, or Skill Wiki; the bottom dock stays reachable.'],
-        ['养成计算顶部的「目标 / 库存 / 汇总」可直接跳转并高亮当前区域；专精选人弹窗会在底部显示当前已选干员姓名，确认后生效。', '養成計算頂部的「目標 / 庫存 / 彙總」可直接跳轉並高亮目前區域；專精選人彈窗會在底部顯示目前己選幹員姓名，確認後生效。', 'Jump between Targets, Stock, and Results in Training Planner; Mastery shows your selected operator in the footer before confirming.'],
-        ['公招计算选好标签后点「查看组合」直达结果、点「调整标签」回到顶部；技能 Wiki 竖屏下搜索与「筛选」吸顶固定，按返回先收起筛选并保留条件。', '公招計算選好標籤後點「查看組合」直達結果、點「調整標籤」回到頂部；技能 Wiki 直立螢幕下搜尋與「篩選」吸頂固定，按返回先收合篩選並保留條件。', 'In Recruitment, jump straight to Results or back to Edit tags; Skill Wiki pins search and keeps selected filters when collapsing.']
-      ],
-      tip: ['在工具页按系统返回键会先收起已展开的筛选条件或提示条，再回到上一级页面。', '在工具頁按系統返回鍵會先收合已展開的篩選條件或提示條，再回到上一級頁面。', 'Android Back collapses open filters or sync banners first before leaving a tool page.'],
-      action: {href: '/skills', label: ['打开技能 Wiki', '開啟技能 Wiki', 'Open Skill Wiki']},
-      related: ['skills', 'recruitment', 'gacha-analysis']
-    },
-    {
-      id: 'recruitment', group: 'tools',
-      title: ['用公招标签查看组合', '用公招標籤檢視組合', 'Check recruitment tag combinations'],
-      summary: ['选出招募界面上的标签，再按时长查看组合和候选干员。', '選出招募畫面上的標籤，再依時長檢視組合與候選幹員。', 'Select the tags shown in the game, then compare candidates by recruitment time.'],
-      keywords: '公招 公开招募 标签 筛选 组合 时长 tag recruitment',
-      steps: [
-        ['在排班页点左上角菜单，在「养成规划」里选「公招计算」。', '在排班頁點左上角選單，在「養成規劃」裡選「公招計算」。', 'From Schedule, open the top-left menu and select Recruitment under Planning.'],
-        ['按资历、职业、位置和词缀点选标签。黄色表示已选。向下滑动，核对招募时长后点「查看组合」。', '依資歷、職業、位置和詞綴點選標籤。黃色表示已選。向下滑動，核對招募時長後點「檢視組合」。', 'Select the tags by category. Selected tags turn yellow. Scroll down, check the timer and tap View combinations.'],
-        ['点「调整标签」返回选择区。点已选标签可取消一项，换一轮招募时可点「清空标签」。', '點「調整標籤」回到選擇區。點已選標籤可取消一項，換一輪招募時可點「清空標籤」。', 'Tap Adjust tags to return. Tap a selected tag to remove it or clear all tags for the next round.']
-      ],
-      action: {href: '/recruitment', label: ['打开公招计算', '開啟公招計算', 'Open recruitment']},
-      related: ['skills', 'tools']
-    },
-    {
-      id: 'skills', group: 'tools',
-      title: ['按干员、技能或房间查技能', '依幹員、技能或房間查技能', 'Find base skills by operator or room'],
-      summary: ['知道名字就直接搜索。想看某个房间能用的技能，可以先选工作房间。', '知道名字就直接搜尋。想看某個房間能用的技能，可以先選工作房間。', 'Search by name or narrow the skill list to one facility.'],
-      keywords: '技能 wiki 查询 工作房间 职业 星级 筛选 搜索 技能效果 skills filter',
-      steps: [
-        ['在侧栏点「技能 Wiki」。在顶部输入干员名、技能名或效果中的关键词。', '在側欄點「技能 Wiki」。在頂部輸入幹員名、技能名或效果中的關鍵字。', 'Open Skill Wiki from the sidebar. Search for an operator, skill name or effect.'],
-        ['点「筛选」，选星级、职业或工作房间。点「收起」可保留条件并腾出空间。', '點「篩選」，選星級、職業或工作房間。點「收合」可保留條件並騰出空間。', 'Tap Filters. Choose rarity, class or room, then collapse the filters to make space for results.'],
-        ['点干员右侧的技能查看详情。如果列表为空，先清除筛选，再检查搜索词。', '點幹員右側的技能查看詳情。如果清單為空，先清除篩選，再檢查搜尋詞。', 'Tap a skill beside an operator for details. If the list is empty, clear filters and check your search text.']
-      ],
-      action: {href: '/skills', label: ['打开技能 Wiki', '開啟技能 Wiki', 'Open Skill Wiki']},
-      related: ['recruitment', 'icons']
-    },
-    {
-      id: 'gacha-analysis', group: 'tools',
-      title: ['抽卡记录、背包与独立库存', '抽卡記錄、背包與獨立庫存', 'Headhunting pulls & inventory'],
-      summary: ['双列卡池统计、底栏操作菜单与分类材料估算在手机端统一适配。', '雙列卡池統計、底欄操作選單與分類材料估算在手機端統一適配。', 'Browse dual-column gacha banners, import pulls, and estimate material inventory.'],
-      keywords: '抽卡 卡池 垫抽 背包 库存 材料 模组 估算 筛选',
-      steps: [
-        ['在「我的 → 森空岛 → 抽卡」可按两列查看各卡池与垫抽进度；点击底栏中间「操作」可导入、导出或管理记录，按返回逐层收起弹窗与菜单。', '在「我的 → 森空島 → 抽卡」可按兩列查看各卡池與墊抽進度；點擊底欄中間「操作」可匯入、匯出或管理記錄，按返回逐層收合彈窗與選單。', 'View pull counts in 2 columns under Me → Pulls; tap Actions in the bottom bar to import or export records.'],
-        ['森空岛「背包」与侧栏「库存」共用搜索、清空按钮及「资源 / 材料 / 模组等 / 其他」四类切换，并可打开资源估算。', '森空島「背包」與側欄「庫存」共用搜尋、清空按鈕及「資源 / 材料 / 模組等 / 其他」四類切換，並可打開資源估算。', 'Backpack and standalone Inventory share category tabs (Funds, Items, Upgrades, Other), search clear, and resource estimates.'],
-        ['手填材料数量由网站按账号和角色保存在本机浏览器存储中，筛选时顶部会显示当前可见条目数。', '手填材料數量由網站依帳號和角色儲存在本機瀏覽器儲存中，篩選時頂部會顯示目前可見條目數。', 'Manual material counts save locally per account/character; filtered views display the matching item count at the top.']
-      ],
-      tip: ['从「我的」进入的森空岛或抽卡子页面，按返回会先退回「我的」抽屉并恢复你原来的浏览位置。', '從「我的」進入的森空島或抽卡子頁面，按返回會先退回「我的」並恢復你原來的瀏覽位置。', 'Returning from Skland or Pulls pages restores your previous scroll position inside the Me tab.'],
-      action: {href: '/gacha', label: ['查看抽卡记录', '查看抽卡記錄', 'Open Pulls']},
-      related: ['skland-sync', 'tools', 'account-settings']
-    },
-    {
-      id: 'faq-box', group: 'faq',
-      title: ['常见排班与森空岛同步问题排查', '常見排班與森空島同步問題排查', 'Troubleshooting schedule & sync issues'],
-      summary: ['快速定位「导入后结果没变」「出现未拥有干员」「直接进了第 2 步」与同步失败。', '快速定位「匯入後結果沒變」「出現未擁有幹員」「直接進了第 2 步」與同步失敗。', 'Fix stale results, unowned operators, step-2 wizard jumps, and Skland sync errors.'],
-      keywords: 'faq 问题 未拥有 没变 没生效 第2步 同步 失败 限流 繁忙 报错',
-      steps: [
-        ['导入新 Box 后结果没变化：导入或修改设置不会自动覆盖旧结果，必须在配置向导完成最后一步并重新点击「生成排班」。', '匯入新 Box 後結果沒變化：匯入或修改設定不會自動覆蓋舊結果，必須在配置精靈完成最後一步並重新點擊「產生排班」。', 'Results unchanged after import: finish the setup wizard and tap Generate again to recalculate.'],
-        ['配置直接从第 2 步开始或出现未拥有干员：若之前已保存过 Box，向导默认跳过第 1 步；点向导顶部的「1. 干员数据」即可切换回你的 Box（注意核对不是「全部干员」）。', '配置直接從第 2 步開始或出現未擁有幹員：若之前已儲存過 Box，精靈預設跳過第 1 步；點精靈頂部的「1. 幹員資料」即可切換回你的 Box。', 'Setup starts at Step 2 or shows unowned operators: tap Step 1 "Operators" at the top of the wizard and verify your active Box.'],
-        ['森空岛同步失败或提示繁忙：检查网页账号是否仍处于登录态、角色服务器是否选对；遇到限流提示时请等待片刻再试，不要连续高频提交。', '森空島同步失敗或提示繁忙：檢查網站帳號是否仍處於登入態、角色伺服器是否選對；遇到限流提示時請稍候再試，不要連續高頻提交。', 'Sync failures or busy solver: verify website login and server selection; pause briefly if rate-limited instead of retrying rapidly.']
-      ],
-      tip: ['如果在「练卡建议」遇到练度同步失败提示，可点击提示右上角关闭按钮或按返回键关闭，再从页面顶部重试。', '如果在「練卡建議」遇到練度同步失敗提示，可點擊提示右上角關閉按鈕或按返回鍵關閉，再從頁面頂部重試。', 'Dismiss training sync error banners via the close button or Android Back, then retry from the top of the page.'],
-      action: {href: '/', label: ['打开排班工作台', '開啟排班工作台', 'Open Workbench']},
-      related: ['first-import', 'skland-sync', 'account-settings']
-    },
-    {
-      id: 'account-settings', group: 'faq',
-      title: ['账号登录与使用统计', '帳號登入與使用統計', 'Sign-in and usage statistics'],
-      summary: ['登录网站账号、检查当前账号，并选择是否分享使用统计。', '登入網站帳號、檢查目前帳號，並選擇是否分享使用統計。', 'Sign in, check which account is active and choose whether to share usage statistics.'],
-      keywords: '账号 登录 邮箱 密码 设置 统计 隐私 授权 account log in password',
-      steps: [
-        ['在「我的」点「登录」。输入网站账号的邮箱和密码。忘记密码时，点密码框上方的「忘记密码」。', '在「我的」點「登入」。輸入網站帳號的電子郵件和密碼。忘記密碼時，點密碼欄上方的「忘記密碼」。', 'Tap Sign in on the Me tab. Enter your website email and password, or use Forgot password above the password field.'],
-        ['登录后回到「我的」，核对账号再同步数据。手机浏览器和应用里的登录状态互相独立。', '登入後回到「我的」，核對帳號再同步資料。手機瀏覽器和應用程式裡的登入狀態互相獨立。', 'Return to Me and verify your account before syncing. The app and your phone browser have separate sign-in sessions.'],
-        ['在「我的」找到「使用统计」。点这一行查看说明，按自己的意愿开启或关闭。', '在「我的」找到「使用統計」。點這一列查看說明，依自己的意願開啟或關閉。', 'Under Me, find Usage statistics. Tap the row to review the details and choose whether to enable it.']
-      ],
-      tip: ['分享截图前，请遮住邮箱、账号 ID 和登录凭据。', '分享螢幕截圖前，請遮住電子郵件、帳號 ID 和登入憑證。', 'Hide your email, account ID and sign-in details before sharing screenshots.'],
-      action: {href: '/settings', label: ['前往账号与设置', '前往帳號與設定', 'Open Settings']},
-      related: ['appearance', 'icons', 'updates']
-    },
-    {
-      id: 'appearance', group: 'faq',
-      title: ['切换夜间模式、语言与查看条款', '切換夜間模式、語言與查看條款', 'Change theme, language or view terms'],
-      summary: ['在「我的」切换明暗，在设置里选语言。页底的站点链接默认收起。', '在「我的」切換明暗，在設定裡選語言。頁底的網站連結預設收合。', 'Change the theme from Me, choose a language in Settings and expand the footer for site links.'],
-      keywords: '外观 暗色 黑色 深色 白色 繁体 简体 English 隐私 服务条款 备案 关于 theme language terms privacy',
-      steps: [
-        ['点「我的」→「夜间模式」。回到排班页，展开方案卡，暗色下产出区域使用黑色背景。', '點「我的」→「夜間模式」。回到排班頁，展開方案卡，深色下產出區域使用黑色背景。', 'Tap Me → Dark mode. Back in Schedule, expand the plan to see the black output panel.'],
-        ['点「我的」→「账号与设置」，在「界面与交互」选择简体、繁体或英文。使用指南也会切换语言，配图为简体中文版。', '點「我的」→「帳號與設定」，在「介面與互動」選擇簡體、繁體或英文。使用指南也會切換語言，配圖為簡體中文版。', 'In Me → Account & settings, choose Simplified Chinese, Traditional Chinese or English. The guide follows your language. Screenshots show the Simplified Chinese interface.'],
-        ['滑到页面底部，点「服务条款、隐私与关于」展开链接，点相应标题查看原文。再点一次可收起。', '滑到頁面底部，點「服務條款、隱私與關於」展開連結，點相應標題查看原文。再點一次可收合。', 'At the bottom, expand Terms, privacy & about and tap the document you want. Tap the heading again to collapse it.']
-      ],
-      action: {href: '/settings', label: ['打开设置', '開啟設定', 'Open settings']},
-      related: ['schedule-popup', 'account-settings']
-    },
-    {
-      id: 'icons', group: 'faq',
-      title: ['离线图标包和预加载怎么选', '離線圖示包和預載入怎麼選', 'Offline icons and preloading'],
-      summary: ['离线包读取安装包内的图片，预加载会提前获取可能用到的在线图片。', '離線包讀取安裝包內的圖片，預載入會提前取得可能用到的線上圖片。', 'The offline pack reads bundled images. Preloading can fetch other icons ahead of time.'],
-      keywords: '图标 头像 流量 图片 预热 加载 离线 wifi 卡顿 offline icons preload',
-      steps: [
-        ['在「我的」点「离线图标包」，确认启用或停用。首次启动时选了「暂不启用」，也能在这里重新开启。', '在「我的」點「離線圖示包」，確認啟用或停用。首次啟動時選了「暫不啟用」，也能在這裡重新開啟。', 'Open Me → Offline icon pack and confirm your choice. You can turn it on here even if you declined at first launch.'],
-        ['预加载会在登录、输入、滚动和省流量状态下暂停，恢复后继续。流量有限时，建议开启离线包，关闭预加载。', '預載入會在登入、輸入、捲動和省流量狀態下暫停，恢復後繼續。流量有限時，建議開啟離線包，關閉預載入。', 'Preloading pauses during sign-in, typing, scrolling and data saver mode. To reduce data usage, enable the offline pack and turn off preloading.'],
-        ['如果干员头像都没显示，打开「账号与设置」→「资源加载」，检查「加载干员图片」是否开启。', '如果幹員頭像都沒顯示，打開「帳號與設定」→「資源載入」，檢查「載入幹員圖片」是否開啟。', 'If portraits are missing, open Account & settings and check that operator images are enabled in Resources.']
-      ],
-      tip: ['离线图标包只提供图片。打开网站、生成排班和同步账号仍需联网。', '離線圖示包只提供圖片。開啟網站、產生排班與同步帳號仍需連網。', 'Only icons are bundled. Loading the site, running a schedule and syncing still require a connection.'],
-      action: {href: '/#riic-mobile-me', label: ['打开我的', '開啟我的', 'Open Me']},
-      related: ['connection', 'skills']
-    },
-    {
-      id: 'updates', group: 'faq',
-      title: ['检查更新与覆盖安装', '檢查更新與覆蓋安裝', 'Check for updates and install an APK'],
-      summary: ['先保存正在编辑的排班，再根据提示选择刷新界面或安装新版 APK。', '先儲存正在編輯的排班，再依提示選擇重新整理介面或安裝新版 APK。', 'Save your draft before refreshing the interface or installing a new APK.'],
-      keywords: '升级 检查更新 apk 下载 安装 版本 热更新 GitHub update upgrade',
-      steps: [
-        ['在「我的」滑到「帮助与关于」。点「检查更新」，右侧数字是当前界面版本。', '在「我的」滑到「說明與關於」。點「檢查更新」，右側數字是目前介面版本。', 'Scroll to Help & information in Me. Check for updates shows your interface version. Tap it to check.'],
-        ['如提示「更新并刷新」，确认已保存排班后再点。刷新成功后回到「我的」核对版本。', '若提示「更新並重新整理」，確認已儲存排班後再點。更新成功後回到「我的」核對版本。', 'For a UI update, save the plan and choose Update and reload. Verify the new version in Me.'],
-        ['如提示「下载 APK」，按提示下载同一来源的 APK 并覆盖安装。无需卸载，也无需手动打开 .ui 文件。', '若提示「下載 APK」，依提示下載同一來源的 APK 並覆蓋安裝。無需解除安裝，也無需手動開啟 .ui 檔案。', 'For a native update, download the APK from the same release source and install it over the current app. Keep the app installed. The .ui file is handled automatically.']
-      ],
-      tip: ['安装失败时先保留旧版和本地数据。检查版本和来源，避免卸载后丢失草稿。', '安裝失敗時先保留舊版和本機資料。檢查版本和來源，避免解除安裝後遺失草稿。', 'If installation fails, keep the old app and check the version and source. Uninstalling can erase local drafts.'],
-      action: {href: '/#riic-mobile-me', label: ['打开我的', '開啟我的', 'Open Me']},
-      related: ['connection', 'icons']
-    },
-    {
-      id: 'connection', group: 'faq',
-      title: ['启动进度停住或连接失败', '啟動進度停住或連線失敗', 'Startup stalls or connection fails'],
-      summary: ['启动百分比表示页面加载进度。排班计算进度在工作台内单独显示。', '啟動百分比表示頁面載入進度。排班計算進度在工作台內單獨顯示。', 'Startup shows page load progress. Scheduling has its own status in the workspace.'],
-      keywords: '进度条 百分比 99% 启动 白屏 超时 加载 网络 断网 重试 重连 连接帮助 HTTP 429 500 502 503 504 loading progress offline retry',
-      steps: [
-        ['启动时先连接网站，再打开工作台。停在 99% 时，应用正在等待界面就绪。', '啟動時先連線至網站，再開啟工作台。停在 99% 時，應用程式正在等待介面就緒。', 'The app connects to the site, then opens the workspace. At 99%, it is waiting for the interface to be ready.'],
-        ['如果出现连接失败提示，检查网络，点「重新连接」。仍打不开时，点「用浏览器打开」检查网站能否访问。', '若顯示連線失敗，檢查網路並點「重新連線」。仍打不開時，點「用瀏覽器開啟」檢查網站能否存取。', 'On the error screen, check your network and tap Retry. If it still fails, try Open in browser.'],
-        ['断网时也能点「连接帮助」查看步骤。如果只有应用打不开，检查系统 WebView 和客户端更新。保留应用数据，以免丢失本机草稿。', '離線時也能點「連線說明」查看步驟。如果只有應用程式無法開啟，檢查系統 WebView 和用戶端更新。保留應用程式資料，以免遺失本機草稿。', 'Tap Connection help for offline instructions. If only the app fails, check for Android System WebView and app updates. Keep your app data to preserve local drafts.']
-      ],
-      tip: ['看到 HTTP 429 时请减少重试，稍后再打开。出现 HTTP 5xx 时，等网站恢复后再试。', '看到 HTTP 429 時請減少重試，稍後再開啟。出現 HTTP 5xx 時，等網站恢復後再試。', 'For HTTP 429, wait before retrying. For HTTP 5xx, try again once the site is available.'],
-      action: {href: '/', label: ['返回工作台', '返回工作台', 'Back to workspace']},
-      related: ['updates', 'icons']
-    }
-  ];
-  const DOC_ISSUES = [
-    {
-      id: 'unexpected-operators',
-      label: ['出现未拥有干员', '出現未擁有幹員', 'Unowned operators'],
-      cause: ['当前方案可能沿用了另一份 Box。先检查选中的干员数据和角色。', '目前方案可能沿用了另一份 Box。先檢查選中的幹員資料和角色。', 'The plan may use a different Box. Check your selected roster and character.'],
-      steps: [
-        ['点排班页顶部「配置 Box 与布局」，点击顶部步骤条的「1. 干员数据」。', '點排班頁頂部「配置 Box 與佈局」，點擊頂部步驟條的「1. 幹員資料」。', 'Open Box & Layout and tap Step 1 "Operators" at the top of the wizard.'],
-        ['选用「森空岛同步」「MAA 导入」或「手动选择 Box（选好点“使用这份 Box”）」，确认后重新生成。', '選用「森空島同步」「MAA 匯入」或「手動選擇 Box（選好點「使用這份 Box」）」，確認後重新產生。', 'Choose Skland, MAA, or Manual ("Use this Box"), finish the steps, and solve again.']
-      ],
-      action: {href: '/', label: ['去配置 Box', '去配置 Box', 'Open Box setup']},
-      guide: 'first-import'
-    },
-    {
-      id: 'box-not-applied',
-      label: ['修改后结果没变', '修改後結果沒變', 'Results unchanged'],
-      cause: ['导入干员或修改布局/设置不会自动覆盖屏幕上已算好的旧方案。', '匯入幹員或修改佈局/設定不會自動覆蓋螢幕上已算好的舊方案。', 'Importing operators or editing settings does not automatically recalculate the existing schedule.'],
-      steps: [
-        ['确认「配置 Box 与布局」已走到最后一步并点底部的应用/完成按钮。', '確認「配置 Box 與佈局」已走到最後一步並點底部的套用/完成按鈕。', 'Finish all steps in Box & Layout until the confirmation button closes the wizard.'],
-        ['回到自动排班页再点一次「生成排班」即可按新数据重算。', '回到自動排班頁再點一次「產生排班」即可依新資料重算。', 'Tap Generate on Auto Schedule to recalculate with the updated roster.']
-      ],
-      action: {href: '/', label: ['回到自动排班', '回到自動排班', 'Open Auto Schedule']},
-      guide: 'faq-box'
-    },
-    {
-      id: 'saved-box',
-      label: ['从第 2 步开始', '從第 2 步開始', 'Starts at step 2'],
-      cause: ['本机已保存过一份干员 Box 时，向导默认带你直接确认第 2 步布局以节省时间。', '本機已儲存過一份幹員 Box 時，精靈預設帶你直接確認第 2 步佈局以節省時間。', 'When a saved Box exists locally, the wizard jumps to Step 2 Layout to save time.'],
-      steps: [
-        ['在配置弹窗顶部的步骤栏直接点「1. 干员数据」即可随时退回重选或修改练度。', '在配置彈窗頂部的步驟列直接點「1. 幹員資料」即可隨時退回重選或修改練度。', 'Tap "1. Operators" in the top step bar inside the setup modal to edit your Box anytime.'],
-        ['若已生成方案只想微调练度，也可点方案卡里的「调整方案 → 修改练度」。', '若已產生方案只想微調練度，也可點方案卡裡的「調整方案 → 修改練度」。', 'Or tap "Adjust plan → Edit levels" directly on an existing schedule card.']
-      ],
-      action: {href: '/', label: ['打开配置向导', '開啟配置精靈', 'Open Setup']},
-      guide: 'first-import'
-    },
-    {
-      id: 'skland-sync',
-      label: ['森空岛同步失败', '森空島同步失敗', 'Skland sync failed'],
-      cause: ['可能是网站账号登录过期、森空岛角色未选中/授权失效，或触发了短期请求限流。', '可能是網站帳號登入過期、森空島角色未選中/授權失效，或觸發了短期請求限流。', 'Your website session or Skland authorization may have expired, or requests were rate-limited.'],
-      steps: [
-        ['进入「我的 → 森空岛概览」，点角色卡右侧「管理」确认角色与授权状态，必要时重新绑定或切换官服/B服角色。', '進入「我的 → 森空島概覽」，點角色卡右側「管理」確認角色與授權狀態，必要時重新綁定或切換角色。', 'Open Me → Skland Overview, tap Manage to check your active character, or re-authorize.'],
-        ['在「练卡建议」见到同步失败条时，可先点右上角关闭或按返回键，等几秒再于页顶重试。', '在「練卡建議」見到同步失敗條時，可先點右上角關閉或按返回鍵，等幾秒再於頁頂重試。', 'Dismiss sync error banners and wait briefly before retrying instead of tapping repeatedly.']
-      ],
-      action: {href: '/skland', label: ['前往森空岛', '前往森空島', 'Open Skland']},
-      guide: 'skland-sync'
-    },
-    {
-      id: 'busy',
-      label: ['排班繁忙或失败', '排班繁忙或失敗', 'Schedule failed'],
-      cause: ['先看错误提示。服务繁忙、请求限流和配置错误的处理方式不同。', '先看錯誤提示。服務繁忙、請求限流和設定錯誤的處理方式不同。', 'Read the error first. Service load, rate limits and setup errors have different remedies.'],
-      steps: [
-        ['提示繁忙或限流时，按提示等待，有倒计时就等结束后再试一次。避免反复提交。', '提示繁忙或限流時，依提示等待，有倒數就等結束後再試一次。避免反覆提交。', 'For busy or rate-limit notices, wait until any countdown ends before retrying once. Avoid repeated submissions.'],
-        ['如果提示配置有误，按提示检查干员、设施和班次。若连接超时，检查网络后再试。', '如果提示設定有誤，依提示檢查幹員、設施和班次。若連線逾時，檢查網路後再試。', 'For setup errors, check the operators, facilities and shifts mentioned. For a timeout, check your connection before retrying.']
-      ],
-      action: {href: '/manual', label: ['前往手动排班', '前往手動排班', 'Open Manual']},
-      guide: 'shifts'
-    },
-    {
-      id: 'import-export',
-      label: ['文件或更新出错', '檔案或更新出錯', 'Files or updates'],
-      cause: ['文件格式不匹配、导出超过 8 MiB 单文件上限，或界面热更新校验失败自动触发了安全回退。', '檔案格式不符、匯出超過 8 MiB 單檔上限，或介面熱更新校驗失敗自動觸發了安全還原。', 'Unsupported file format, 8 MiB export cap, or failed UI update automatically rolled back.'],
-      steps: [
-        ['手动排班点「更多工具 → 导入排班文件」若提示选错格式，重选对应的 MAA JSON 或 Mower 文件即可；多周期导出需逐份确认保存。', '手動排班點「更多工具 → 匯入排班檔案」若提示格式錯誤，重選對應的 MAA JSON 或 Mower 檔案即可；多週期匯出需逐份確認儲存。', 'In Manual → More tools → Import, pick a valid MAA JSON or Mower file; confirm multi-cycle saves one by one.'],
-        ['若遇到热更新回退提示，原有内置界面会自动保留，也可到「我的 → 检查更新」或 GitHub Releases 覆盖安装新版 APK。', '若遇到熱更新還原提示，原有內建介面會自動保留，也可到「我的 → 檢查更新」或 GitHub Releases 覆蓋安裝新版 APK。', 'Failed UI updates roll back automatically; open Me → Check for updates or install the latest APK.']
-      ],
-      action: {href: '/manual', label: ['打开手动排班', '開啟手動排班', 'Open Manual']},
-      guide: 'maa-import'
-    }
-  ];
-  const DOC_SLUG_MAP = {
-    'first-import': 'first-import', 'skland-sync': 'skland-sync', 'maa-import': 'maa-import',
-    'export-maa': 'maa-import', 'video-tutorials': 'first-import', 'first-schedule': 'first-schedule',
-    'manual-schedule': 'manual-schedule', shifts: 'shifts', drones: 'shifts', fiammetta: 'shifts',
-    dormitories: 'manual-schedule', operators: 'first-import', 'account-health': 'tools',
-    'training-plan': 'tools', 'gacha-analysis': 'gacha-analysis', assistant: 'tools',
-    'faq-filler': 'shifts', 'account-login': 'account-settings', 'account-data': 'account-settings',
-    credits: 'account-settings', tools: 'tools', 'account-settings': 'account-settings',
-    'faq-box': 'faq-box'
-  };
-  const DOC_ISSUE_MAP = {
-    faq: 'unexpected-operators', 'faq-box': 'unexpected-operators',
-    'unexpected-operators': 'unexpected-operators',
-    'faq-box-not-applied': 'box-not-applied', 'box-not-applied': 'box-not-applied',
-    'faq-saved-box': 'saved-box', 'saved-box': 'saved-box',
-    'faq-sync': 'skland-sync', 'skland-sync': 'skland-sync',
-    'faq-busy': 'busy', busy: 'busy', 'import-export': 'import-export'
-  };
-  // Only website articles have their own HTTP route. All Android-specific
-  // articles share /docs so a WebView reload never requests a missing page.
-  const webArticles = new Set(['first-import','skland-sync','maa-import','first-schedule',
-    'manual-schedule','shifts','gacha-analysis','faq-box']);
-  const guideScreens = {
-    'first-import': [['home', 8], ['setup', 13]],
-    'first-schedule': [['home', 6], ['collapsed', 17, 78], ['collapsed', 32, 75]],
-    'room-products': [['rooms', 38, 25], ['recipe', 57, 50], ['orders', 34, 30]],
-    'sample-plan': [['sidebar', 91, 30], ['sample', 74, 32], ['collapsed', 25]],
-    'production': [['collapsed', 17, 80], ['production', 32], ['details', 23]],
-    'save-image': [['settings', 36, 77], ['collapsed', 40, 76], ['save-image', 93, 83]],
-    'shifts': [['collapsed', 28], ['production', 59, 20], ['production', 59, 75]],
-    'skland-sync': [['profile', 31]],
-    'maa-import': [['setup', 13], ['manual', 46]],
-    'manual-schedule': [['manual', 50], ['slots', 15, 72], ['dorms', 29], ['poster', 61, 76]],
-    tools: [['sidebar', 43]],
-    'gacha-analysis': [['profile', 31]],
-    'account-settings': [['login', 60], ['profile', 9], ['updates', 60]],
-    'schedule-popup': [['settings', 11, 79], ['notice', 13, 79], ['collapsed', 19, 78]],
-    'icons': [['updates', 40, 62]],
-    'appearance': [['profile', 61, 78], ['dark', 57, 76], ['links', 73]],
-    'faq-box': [null, ['setup', 9], ['profile', 31]],
-    'updates': [['updates', 83]],
-    'connection': [['loading', 63], ['offline', 60], ['connect-help', 50]],
-    'recruitment': [['sidebar', 43], ['recruitment', 62]],
-    'skills': [['skills', 12], ['filters', 33]]
-  };
-  let zoomView = null, zoomResize = null;
+  function guideCatalog() {
+    const DOC_GROUPS = [
+      {id: 'start', title: ['快速上手', '快速上手', 'Getting started']},
+      {id: 'schedule', title: ['排班操作', '排班操作', 'Scheduling']},
+      {id: 'tools', title: ['常用工具', '常用工具', 'Tools']},
+      {id: 'faq', title: ['设置与常见问题', '設定與常見問題', 'Settings & troubleshooting']}
+    ];
+    const DOC_ARTICLES = [
+      {
+        id: 'first-import', group: 'start',
+        title: ['3 步完成首次配置与排班', '3 步完成首次配置與排班', '3-step box & layout setup'],
+        summary: ['在手机上导入干员 Box、选定基建布局并生成你的第一份排班。', '在手機上匯入幹員 Box、選定基建佈局並產生第一份排班。', 'Import your operators, pick a layout, and generate your first plan on mobile.'],
+        keywords: 'box setup 首次 导入 配置 布局 电力 换班 手动 批量',
+        steps: [
+          ['先登录网站账号，按提示完成验证。在「自动排班」顶部点「配置 Box 与布局」。', '先登入網站帳號，依提示完成驗證。在「自動排班」上方點「配置 Box 與佈局」。', 'Sign in and complete verification if prompted. Tap Box & Layout at the top of Auto Schedule.'],
+          ['选「森空岛」「MAA」或「手动选择」。手选时，勾选已有干员并核对练度，点「使用这份 Box」。', '選「森空島」「MAA」或「手動選擇」。手選時，勾選已有幹員並核對練度，點「使用這份 Box」。', 'Choose Skland, MAA or manual selection. For manual entry, select your operators, check their levels and apply the Box.'],
+          ['核对基建布局和各设施等级。按页面提示处理电力或换班问题，完成配置后点「生成排班」。', '核對基建佈局和各設施等級。依畫面提示處理電力或換班問題，完成設定後點「生成排班」。', 'Review the layout and facility levels. Resolve any power or shift warnings, finish setup and tap Generate Schedule.']
+        ],
+        tip: ['生成后如需只改练度或改排班，可点方案卡片里的「调整方案」切换修改练度或转入手动编辑。', '產生後若只需調整練度或改排班，可點方案卡片裡的「調整方案」切換修改練度或轉入手動編輯。', 'Use "Adjust plan" after solving to tweak operator promotion levels or jump directly into Manual editing.'],
+        action: {href: '/', label: ['打开自动排班', '開啟自動排班', 'Open Auto Schedule']},
+        related: ['sample-plan', 'skland-sync', 'maa-import', 'faq-box']
+      },
+      {
+        id: 'sample-plan', group: 'start',
+        title: ['免登录体验示例排班', '免登入體驗範例排班', 'Try a sample schedule without signing in'],
+        summary: ['用网站提供的全角色示例熟悉排班流程。截图中的干员和产出仅供演示。', '用網站提供的全角色範例熟悉排班流程。圖中的幹員和產出僅供示範。', 'Explore the workflow using the website’s sample roster. The operators and output shown here are examples.'],
+        keywords: '免登录 未登录 体验 试用 入门任务 全角色 全干员 例子 demo guest anonymous trial',
+        steps: [
+          ['在排班页点左上角菜单，打开侧栏底部的「入门任务」。', '在排班頁點左上角選單，開啟側欄底部的「入門任務」。', 'Open the menu at the top left of Schedule and tap the onboarding checklist near the bottom of the sidebar.'],
+          ['滑到任务列表底部，点「直接查看示例排班」，等待生成结果。', '滑到任務清單底部，點「直接查看範例排班」，等待產生結果。', 'Scroll to the bottom of the checklist and tap the sample schedule button. Wait for the result.'],
+          ['点班次查看各房间安排，点方案右侧「展开」查看预计日产物。使用自己的干员前，先登录并导入个人 Box。', '點班次查看各房間安排，點方案右側「展開」查看預計日產物。使用自己的幹員前，先登入並匯入個人 Box。', 'Switch shifts to see staffing or expand the plan to see daily output. Sign in and import your own Box before planning with your roster.']
+        ],
+        tip: ['已经登录、已有个人 Box 或已有排班结果时，可能看不到示例入口。无需清除已有数据。', '已經登入、已有個人 Box 或已有排班結果時，可能看不到範例入口。無需清除已有資料。', 'The sample may be hidden if you are signed in or already have a roster or result. Keep your existing data.'],
+        action: {href: '/', label: ['打开自动排班', '開啟自動排班', 'Open Auto Schedule']},
+        related: ['production', 'first-import', 'schedule-popup']
+      },
+      {
+        id: 'skland-sync', group: 'start',
+        title: ['森空岛同步与角色切换', '森空島同步與角色切換', 'Skland sync & characters'],
+        summary: ['从底部「我的」直接进入概览、背包、基建与抽卡，并同步当前游戏角色数据。', '從底部「我的」直接進入概覽、背包、基建與抽卡，並同步目前遊戲角色資料。', 'Open Overview, Backpack, Base, and Pulls from Me and sync your active character.'],
+        keywords: 'skland 森空岛 绑定 扫码 凭据 管理 角色 概览 背包 基建',
+        steps: [
+          ['点击底部导航「我的」，在「森空岛」卡片中可直达「概览」「背包」「基建」「抽卡」。', '點擊底部導覽「我的」，在「森空島」卡片中可直達「概覽」「背包」「基建」「抽卡」。', 'Open the Me tab and jump directly to Overview, Backpack, Base, or Pulls under Skland.'],
+          ['首次使用按页面提示完成登录或凭据绑定；如需切换官服/B服角色或解绑，点角色卡右侧「管理」。', '首次使用依頁面提示完成登入或憑據綁定；如需切換角色或解除綁定，點角色卡右側「管理」。', 'Follow the on-screen sign-in or credential prompt. Tap Manage on the character card to switch characters or sign out.'],
+          ['同步完成后，回到排班页「配置 Box 与布局」的第 1 步即可选用最新森空岛 Box。', '同步完成後，回到排班頁「配置 Box 與佈局」的第 1 步即可選用最新森空島 Box。', 'After syncing, select Skland in Step 1 of Box & Layout to solve with your latest roster.']
+        ],
+        tip: ['若站点未开启森空岛功能，「我的」页面会自动隐藏该组快捷入口；按系统返回键可逐层收起角色管理面板。', '若站點未開啟森空島功能，「我的」頁面會自動隱藏該組捷徑；按系統返回鍵可逐層收合角色管理面板。', 'If Skland is disabled on the site, this section stays hidden. Android Back closes menus and panels layer by layer.'],
+        action: {href: '/skland', label: ['前往森空岛', '前往森空島', 'Open Skland']},
+        related: ['first-import', 'faq-box', 'gacha-analysis']
+      },
+      {
+        id: 'maa-import', group: 'start',
+        title: ['MAA / Mower 排班导入与导出', 'MAA / Mower 排班匯入與匯出', 'MAA & Mower import / export'],
+        summary: ['区分干员数据与排班文件，按需要选择导入入口或保存排班。', '區分幹員資料與排班檔案，依需要選擇匯入入口或儲存排班。', 'Choose the right import for an operator list or a schedule, then save your plan.'],
+        keywords: 'maa mower json export import 文件 导出 导入 8mb 作业图',
+        steps: [
+          ['登录已验证的网站账号，在「配置 Box 与布局」的第 1 步点「MAA」，按提示导入干员数据。', '登入已驗證的網站帳號，在「配置 Box 與佈局」的第 1 步點「MAA」，依提示匯入幹員資料。', 'Sign in with a verified account, tap MAA in step 1 of Box & Layout and follow the prompts to import operators.'],
+          ['已有 MAA 或 Mower 排班文件时，点「手动排班」→「导入排班文件」。正在编辑时，入口在「更多工具」里。', '已有 MAA 或 Mower 排班檔案時，點「手動排班」→「匯入排班檔案」。正在編輯時，入口在「更多工具」裡。', 'To import a MAA or Mower schedule, select Import schedule file in Manual. If already editing, look under More tools.'],
+          ['导出时，在系统窗口选择文件夹，确认文件名后点「保存」。多周期排班需逐份保存，每个文件最大 8 MiB。', '匯出時，在系統視窗選擇資料夾，確認檔名後點「儲存」。多週期排班需逐份儲存，每個檔案最大 8 MiB。', 'When exporting, choose a folder and filename, then tap Save. Save each cycle separately. Each file can be up to 8 MiB.']
+        ],
+        tip: ['应用通过系统文件选择器读写你选定的文件。支持导出 JSON、CSV、TXT、PNG、JPEG 和 WebP。', '應用程式透過系統檔案選擇器讀寫你選定的檔案。支援匯出 JSON、CSV、TXT、PNG、JPEG 和 WebP。', 'The app uses the system picker to access files you select. Supported exports include JSON, CSV, TXT, PNG, JPEG and WebP.'],
+        action: {href: '/manual', label: ['打开手动排班', '開啟手動排班', 'Open Manual Schedule']},
+        related: ['first-import', 'manual-schedule', 'save-image']
+      },
+      {
+        id: 'first-schedule', group: 'schedule',
+        title: ['切换排班、查看摘要和查找设施', '切換排班、檢視摘要與尋找設施', 'Switch shifts and find rooms'],
+        summary: ['快速回到顶部、展开排班摘要，或从班次栏直接跳到目标设施。', '快速回到頂部、展開排班摘要，或從班次列直接跳到目標設施。', 'Return to the top, expand the plan summary or jump straight to a room.'],
+        keywords: '自动 排班 摘要 匹配率 产物 吸顶 设施 搜索 返回',
+        steps: [
+          ['竖屏时，点顶部的「自动排班」或「手动排班」切换模式。在排班页再次点底部「排班」可回到顶部。', '直立時，點頂部的「自動排班」或「手動排班」切換模式。在排班頁再點底部「排班」可回到頂部。', 'In portrait, switch between Auto and Manual at the top. Tap the active Schedule tab again to scroll to the top.'],
+          ['排班摘要默认收起。点右侧「展开」看产出，再点方案标题查看日产物明细。', '排班摘要預設收合。點右側「展開」看產出，再點方案標題檢視日產物明細。', 'Tap Expand on the right of the summary. Tap the plan title for a breakdown of daily output.'],
+          ['向下滑动时，班次栏会留在顶部。先切换班次，再点「设施」选择要查看的房间。', '往下滑動時，班次列會留在頂部。先切換班次，再點「設施」選擇要檢視的房間。', 'The shift bar stays visible as you scroll. Choose a shift, then use Rooms to jump to a facility.']
+        ],
+        tip: ['展开排班搜索栏后，按 Android 系统返回键会先清空搜索词并恢复完整房间列表，不会误退出应用。', '展開排班搜尋欄後，按 Android 系統返回鍵會先清空搜尋詞並恢復完整房間列表，不會誤退出應用。', 'While searching rooms, pressing Android Back clears the search filter before navigating away.'],
+        action: {href: '/', label: ['回到自动排班', '回到自動排班', 'Go to Auto Schedule']},
+        related: ['room-products', 'production', 'manual-schedule', 'shifts']
+      },
+      {
+        id: 'room-products', group: 'schedule',
+        title: ['切换制造站配方和贸易站订单', '切換製造站配方與貿易站訂單', 'Change factory recipes and trading post orders'],
+        summary: ['按设施编号找到房间，看高亮按钮确认当前配方或订单。', '依設施編號找到房間，看醒目顯示的按鈕確認目前配方或訂單。', 'Find a room by number and check its highlighted recipe or order.'],
+        keywords: '定位设施 制造站 贸易站 贵金属 赤金 作战记录 源石碎片 龙门商法 开采协力 配方 订单 等待排班 製造站 貿易站 作戰記錄 龍門商法 開採協力 factory battle records gold originium shards LMD order',
+        steps: [
+          ['有班次栏时，点「设施」选「制造站」或「贸易站」。还没生成排班时，往下滑到对应分组，点标题展开。', '有班次列時，點「設施」選「製造站」或「貿易站」。還沒產生排班時，往下滑到對應分組，點標題展開。', 'In the shift bar, tap Rooms and choose Factories or Trading Posts. Before your first schedule, scroll to the group and tap its heading if collapsed.'],
+          ['核对制造站编号，点要生产的配方。图中「制造站 1」选了蓝色的「作战记录」。下方的「等待排班」表示这里还没有排班结果。', '核對製造站編號，點要生產的配方。圖中「製造站 1」選了藍色的「作戰記錄」。下方的「等待排班」表示這裡還沒有排班結果。', 'Check the factory number and tap a recipe. Factory 1 shows Battle Records in blue. The waiting message below means there is no schedule result yet.'],
+          ['在贸易站卡片点「龙门商法」或「开采协力」。图中的两个贸易站都选了「龙门商法」。切换班次后，可逐个核对房间和干员。', '在貿易站卡片點「龍門商法」或「開採協力」。圖中的兩個貿易站都選了「龍門商法」。切換班次後，可逐一核對房間與幹員。', 'At a trading post, tap LMD Order or Originium Order. Both posts shown here have LMD Order selected. Switch shifts to review each room and its operators.']
+        ],
+        tip: ['日间卡片是白底，夜间是深色。选中的配方和订单在两种模式下都保留颜色。', '日間卡片為白底，夜間為深色。選取的配方和訂單在兩種模式下都會保留顏色。', 'Room cards are white in light mode and dark in dark mode. The selected option keeps its highlight in both themes.'],
+        action: {href: '/', label: ['查看自动排班', '查看自動排班', 'Open Auto Schedule']},
+        related: ['first-schedule', 'production', 'shifts']
+      },
+      {
+        id: 'production', group: 'schedule',
+        title: ['查看基建收成与日产物明细', '查看基建收成與日產物明細', 'View daily base output'],
+        summary: ['展开方案查看预计产出，再点标题查看来源。配图使用网站示例排班。', '展開方案查看預計產出，再點標題查看來源。配圖使用網站範例排班。', 'Expand the plan for estimates and tap its title for a breakdown. Screenshots show the sample plan.'],
+        keywords: '收益 收成 产量 产出 预计日产物 合成玉 经验 赤金 龙门币 无人机 详情 黑色 output LMD EXP',
+        steps: [
+          ['排班生成后，点「基建方案」右侧的「展开」。手动排班中点「产出与无人机」。', '排班產生後，點「基建方案」右側的「展開」。手動排班中點「產出與無人機」。', 'Tap Expand beside the base plan. In Manual, tap Output & drones.'],
+          ['先看经验、龙门币和合成玉。赤金和源石碎片列在对应产物旁，卡片下方显示无人机和换心情状态。', '先看經驗、龍門幣和合成玉。赤金和源石碎片列在對應產物旁，卡片下方顯示無人機和換心情狀態。', 'Check EXP, LMD and Orundum first. Pure Gold and Originium Shards sit beside their products. Drone and morale controls are below.'],
+          ['点展开后的方案标题，查看「日产物」明细。按系统返回键收起明细，再点右侧「收起」回到单行摘要。', '點展開後的方案標題，查看「日產物」明細。按系統返回鍵收起明細，再點右側「收合」回到單列摘要。', 'Tap the expanded plan title to view the output breakdown. Press Back to close it, then Collapse to return to one row.']
+        ],
+        tip: ['这些数字是排班预计产量。要查看当前游戏基建状态，请到「我的」→「森空岛」→「基建」。', '這些數字是排班預計產量。要查看目前遊戲基建狀態，請到「我的」→「森空島」→「基建」。', 'These are estimates. Check Me → Skland → Base for your synced in-game status.'],
+        action: {href: '/', label: ['回到排班', '回到排班', 'Open Schedule']},
+        related: ['room-products', 'shifts', 'schedule-popup', 'save-image']
+      },
+      {
+        id: 'save-image', group: 'schedule',
+        title: ['把排班保存为 PNG 长图', '將排班儲存為 PNG 長圖', 'Save a shift as a PNG image'],
+        summary: ['选好班次后在系统窗口保存图片。找不到文件或按钮显示「维护中」时，也可以按这里排查。', '選好班次後在系統視窗儲存圖片。找不到檔案或按鈕顯示「維護中」時，也可以依此排查。', 'Save a shift in the Android file picker, find your image, or check why export says Under maintenance.'],
+        keywords: '导出图片 保存图片 保存排班 导出长图 下载图片 文件 保存位置 保存在哪 找不到 相册 截图 图片导出 一班 全部班次 png export download save gallery',
+        steps: [
+          ['打开「我的」→「排班与导出」，确认「导出图片范围」选了「一班」。如按钮显示「维护中」，也可在这里切回「一班」。', '開啟「我的」→「排班與匯出」，確認「匯出圖片範圍」選了「一班」。若按鈕顯示「維護中」，也可在這裡切回「一班」。', 'In Me → Schedule & export, select One shift for image export. This also works if the all-shifts option is under maintenance.'],
+          ['返回「自动排班」，切到要保存的班次，点「导出图片」。看到「导出中」时，请等系统保存窗口出现。', '返回「自動排班」，切到要儲存的班次，點「匯出圖片」。看到「匯出中」時，請等系統儲存視窗出現。', 'In Auto, choose a shift and tap Export image. Wait for the Android save window while the image is being prepared.'],
+          ['选择文件夹，确认文件名，点「保存」。看到「文件已保存」后，在手机的文件管理器里打开刚才的文件夹。', '選擇資料夾，確認檔名，點「儲存」。看到「檔案已儲存」後，在手機的檔案管理員裡開啟剛才的資料夾。', 'Pick a folder, check the filename and tap Save. After the confirmation appears, open that folder in your phone’s Files app.']
+        ],
+        tip: ['示例保存在「下载」文件夹。按系统返回键可取消保存。要导出横向作业图，请看「手动选人、安排宿舍与导出作业图」。', '範例儲存在「下載」資料夾。按系統返回鍵可取消儲存。要匯出橫向作業圖，請看「手動選人、安排宿舍與匯出作業圖」。', 'The example uses Downloads. Press Back to cancel. For a landscape poster, see the manual editor guide.'],
+        action: {href: '/settings#riic-mobile-scheduling', label: ['检查导出图片范围', '檢查匯出圖片範圍', 'Check image export settings']},
+        related: ['first-schedule', 'manual-schedule', 'maa-import']
+      },
+      {
+        id: 'schedule-popup', group: 'schedule',
+        title: ['关闭「排班已生成」弹窗', '關閉「排班已生成」彈窗', 'Turn off the “Schedule generated” dialog'],
+        summary: ['默认会弹窗。关闭后可以直接查看结果，仍会收到异常提醒。', '預設會顯示彈窗。關閉後可以直接檢視結果，仍會收到異常提醒。', 'The dialog is on by default. Turn it off to go straight to the result while keeping warnings.'],
+        keywords: '通知 弹窗 弹框 提醒 成功 生成 排班结果 关闭 提示 开关 排班弹窗 关闭弹窗 关闭排班弹窗 取消弹窗 不弹窗 生成提示 排班彈窗 關閉彈窗 popup alert dismiss dialog',
+        steps: [
+          ['打开「我的」→「排班与导出」。第一项控制排班弹窗，黄色表示开启。', '開啟「我的」→「排班與匯出」。第一項控制排班彈窗，黃色表示開啟。', 'Open Me → Schedule & export. The first switch controls the success dialog. Yellow means on.'],
+          ['点这一行，开关变灰即关闭。点右上角「说明」可查看开关的作用。', '點這一列，開關變灰即關閉。點右上角「說明」可查看設定的作用。', 'Tap the row to turn the switch gray. Tap Details to see what changes.'],
+          ['下次生成排班后，直接展开方案卡查看产出。要恢复弹窗，再打开同一开关。', '下次產生排班後，直接展開方案卡檢視產出。要恢復彈窗，再打開同一開關。', 'After the next run, expand the plan to see output. Turn the same switch back on to restore the dialog.']
+        ],
+        tip: ['此开关只在本机生效。排队、计算失败和 MAA 识别提醒仍会显示。', '此開關只在本機生效。排隊、計算失敗和 MAA 辨識提醒仍會顯示。', 'This setting is local. Queue status, errors and MAA warnings stay visible.'],
+        action: {href: '/settings#riic-mobile-scheduling', label: ['打开排班与导出', '開啟排班與匯出', 'Open schedule & export']},
+        related: ['first-schedule', 'appearance']
+      },
+      {
+        id: 'manual-schedule', group: 'schedule',
+        title: ['手动选人、安排宿舍与导出作业图', '手動選人、安排宿舍與匯出作業圖', 'Choose operators, fill dorms and export a poster'],
+        summary: ['给当前班次安排干员，检查宿舍顺序，再把排班保存为一页图片。', '為目前班次安排幹員，檢查宿舍順序，再將排班儲存為單頁圖片。', 'Assign operators to a shift, check the dorm order, and save your schedule as a single image.'],
+        keywords: '手动 选人 宿舍 锁定 作业图 缩放 批量 心情 回放 垃圾桶',
+        steps: [
+          ['切到「手动排班」。已有排班就点「导入排班文件」，从头创建就点「配置 Box 与布局」。', '切到「手動排班」。已有排班就點「匯入排班檔案」，從頭建立就點「配置 Box 與佈局」。', 'Switch to Manual. Import a schedule file, or start a new plan with Box & Layout.'],
+          ['在「排班编辑」中选好班次，点房间空位。输入干员名或技能，也可以点「筛选」缩小范围，再点头像选人。', '在「排班編輯」中選好班次，點房間空位。輸入幹員名或技能，也可以點「篩選」縮小範圍，再點頭像選人。', 'In the editor, choose a shift and tap an empty slot. Search by operator or skill, or use filters, then tap a portrait.'],
+          ['打开「宿舍安排」，按入住顺序点选干员。再点一次可以取消选中。确认顺序后点「应用宿舍安排」。', '開啟「宿舍安排」，依入住順序點選幹員。再點一次可取消選取。確認順序後點「套用宿舍安排」。', 'Open Dorm assignments and tap operators in the desired order. Tap again to deselect. Review the order, then apply it.'],
+          ['打开「作业图」，点「2×」放大，拖动查看细节。确认后点「导出一页 PNG」，在系统窗口选择保存位置。', '開啟「作業圖」，點「2×」放大，拖曳查看細節。確認後點「匯出一頁 PNG」，在系統視窗選擇儲存位置。', 'Open the poster and tap 2× to zoom. Drag to inspect it. Tap Export single-page PNG and choose where to save it.']
+        ],
+        tip: ['只想查看宿舍名单时，点「取消」退出，不会应用这次选择。', '只想檢視宿舍名單時，點「取消」退出，不會套用這次選擇。', 'To leave the dorm list without applying your selection, tap Cancel.'],
+        action: {href: '/manual', label: ['打开手动排班', '開啟手動排班', 'Open Manual Schedule']},
+        related: ['maa-import', 'first-schedule', 'shifts']
+      },
+      {
+        id: 'shifts', group: 'schedule',
+        title: ['查看轮班、无人机和心情', '查看輪班、無人機和心情', 'Check shifts, drones and morale'],
+        summary: ['按班次检查房间安排，再看无人机分配和换心情状态。', '按班次檢查房間安排，再看無人機分配和換心情狀態。', 'Check room staffing, drone assignments and morale swaps for each shift.'],
+        keywords: '轮班 班次 无人机 菲亚梅塔 宿舍 心情 243 153 效率 Fiammetta',
+        steps: [
+          ['在排班页切换班次，对照每班时长，检查各房间的上岗干员和宿舍安排。', '在排班頁切換班次，對照每班時長，檢查各房間的上崗幹員和宿舍安排。', 'Switch shifts, check each shift length and review the operators assigned to each room and dorm.'],
+          ['展开摘要查看无人机目标。要自己选择设施时，先关闭「自动分配无人机」，再点目标名称或「未分配」。', '展開摘要查看無人機目標。要自行選擇設施時，先關閉「自動分配無人機」，再點目標名稱或「未分配」。', 'Expand the summary. Turn off Auto-assign drones, then tap the current target or Not assigned to choose a facility.'],
+          ['查看「换心情」下的当前班次状态。使用菲亚梅塔时，逐班核对换心情对象和宿舍位置。', '查看「換心情」下的目前班次狀態。使用菲亞梅塔時，逐班核對換心情對象和宿舍位置。', 'Check morale recovery for the current shift. When using Fiammetta, verify the swap target and dorm slot for each shift.']
+        ],
+        tip: ['在手动排班里打开「心情回放」，可按时间查看干员心情变化。', '在手動排班裡開啟「心情回放」，可按時間查看幹員心情變化。', 'Open morale playback in Manual to review changes over time.'],
+        action: {href: '/', label: ['调整轮班配置', '調整輪班配置', 'Configure Rotation']},
+        related: ['first-schedule', 'manual-schedule', 'faq-box']
+      },
+      {
+        id: 'tools', group: 'tools',
+        title: ['养成规划、专精、公招与技能 Wiki', '養成規劃、專精、公招與技能 Wiki', 'Training, mastery, recruitment & Skills'],
+        summary: ['从顶部菜单栏进入各项养成与查询工具，支持窄屏筛选与快捷锚点跳转。', '從頂部選單欄進入各項養成與查詢工具，支援窄螢幕篩選與快速錨點跳轉。', 'Access Account Health, Training, Mastery, Recruitment, and Skill Wiki from the drawer.'],
+        keywords: '侧栏 养成 体检 计算 专精 公招 技能 wiki 助手 练卡',
+        steps: [
+          ['点击左上角菜单打开侧栏进入「账号体检」「养成计算」「专精规划」「公招计算」「练卡建议」或「技能 Wiki」；底部仍保留「排班」「我的」。', '點擊左上角選單開啟側欄進入「帳號體檢」「養成計算」「專精規劃」「公招計算」「練卡建議」或「技能 Wiki」；底部仍保留「排班」「我的」。', 'Open the navigation drawer for Health, Training, Mastery, Recruitment, Advice, or Skill Wiki; the bottom dock stays reachable.'],
+          ['养成计算顶部的「目标 / 库存 / 汇总」可直接跳转并高亮当前区域；专精选人弹窗会在底部显示当前已选干员姓名，确认后生效。', '養成計算頂部的「目標 / 庫存 / 彙總」可直接跳轉並高亮目前區域；專精選人彈窗會在底部顯示目前己選幹員姓名，確認後生效。', 'Jump between Targets, Stock, and Results in Training Planner; Mastery shows your selected operator in the footer before confirming.'],
+          ['公招计算选好标签后点「查看组合」直达结果、点「调整标签」回到顶部；技能 Wiki 竖屏下搜索与「筛选」吸顶固定，按返回先收起筛选并保留条件。', '公招計算選好標籤後點「查看組合」直達結果、點「調整標籤」回到頂部；技能 Wiki 直立螢幕下搜尋與「篩選」吸頂固定，按返回先收合篩選並保留條件。', 'In Recruitment, jump straight to Results or back to Edit tags; Skill Wiki pins search and keeps selected filters when collapsing.']
+        ],
+        tip: ['在工具页按系统返回键会先收起已展开的筛选条件或提示条，再回到上一级页面。', '在工具頁按系統返回鍵會先收合已展開的篩選條件或提示條，再回到上一級頁面。', 'Android Back collapses open filters or sync banners first before leaving a tool page.'],
+        action: {href: '/skills', label: ['打开技能 Wiki', '開啟技能 Wiki', 'Open Skill Wiki']},
+        related: ['skills', 'recruitment', 'gacha-analysis']
+      },
+      {
+        id: 'recruitment', group: 'tools',
+        title: ['用公招标签查看组合', '用公招標籤檢視組合', 'Check recruitment tag combinations'],
+        summary: ['选出招募界面上的标签，再按时长查看组合和候选干员。', '選出招募畫面上的標籤，再依時長檢視組合與候選幹員。', 'Select the tags shown in the game, then compare candidates by recruitment time.'],
+        keywords: '公招 公开招募 标签 筛选 组合 时长 tag recruitment',
+        steps: [
+          ['在排班页点左上角菜单，在「养成规划」里选「公招计算」。', '在排班頁點左上角選單，在「養成規劃」裡選「公招計算」。', 'From Schedule, open the top-left menu and select Recruitment under Planning.'],
+          ['按资历、职业、位置和词缀点选标签。黄色表示已选。向下滑动，核对招募时长后点「查看组合」。', '依資歷、職業、位置和詞綴點選標籤。黃色表示已選。向下滑動，核對招募時長後點「檢視組合」。', 'Select the tags by category. Selected tags turn yellow. Scroll down, check the timer and tap View combinations.'],
+          ['点「调整标签」返回选择区。点已选标签可取消一项，换一轮招募时可点「清空标签」。', '點「調整標籤」回到選擇區。點已選標籤可取消一項，換一輪招募時可點「清空標籤」。', 'Tap Adjust tags to return. Tap a selected tag to remove it or clear all tags for the next round.']
+        ],
+        action: {href: '/recruitment', label: ['打开公招计算', '開啟公招計算', 'Open recruitment']},
+        related: ['skills', 'tools']
+      },
+      {
+        id: 'skills', group: 'tools',
+        title: ['按干员、技能或房间查技能', '依幹員、技能或房間查技能', 'Find base skills by operator or room'],
+        summary: ['知道名字就直接搜索。想看某个房间能用的技能，可以先选工作房间。', '知道名字就直接搜尋。想看某個房間能用的技能，可以先選工作房間。', 'Search by name or narrow the skill list to one facility.'],
+        keywords: '技能 wiki 查询 工作房间 职业 星级 筛选 搜索 技能效果 skills filter',
+        steps: [
+          ['在侧栏点「技能 Wiki」。在顶部输入干员名、技能名或效果中的关键词。', '在側欄點「技能 Wiki」。在頂部輸入幹員名、技能名或效果中的關鍵字。', 'Open Skill Wiki from the sidebar. Search for an operator, skill name or effect.'],
+          ['点「筛选」，选星级、职业或工作房间。点「收起」可保留条件并腾出空间。', '點「篩選」，選星級、職業或工作房間。點「收合」可保留條件並騰出空間。', 'Tap Filters. Choose rarity, class or room, then collapse the filters to make space for results.'],
+          ['点干员右侧的技能查看详情。如果列表为空，先清除筛选，再检查搜索词。', '點幹員右側的技能查看詳情。如果清單為空，先清除篩選，再檢查搜尋詞。', 'Tap a skill beside an operator for details. If the list is empty, clear filters and check your search text.']
+        ],
+        action: {href: '/skills', label: ['打开技能 Wiki', '開啟技能 Wiki', 'Open Skill Wiki']},
+        related: ['recruitment', 'icons']
+      },
+      {
+        id: 'gacha-analysis', group: 'tools',
+        title: ['抽卡记录、背包与独立库存', '抽卡記錄、背包與獨立庫存', 'Headhunting pulls & inventory'],
+        summary: ['双列卡池统计、底栏操作菜单与分类材料估算在手机端统一适配。', '雙列卡池統計、底欄操作選單與分類材料估算在手機端統一適配。', 'Browse dual-column gacha banners, import pulls, and estimate material inventory.'],
+        keywords: '抽卡 卡池 垫抽 背包 库存 材料 模组 估算 筛选',
+        steps: [
+          ['在「我的 → 森空岛 → 抽卡」可按两列查看各卡池与垫抽进度；点击底栏中间「操作」可导入、导出或管理记录，按返回逐层收起弹窗与菜单。', '在「我的 → 森空島 → 抽卡」可按兩列查看各卡池與墊抽進度；點擊底欄中間「操作」可匯入、匯出或管理記錄，按返回逐層收合彈窗與選單。', 'View pull counts in 2 columns under Me → Pulls; tap Actions in the bottom bar to import or export records.'],
+          ['森空岛「背包」与侧栏「库存」共用搜索、清空按钮及「资源 / 材料 / 模组等 / 其他」四类切换，并可打开资源估算。', '森空島「背包」與側欄「庫存」共用搜尋、清空按鈕及「資源 / 材料 / 模組等 / 其他」四類切換，並可打開資源估算。', 'Backpack and standalone Inventory share category tabs (Funds, Items, Upgrades, Other), search clear, and resource estimates.'],
+          ['手填材料数量由网站按账号和角色保存在本机浏览器存储中，筛选时顶部会显示当前可见条目数。', '手填材料數量由網站依帳號和角色儲存在本機瀏覽器儲存中，篩選時頂部會顯示目前可見條目數。', 'Manual material counts save locally per account/character; filtered views display the matching item count at the top.']
+        ],
+        tip: ['从「我的」进入的森空岛或抽卡子页面，按返回会先退回「我的」抽屉并恢复你原来的浏览位置。', '從「我的」進入的森空島或抽卡子頁面，按返回會先退回「我的」並恢復你原來的瀏覽位置。', 'Returning from Skland or Pulls pages restores your previous scroll position inside the Me tab.'],
+        action: {href: '/gacha', label: ['查看抽卡记录', '查看抽卡記錄', 'Open Pulls']},
+        related: ['skland-sync', 'tools', 'account-settings']
+      },
+      {
+        id: 'faq-box', group: 'faq',
+        title: ['常见排班与森空岛同步问题排查', '常見排班與森空島同步問題排查', 'Troubleshooting schedule & sync issues'],
+        summary: ['快速定位「导入后结果没变」「出现未拥有干员」「直接进了第 2 步」与同步失败。', '快速定位「匯入後結果沒變」「出現未擁有幹員」「直接進了第 2 步」與同步失敗。', 'Fix stale results, unowned operators, step-2 wizard jumps, and Skland sync errors.'],
+        keywords: 'faq 问题 未拥有 没变 没生效 第2步 同步 失败 限流 繁忙 报错',
+        steps: [
+          ['导入新 Box 后结果没变化：导入或修改设置不会自动覆盖旧结果，必须在配置向导完成最后一步并重新点击「生成排班」。', '匯入新 Box 後結果沒變化：匯入或修改設定不會自動覆蓋舊結果，必須在配置精靈完成最後一步並重新點擊「產生排班」。', 'Results unchanged after import: finish the setup wizard and tap Generate again to recalculate.'],
+          ['配置直接从第 2 步开始或出现未拥有干员：若之前已保存过 Box，向导默认跳过第 1 步；点向导顶部的「1. 干员数据」即可切换回你的 Box（注意核对不是「全部干员」）。', '配置直接從第 2 步開始或出現未擁有幹員：若之前已儲存過 Box，精靈預設跳過第 1 步；點精靈頂部的「1. 幹員資料」即可切換回你的 Box。', 'Setup starts at Step 2 or shows unowned operators: tap Step 1 "Operators" at the top of the wizard and verify your active Box.'],
+          ['森空岛同步失败或提示繁忙：检查网页账号是否仍处于登录态、角色服务器是否选对；遇到限流提示时请等待片刻再试，不要连续高频提交。', '森空島同步失敗或提示繁忙：檢查網站帳號是否仍處於登入態、角色伺服器是否選對；遇到限流提示時請稍候再試，不要連續高頻提交。', 'Sync failures or busy solver: verify website login and server selection; pause briefly if rate-limited instead of retrying rapidly.']
+        ],
+        tip: ['如果在「练卡建议」遇到练度同步失败提示，可点击提示右上角关闭按钮或按返回键关闭，再从页面顶部重试。', '如果在「練卡建議」遇到練度同步失敗提示，可點擊提示右上角關閉按鈕或按返回鍵關閉，再從頁面頂部重試。', 'Dismiss training sync error banners via the close button or Android Back, then retry from the top of the page.'],
+        action: {href: '/', label: ['打开排班工作台', '開啟排班工作台', 'Open Workbench']},
+        related: ['first-import', 'skland-sync', 'account-settings']
+      },
+      {
+        id: 'account-settings', group: 'faq',
+        title: ['账号登录与使用统计', '帳號登入與使用統計', 'Sign-in and usage statistics'],
+        summary: ['登录网站账号、检查当前账号，并选择是否分享使用统计。', '登入網站帳號、檢查目前帳號，並選擇是否分享使用統計。', 'Sign in, check which account is active and choose whether to share usage statistics.'],
+        keywords: '账号 登录 邮箱 密码 设置 统计 隐私 授权 account log in password',
+        steps: [
+          ['在「我的」点「登录」。输入网站账号的邮箱和密码。忘记密码时，点密码框上方的「忘记密码」。', '在「我的」點「登入」。輸入網站帳號的電子郵件和密碼。忘記密碼時，點密碼欄上方的「忘記密碼」。', 'Tap Sign in on the Me tab. Enter your website email and password, or use Forgot password above the password field.'],
+          ['登录后回到「我的」，核对账号再同步数据。手机浏览器和应用里的登录状态互相独立。', '登入後回到「我的」，核對帳號再同步資料。手機瀏覽器和應用程式裡的登入狀態互相獨立。', 'Return to Me and verify your account before syncing. The app and your phone browser have separate sign-in sessions.'],
+          ['在「我的」找到「使用统计」。点这一行查看说明，按自己的意愿开启或关闭。', '在「我的」找到「使用統計」。點這一列查看說明，依自己的意願開啟或關閉。', 'Under Me, find Usage statistics. Tap the row to review the details and choose whether to enable it.']
+        ],
+        tip: ['分享截图前，请遮住邮箱、账号 ID 和登录凭据。', '分享螢幕截圖前，請遮住電子郵件、帳號 ID 和登入憑證。', 'Hide your email, account ID and sign-in details before sharing screenshots.'],
+        action: {href: '/settings', label: ['前往账号与设置', '前往帳號與設定', 'Open Settings']},
+        related: ['appearance', 'icons', 'updates']
+      },
+      {
+        id: 'appearance', group: 'faq',
+        title: ['切换夜间模式、语言与查看条款', '切換夜間模式、語言與查看條款', 'Change theme, language or view terms'],
+        summary: ['在「我的」切换明暗，在设置里选语言。页底的站点链接默认收起。', '在「我的」切換明暗，在設定裡選語言。頁底的網站連結預設收合。', 'Change the theme from Me, choose a language in Settings and expand the footer for site links.'],
+        keywords: '外观 暗色 黑色 深色 白色 繁体 简体 English 隐私 服务条款 备案 关于 theme language terms privacy',
+        steps: [
+          ['点「我的」→「夜间模式」。回到排班页，展开方案卡，暗色下产出区域使用黑色背景。', '點「我的」→「夜間模式」。回到排班頁，展開方案卡，深色下產出區域使用黑色背景。', 'Tap Me → Dark mode. Back in Schedule, expand the plan to see the black output panel.'],
+          ['点「我的」→「账号与设置」，在「界面与交互」选择简体、繁体或英文。使用指南也会切换语言，配图为简体中文版。', '點「我的」→「帳號與設定」，在「介面與互動」選擇簡體、繁體或英文。使用指南也會切換語言，配圖為簡體中文版。', 'In Me → Account & settings, choose Simplified Chinese, Traditional Chinese or English. The guide follows your language. Screenshots show the Simplified Chinese interface.'],
+          ['滑到页面底部，点「服务条款、隐私与关于」展开链接，点相应标题查看原文。再点一次可收起。', '滑到頁面底部，點「服務條款、隱私與關於」展開連結，點相應標題查看原文。再點一次可收合。', 'At the bottom, expand Terms, privacy & about and tap the document you want. Tap the heading again to collapse it.']
+        ],
+        action: {href: '/settings', label: ['打开设置', '開啟設定', 'Open settings']},
+        related: ['schedule-popup', 'account-settings']
+      },
+      {
+        id: 'icons', group: 'faq',
+        title: ['离线图标包和预加载怎么选', '離線圖示包和預載入怎麼選', 'Offline icons and preloading'],
+        summary: ['离线包读取安装包内的图片，预加载会提前获取可能用到的在线图片。', '離線包讀取安裝包內的圖片，預載入會提前取得可能用到的線上圖片。', 'The offline pack reads bundled images. Preloading can fetch other icons ahead of time.'],
+        keywords: '图标 头像 流量 图片 预热 加载 离线 wifi 卡顿 offline icons preload',
+        steps: [
+          ['在「我的」点「离线图标包」，确认启用或停用。首次启动时选了「暂不启用」，也能在这里重新开启。', '在「我的」點「離線圖示包」，確認啟用或停用。首次啟動時選了「暫不啟用」，也能在這裡重新開啟。', 'Open Me → Offline icon pack and confirm your choice. You can turn it on here even if you declined at first launch.'],
+          ['预加载会在登录、输入、滚动和省流量状态下暂停，恢复后继续。流量有限时，建议开启离线包，关闭预加载。', '預載入會在登入、輸入、捲動和省流量狀態下暫停，恢復後繼續。流量有限時，建議開啟離線包，關閉預載入。', 'Preloading pauses during sign-in, typing, scrolling and data saver mode. To reduce data usage, enable the offline pack and turn off preloading.'],
+          ['如果干员头像都没显示，打开「账号与设置」→「资源加载」，检查「加载干员图片」是否开启。', '如果幹員頭像都沒顯示，打開「帳號與設定」→「資源載入」，檢查「載入幹員圖片」是否開啟。', 'If portraits are missing, open Account & settings and check that operator images are enabled in Resources.']
+        ],
+        tip: ['离线图标包只提供图片。打开网站、生成排班和同步账号仍需联网。', '離線圖示包只提供圖片。開啟網站、產生排班與同步帳號仍需連網。', 'Only icons are bundled. Loading the site, running a schedule and syncing still require a connection.'],
+        action: {href: '/#riic-mobile-me', label: ['打开我的', '開啟我的', 'Open Me']},
+        related: ['connection', 'skills']
+      },
+      {
+        id: 'updates', group: 'faq',
+        title: ['检查更新与覆盖安装', '檢查更新與覆蓋安裝', 'Check for updates and install an APK'],
+        summary: ['先保存正在编辑的排班，再根据提示选择刷新界面或安装新版 APK。', '先儲存正在編輯的排班，再依提示選擇重新整理介面或安裝新版 APK。', 'Save your draft before refreshing the interface or installing a new APK.'],
+        keywords: '升级 检查更新 apk 下载 安装 版本 热更新 GitHub update upgrade',
+        steps: [
+          ['在「我的」滑到「帮助与关于」。点「检查更新」，右侧数字是当前界面版本。', '在「我的」滑到「說明與關於」。點「檢查更新」，右側數字是目前介面版本。', 'Scroll to Help & information in Me. Check for updates shows your interface version. Tap it to check.'],
+          ['如提示「更新并刷新」，确认已保存排班后再点。刷新成功后回到「我的」核对版本。', '若提示「更新並重新整理」，確認已儲存排班後再點。更新成功後回到「我的」核對版本。', 'For a UI update, save the plan and choose Update and reload. Verify the new version in Me.'],
+          ['如提示「下载 APK」，按提示下载同一来源的 APK 并覆盖安装。无需卸载，也无需手动打开 .ui 文件。', '若提示「下載 APK」，依提示下載同一來源的 APK 並覆蓋安裝。無需解除安裝，也無需手動開啟 .ui 檔案。', 'For a native update, download the APK from the same release source and install it over the current app. Keep the app installed. The .ui file is handled automatically.']
+        ],
+        tip: ['安装失败时先保留旧版和本地数据。检查版本和来源，避免卸载后丢失草稿。', '安裝失敗時先保留舊版和本機資料。檢查版本和來源，避免解除安裝後遺失草稿。', 'If installation fails, keep the old app and check the version and source. Uninstalling can erase local drafts.'],
+        action: {href: '/#riic-mobile-me', label: ['打开我的', '開啟我的', 'Open Me']},
+        related: ['connection', 'icons']
+      },
+      {
+        id: 'connection', group: 'faq',
+        title: ['启动进度停住或连接失败', '啟動進度停住或連線失敗', 'Startup stalls or connection fails'],
+        summary: ['启动百分比表示页面加载进度。排班计算进度在工作台内单独显示。', '啟動百分比表示頁面載入進度。排班計算進度在工作台內單獨顯示。', 'Startup shows page load progress. Scheduling has its own status in the workspace.'],
+        keywords: '进度条 百分比 99% 启动 白屏 超时 加载 网络 断网 重试 重连 连接帮助 离线指南 離線指南 HTTP 429 500 502 503 504 loading progress offline retry',
+        steps: [
+          ['启动时先连接网站，再打开工作台。停在 99% 时，应用正在等待界面就绪。', '啟動時先連線至網站，再開啟工作台。停在 99% 時，應用程式正在等待介面就緒。', 'The app connects to the site, then opens the workspace. At 99%, it is waiting for the interface to be ready.'],
+          ['如果出现连接失败提示，检查网络，点「重新连接」。仍打不开时，点「用浏览器打开」检查网站能否访问。', '若顯示連線失敗，檢查網路並點「重新連線」。仍打不開時，點「用瀏覽器開啟」檢查網站能否存取。', 'On the error screen, check your network and tap Retry. If it still fails, try Open in browser.'],
+          ['断网时，点「连接帮助」看排查步骤，或点「离线指南」搜索图文。若只有应用打不开，检查系统 WebView 和客户端更新。请保留应用数据，以免丢失本机草稿。', '離線時，點「連線說明」看排查步驟，或點「離線指南」搜尋圖文。若只有應用程式無法開啟，檢查系統 WebView 和用戶端更新。請保留應用程式資料，以免遺失本機草稿。', 'Tap Connection help for troubleshooting or Offline guide to search the illustrated articles. If only the app fails, check Android System WebView and app updates. Keep app data to protect local drafts.']
+        ],
+        tip: ['看到 HTTP 429 时请减少重试，稍后再打开。出现 HTTP 5xx 时，等网站恢复后再试。', '看到 HTTP 429 時請減少重試，稍後再開啟。出現 HTTP 5xx 時，等網站恢復後再試。', 'For HTTP 429, wait before retrying. For HTTP 5xx, try again once the site is available.'],
+        action: {href: '/', label: ['返回工作台', '返回工作台', 'Back to workspace']},
+        related: ['updates', 'icons']
+      }
+    ];
+    const DOC_ISSUES = [
+      {
+        id: 'unexpected-operators',
+        label: ['出现未拥有干员', '出現未擁有幹員', 'Unowned operators'],
+        cause: ['当前方案可能沿用了另一份 Box。先检查选中的干员数据和角色。', '目前方案可能沿用了另一份 Box。先檢查選中的幹員資料和角色。', 'The plan may use a different Box. Check your selected roster and character.'],
+        steps: [
+          ['点排班页顶部「配置 Box 与布局」，点击顶部步骤条的「1. 干员数据」。', '點排班頁頂部「配置 Box 與佈局」，點擊頂部步驟條的「1. 幹員資料」。', 'Open Box & Layout and tap Step 1 "Operators" at the top of the wizard.'],
+          ['选用「森空岛同步」「MAA 导入」或「手动选择 Box（选好点“使用这份 Box”）」，确认后重新生成。', '選用「森空島同步」「MAA 匯入」或「手動選擇 Box（選好點「使用這份 Box」）」，確認後重新產生。', 'Choose Skland, MAA, or Manual ("Use this Box"), finish the steps, and solve again.']
+        ],
+        action: {href: '/', label: ['去配置 Box', '去配置 Box', 'Open Box setup']},
+        guide: 'first-import'
+      },
+      {
+        id: 'box-not-applied',
+        label: ['修改后结果没变', '修改後結果沒變', 'Results unchanged'],
+        cause: ['导入干员或修改布局/设置不会自动覆盖屏幕上已算好的旧方案。', '匯入幹員或修改佈局/設定不會自動覆蓋螢幕上已算好的舊方案。', 'Importing operators or editing settings does not automatically recalculate the existing schedule.'],
+        steps: [
+          ['确认「配置 Box 与布局」已走到最后一步并点底部的应用/完成按钮。', '確認「配置 Box 與佈局」已走到最後一步並點底部的套用/完成按鈕。', 'Finish all steps in Box & Layout until the confirmation button closes the wizard.'],
+          ['回到自动排班页再点一次「生成排班」即可按新数据重算。', '回到自動排班頁再點一次「產生排班」即可依新資料重算。', 'Tap Generate on Auto Schedule to recalculate with the updated roster.']
+        ],
+        action: {href: '/', label: ['回到自动排班', '回到自動排班', 'Open Auto Schedule']},
+        guide: 'faq-box'
+      },
+      {
+        id: 'saved-box',
+        label: ['从第 2 步开始', '從第 2 步開始', 'Starts at step 2'],
+        cause: ['本机已保存过一份干员 Box 时，向导默认带你直接确认第 2 步布局以节省时间。', '本機已儲存過一份幹員 Box 時，精靈預設帶你直接確認第 2 步佈局以節省時間。', 'When a saved Box exists locally, the wizard jumps to Step 2 Layout to save time.'],
+        steps: [
+          ['在配置弹窗顶部的步骤栏直接点「1. 干员数据」即可随时退回重选或修改练度。', '在配置彈窗頂部的步驟列直接點「1. 幹員資料」即可隨時退回重選或修改練度。', 'Tap "1. Operators" in the top step bar inside the setup modal to edit your Box anytime.'],
+          ['若已生成方案只想微调练度，也可点方案卡里的「调整方案 → 修改练度」。', '若已產生方案只想微調練度，也可點方案卡裡的「調整方案 → 修改練度」。', 'Or tap "Adjust plan → Edit levels" directly on an existing schedule card.']
+        ],
+        action: {href: '/', label: ['打开配置向导', '開啟配置精靈', 'Open Setup']},
+        guide: 'first-import'
+      },
+      {
+        id: 'skland-sync',
+        label: ['森空岛同步失败', '森空島同步失敗', 'Skland sync failed'],
+        cause: ['可能是网站账号登录过期、森空岛角色未选中/授权失效，或触发了短期请求限流。', '可能是網站帳號登入過期、森空島角色未選中/授權失效，或觸發了短期請求限流。', 'Your website session or Skland authorization may have expired, or requests were rate-limited.'],
+        steps: [
+          ['进入「我的 → 森空岛概览」，点角色卡右侧「管理」确认角色与授权状态，必要时重新绑定或切换官服/B服角色。', '進入「我的 → 森空島概覽」，點角色卡右側「管理」確認角色與授權狀態，必要時重新綁定或切換角色。', 'Open Me → Skland Overview, tap Manage to check your active character, or re-authorize.'],
+          ['在「练卡建议」见到同步失败条时，可先点右上角关闭或按返回键，等几秒再于页顶重试。', '在「練卡建議」見到同步失敗條時，可先點右上角關閉或按返回鍵，等幾秒再於頁頂重試。', 'Dismiss sync error banners and wait briefly before retrying instead of tapping repeatedly.']
+        ],
+        action: {href: '/skland', label: ['前往森空岛', '前往森空島', 'Open Skland']},
+        guide: 'skland-sync'
+      },
+      {
+        id: 'busy',
+        label: ['排班繁忙或失败', '排班繁忙或失敗', 'Schedule failed'],
+        cause: ['先看错误提示。服务繁忙、请求限流和配置错误的处理方式不同。', '先看錯誤提示。服務繁忙、請求限流和設定錯誤的處理方式不同。', 'Read the error first. Service load, rate limits and setup errors have different remedies.'],
+        steps: [
+          ['提示繁忙或限流时，按提示等待，有倒计时就等结束后再试一次。避免反复提交。', '提示繁忙或限流時，依提示等待，有倒數就等結束後再試一次。避免反覆提交。', 'For busy or rate-limit notices, wait until any countdown ends before retrying once. Avoid repeated submissions.'],
+          ['如果提示配置有误，按提示检查干员、设施和班次。若连接超时，检查网络后再试。', '如果提示設定有誤，依提示檢查幹員、設施和班次。若連線逾時，檢查網路後再試。', 'For setup errors, check the operators, facilities and shifts mentioned. For a timeout, check your connection before retrying.']
+        ],
+        action: {href: '/manual', label: ['前往手动排班', '前往手動排班', 'Open Manual']},
+        guide: 'shifts'
+      },
+      {
+        id: 'import-export',
+        label: ['文件或更新出错', '檔案或更新出錯', 'Files or updates'],
+        cause: ['文件格式不匹配、导出超过 8 MiB 单文件上限，或界面热更新校验失败自动触发了安全回退。', '檔案格式不符、匯出超過 8 MiB 單檔上限，或介面熱更新校驗失敗自動觸發了安全還原。', 'Unsupported file format, 8 MiB export cap, or failed UI update automatically rolled back.'],
+        steps: [
+          ['手动排班点「更多工具 → 导入排班文件」若提示选错格式，重选对应的 MAA JSON 或 Mower 文件即可；多周期导出需逐份确认保存。', '手動排班點「更多工具 → 匯入排班檔案」若提示格式錯誤，重選對應的 MAA JSON 或 Mower 檔案即可；多週期匯出需逐份確認儲存。', 'In Manual → More tools → Import, pick a valid MAA JSON or Mower file; confirm multi-cycle saves one by one.'],
+          ['若遇到热更新回退提示，原有内置界面会自动保留，也可到「我的 → 检查更新」或 GitHub Releases 覆盖安装新版 APK。', '若遇到熱更新還原提示，原有內建介面會自動保留，也可到「我的 → 檢查更新」或 GitHub Releases 覆蓋安裝新版 APK。', 'Failed UI updates roll back automatically; open Me → Check for updates or install the latest APK.']
+        ],
+        action: {href: '/manual', label: ['打开手动排班', '開啟手動排班', 'Open Manual']},
+        guide: 'maa-import'
+      }
+    ];
+    const DOC_SLUG_MAP = {
+      'first-import': 'first-import', 'skland-sync': 'skland-sync', 'maa-import': 'maa-import',
+      'export-maa': 'maa-import', 'video-tutorials': 'first-import', 'first-schedule': 'first-schedule',
+      'manual-schedule': 'manual-schedule', shifts: 'shifts', drones: 'shifts', fiammetta: 'shifts',
+      dormitories: 'manual-schedule', operators: 'first-import', 'account-health': 'tools',
+      'training-plan': 'tools', 'gacha-analysis': 'gacha-analysis', assistant: 'tools',
+      'faq-filler': 'shifts', 'account-login': 'account-settings', 'account-data': 'account-settings',
+      credits: 'account-settings', tools: 'tools', 'account-settings': 'account-settings',
+      'faq-box': 'faq-box'
+    };
+    const DOC_ISSUE_MAP = {
+      faq: 'unexpected-operators', 'faq-box': 'unexpected-operators',
+      'unexpected-operators': 'unexpected-operators',
+      'faq-box-not-applied': 'box-not-applied', 'box-not-applied': 'box-not-applied',
+      'faq-saved-box': 'saved-box', 'saved-box': 'saved-box',
+      'faq-sync': 'skland-sync', 'skland-sync': 'skland-sync',
+      'faq-busy': 'busy', busy: 'busy', 'import-export': 'import-export'
+    };
+    // Only website articles have their own HTTP route. All Android-specific
+    // articles share /docs so a WebView reload never requests a missing page.
+    const webArticles = new Set(['first-import','skland-sync','maa-import','first-schedule',
+      'manual-schedule','shifts','gacha-analysis','faq-box']);
+    const guideScreens = {
+      'first-import': [['home', 8], ['setup', 13]],
+      'first-schedule': [['home', 6], ['collapsed', 17, 78], ['collapsed', 32, 75]],
+      'room-products': [['rooms', 38, 25], ['recipe', 57, 50], ['orders', 34, 30]],
+      'sample-plan': [['sidebar', 91, 30], ['sample', 74, 32], ['collapsed', 25]],
+      'production': [['collapsed', 17, 80], ['production', 32], ['details', 23]],
+      'save-image': [['settings', 36, 77], ['collapsed', 40, 76], ['save-image', 93, 83]],
+      'shifts': [['collapsed', 28], ['production', 59, 20], ['production', 59, 75]],
+      'skland-sync': [['profile', 31]],
+      'maa-import': [['setup', 13], ['manual', 46]],
+      'manual-schedule': [['manual', 50], ['slots', 15, 72], ['dorms', 29], ['poster', 61, 76]],
+      tools: [['sidebar', 43]],
+      'gacha-analysis': [['profile', 31]],
+      'account-settings': [['login', 60], ['profile', 9], ['updates', 60]],
+      'schedule-popup': [['settings', 11, 79], ['notice', 13, 79], ['collapsed', 19, 78]],
+      'icons': [['updates', 40, 62]],
+      'appearance': [['profile', 61, 78], ['dark', 57, 76], ['links', 73]],
+      'faq-box': [null, ['setup', 9], ['profile', 31]],
+      'updates': [['updates', 83]],
+      'connection': [['loading', 63, 70], ['offline', 63], ['connect-help', 50]],
+      'recruitment': [['sidebar', 43], ['recruitment', 62]],
+      'skills': [['skills', 12], ['filters', 33]]
+    };
+    return { DOC_GROUPS, DOC_ARTICLES, DOC_ISSUES, DOC_SLUG_MAP, DOC_ISSUE_MAP, webArticles, guideScreens };
+  }
   function closeGuideImage() {
     if (!zoomView) return false;
     const viewer = zoomView;
@@ -1465,17 +1495,14 @@
     img.style.objectPosition = 'center ' + position + '%';
     img.onerror = () => button.remove();
     const night = root.classList.contains('dark') && file !== 'sample' && file !== 'dark';
-    img.src = '/.riic-mobile/guide/' + file + (night ? '-night' : '') + '.png';
+    const base = localGuide ? 'file:///android_asset/guide/' : '/.riic-mobile/guide/';
+    img.src = base + file + (night ? '-night' : '') + '.png';
     button.onclick = () => {
       if (img.naturalWidth) viewGuideImage(img.src, caption, position, horizontal);
     };
     item.classList.add('rm-illustrated');
     item.append(button);
   }
-  let profileGuide = false;
-  let docsRendered = false, docsLocale = -1, docsSlug = '', docsQuery = '', docsHistory = [];
-  let docsIssue = '', docsIssueUserPicked = false, autoIssue = true;
-  const docsOpenGroups = new Set();
   // Reading from Me keeps the live workbench and unsaved editor mounted.
   // A real /docs deep link still has independent URL and Back behavior.
   function openProfileGuide() {
@@ -1548,7 +1575,7 @@
     }
   }
   function setDocsUrl(slug, issue) {
-    if (profileGuide) return;
+    if (localGuide || profileGuide) return;
     try {
       const nextUrl = slug ? (webArticles.has(slug) ? '/docs/' + slug : '/docs?guide=' + encodeURIComponent(slug))
         : issue ? '/docs/faq?issue=' + encodeURIComponent(issue) : '/docs';
@@ -1595,12 +1622,6 @@
     }
     return false;
   }
-  docsHomeBtn.onclick = () => {
-    docsIssue = '';
-    docsQuery = '';
-    docsIssueUserPicked = false;
-    openDoc('', false);
-  };
   function guideSearchText(text) {
     return text.normalize('NFKC').toLowerCase().replace(/[「」『』“”‘’"]/g, '');
   }
@@ -1610,12 +1631,14 @@
       let score = 0;
       if (terms.length) {
         const title = guideSearchText(item.title[L]);
+        const translated = guideSearchText(item.title.join(' '));
         const summary = guideSearchText(item.summary[L]);
         const keywords = guideSearchText(item.keywords);
         const detail = guideSearchText([item.tip?.[L], ...item.steps.map(step => step[L])].join(' '));
         for (const term of terms) {
           if (title.includes(term)) score += 8;
           else if (keywords.includes(term)) score += 4;
+          else if (translated.includes(term)) score += 3;
           else if (summary.includes(term)) score += 2;
           else if (detail.includes(term)) score++;
           else { score = -1; break; }
@@ -1648,7 +1671,8 @@
     docsLocale = L;
     docsRendered = true;
     const article = docsSlug && DOC_ARTICLES.find(item => item.id === docsSlug);
-    docsTitle.textContent = article ? DOC_GROUPS.find(g => g.id === article.group).title[L] : t('使用指南', '使用指南', 'User Guide');
+    docsTitle.textContent = article ? DOC_GROUPS.find(g => g.id === article.group).title[L]
+      : localGuide ? t('离线指南', '離線指南', 'Offline guide') : t('使用指南', '使用指南', 'User Guide');
     const totalLabel = find('#rm-docs-total', docsHeader);
     totalLabel.hidden = !!article;
     totalLabel.textContent = DOC_ARTICLES.length + t(' 篇图解', ' 篇圖解', ' guides');
@@ -1687,7 +1711,7 @@
         wrap.append(tip);
       }
 
-      if (article.action) {
+      if (article.action && !localGuide) {
         const cta = document.createElement('a');
         cta.className = 'rm-doc-cta';
         guideAction(cta, article.action.href);
@@ -1767,9 +1791,10 @@
         hero.type = 'button';
         hero.className = 'rm-doc-hero';
         hero.innerHTML = '<div><small></small><strong></strong></div>' + icon('arrow');
-        find('small', hero).textContent = t('新手图解', '新手圖解', 'Illustrated guide');
-        find('strong', hero).textContent = DOC_ARTICLES[0].title[L];
-        hero.onclick = () => openDoc('first-import');
+        const featured = localGuide ? DOC_ARTICLES.find(item => item.id === 'connection') : DOC_ARTICLES[0];
+        find('small', hero).textContent = localGuide ? t('连接帮助', '連線說明', 'Connection help') : t('新手图解', '新手圖解', 'Illustrated guide');
+        find('strong', hero).textContent = featured.title[L];
+        hero.onclick = () => openDoc(featured.id);
         const shortcuts = document.createElement('div');
         shortcuts.className = 'rm-doc-shortcuts';
         for (const [slug, symbol, label] of [
@@ -1834,7 +1859,7 @@
             ol.append(li);
           });
           const actions = find('.rm-doc-sol-actions', sol);
-          if (activeIssue.action) {
+          if (activeIssue.action && !localGuide) {
             const go = document.createElement('a');
             go.className = 'rm-doc-cta';
             guideAction(go, activeIssue.action.href);
@@ -1911,6 +1936,7 @@
         empty.textContent = t('没有找到匹配的指南，试试搜「森空岛」「MAA」「宿舍」或「更新」。', '沒有找到符合的指南，試試搜「森空島」「MAA」「宿舍」或「更新」。', 'No matching guides. Try "Skland", "MAA", "dorm", or "update".');
         listHost.append(empty);
       }
+      if (localGuide) return;
       const foot = document.createElement('footer');
       foot.className = 'rm-doc-foot';
       for (const [href, cn, tw, en] of [

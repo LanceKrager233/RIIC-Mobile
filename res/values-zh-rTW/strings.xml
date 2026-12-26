@@ -20,6 +20,9 @@
     <string name="retry">重新連線</string>
     <string name="browser">用瀏覽器開啟</string>
     <string name="connection_help">連線說明</string>
+    <string name="guide_open">離線指南</string>
+    <string name="guide_close">返回連線頁</string>
+    <string name="guide_error">離線指南無法開啟，仍可查看連線說明。</string>
     <string name="connection_steps">1. 檢查網路，恢復連線後點「重新連線」。\n\n2. 仍無法開啟時，點「用瀏覽器開啟」。如果瀏覽器也無法存取，請稍後重試。\n\n3. 如果只有應用程式無法開啟，請檢查 Android 系統 WebView 和用戶端是否有更新。保留應用程式資料，以免遺失本機草稿。</string>
     <string name="unavailable">找不到可開啟此連結的應用程式</string>
     <string name="picker_error">無法開啟檔案選擇器</string>

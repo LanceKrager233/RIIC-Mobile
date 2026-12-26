@@ -20,6 +20,9 @@
     <string name="retry">重新连接</string>
     <string name="browser">用浏览器打开</string>
     <string name="connection_help">连接帮助</string>
+    <string name="guide_open">离线指南</string>
+    <string name="guide_close">返回连接页</string>
+    <string name="guide_error">离线指南无法打开，仍可查看连接帮助。</string>
     <string name="connection_steps">1. 检查网络，恢复连接后点「重新连接」。\n\n2. 仍打不开时，点「用浏览器打开」。如果浏览器也无法访问，请稍后重试。\n\n3. 如果只有应用打不开，请检查 Android 系统 WebView 和客户端是否有更新。保留应用数据，以免丢失本机草稿。</string>
     <string name="unavailable">未找到能打开此链接的应用</string>
     <string name="picker_error">无法打开文件选择器</string>

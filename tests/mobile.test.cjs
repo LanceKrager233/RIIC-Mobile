@@ -15,7 +15,7 @@ function parseAttrs(raw) {
   return attrs;
 }
 
-function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "zh-CN", workbenchArea = "", settings = null, preloadPref = null, savedIcons = null, saveData = false, offlineStatus = "off", popupPref = null, storageReadOnly = false, arrange = null } = {}) {
+function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "zh-CN", workbenchArea = "", settings = null, preloadPref = null, savedIcons = null, saveData = false, offlineStatus = "off", popupPref = null, storageReadOnly = false, arrange = null, localGuide = false, documentUrl = "" } = {}) {
   const listeners = new Map();
   const addListener = (target, type, fn) => {
     let map = listeners.get(target);
@@ -442,7 +442,8 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
   const historyCalls = [];
   const locationCalls = [];
   const loc = {
-    origin: "https://riic.autos",
+    href: documentUrl || "https://riic.autos" + pathname + search + hash,
+    origin: documentUrl ? new URL(documentUrl).origin : "https://riic.autos",
     pathname,
     search,
     hash,
@@ -545,7 +546,7 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
   });
 
   const fn = mobileScript.runInContext(ctx);
-  fn("/* css */", false, "1.5.1", "1.5.1", "off", offlineStatus);
+  fn("/* css */", false, "1.5.1", "1.5.1", "off", offlineStatus, localGuide);
   const api = windowObj[Symbol.for("riic.mobile.ui")];
   return {
     api, docEl, body, loc, history, storageData, loadedImages, historyCalls, locationCalls, observers,
@@ -559,6 +560,61 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
     flushTimers: (ms = 260) => new Promise(r => setTimeout(r, ms))
   };
 }
+
+test("offline guide only runs in its own document without a workbench or external navigation", t => {
+  const documentUrl = "file:///android_asset/offline-guide.html";
+  for (const [url, localGuide] of [[documentUrl, false], ["file:///android_asset/other.html", true],
+    ["https://riic.autos/docs", true], ["https://example.org/docs", false], ["https://example.org/docs", true]]) {
+    const h = createDomHarness(t, { documentUrl: url, localGuide });
+    assert.equal(h.api, undefined, url);
+    assert.equal(h.body.querySelector("#rm"), null);
+  }
+  const h = createDomHarness(t, { documentUrl, localGuide: true, storageReadOnly: true });
+  const root = h.body.querySelector("#rm-docs");
+  assert.equal(root.hidden, false);
+  assert.equal(root.querySelector("#rm-docs-title").textContent, "离线指南");
+  assert.equal(h.body.querySelector("#rm-nav"), null);
+  assert.equal(h.body.querySelector("#rm-profile"), null);
+  assert.deepEqual(Object.keys(h.api), ["back"]);
+  assert.equal(root.querySelector("a"), null);
+  root.querySelector(".rm-doc-hero").click();
+  assert.match(root.querySelector(".rm-doc-steps").textContent, /连接帮助/);
+  assert.equal(h.api.back(), true);
+  for (const dark of [false, true]) {
+    h.docEl.classList.toggle("dark", dark);
+    const items = () => root.querySelectorAll(".rm-doc-acc .rm-doc-item");
+    assert.equal(items().length, 21);
+    for (let i = 0; i < items().length; i++) {
+      items()[i].click();
+      const shots = root.querySelectorAll(".rm-guide-image img");
+      assert.ok(shots.length > 0);
+      for (const shot of shots) {
+        assert.ok(shot.src.startsWith("file:///android_asset/guide/"));
+        const name = shot.src.split("/").pop();
+        assert.match(name, /^[a-z][a-z0-9-]+\.png$/);
+        assert.ok(readFileSync(join(__dirname, "../assets/guide", name)).length > 0);
+      }
+      assert.equal(root.querySelector("a"), null);
+      assert.equal(h.api.back(), true);
+    }
+  }
+  const input = root.querySelector(".rm-doc-search input");
+  input.value = "作战记录";
+  input.dispatchEvent({ type: "input" });
+  root.querySelector(".rm-doc-item").click();
+  const image = root.querySelector(".rm-guide-image img");
+  image.naturalWidth = 720;
+  image.parentElement.click();
+  assert.ok(h.body.querySelector("dialog.rm-guide-viewer[open]"));
+  assert.equal(h.api.back(), true);
+  assert.equal(h.api.back(), true);
+  assert.equal(root.querySelector(".rm-doc-search input").value, "作战记录");
+  assert.equal(h.api.back(), true);
+  assert.equal(h.api.back(), false);
+  assert.equal(h.historyCalls.length, 0);
+  assert.equal(h.locationCalls.length, 0);
+  assert.equal(h.loadedImages.length, 0);
+});
 
 test("standalone /docs renders collapsed accordions, symptom picker, search, i18n, and layered back", t => {
   const h = createDomHarness(t, { pathname: "/docs" });
@@ -780,6 +836,7 @@ test("guide search prioritizes titles, handles phone punctuation and returns to 
   for (const [query, slug] of [
     ["ＰＮＧ", "save-image"], ["下载图片", "save-image"],
     ["制造站配方", "room-products"], ["等待排班", "room-products"], ["开采协力", "room-products"],
+    ["recipe", "room-products"], ["製造站配方", "room-products"], ["离线指南", "connection"],
     ["关闭排班已生成弹窗", "schedule-popup"], ["排班弹窗", "schedule-popup"],
     ["HTTP 429", "connection"], ["99％", "connection"]
   ]) {

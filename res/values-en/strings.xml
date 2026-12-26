@@ -20,6 +20,9 @@
     <string name="retry">Retry</string>
     <string name="browser">Open in browser</string>
     <string name="connection_help">Connection help</string>
+    <string name="guide_open">Offline guide</string>
+    <string name="guide_close">Back to start</string>
+    <string name="guide_error">The offline guide could not open. Connection help is still available.</string>
     <string name="connection_steps">1. Check your network, then tap Retry.\n\n2. If the site still does not load, tap Open in browser. If the browser cannot reach it either, try again later.\n\n3. If only the app fails, check for updates to Android System WebView and the app. Keep your app data to protect local drafts.</string>
     <string name="unavailable">No app can open this link.</string>
     <string name="picker_error">Could not open the file picker.</string>

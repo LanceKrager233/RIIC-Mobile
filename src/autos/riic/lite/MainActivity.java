@@ -37,6 +37,7 @@ public final class MainActivity extends Activity {
     private ProgressBar progress;
     private TextView percentage;
     private AlertDialog connectionHelp;
+    private WebView guide;
     private Documents files;
     private MobileUpdates updates;
     private UsageReporting usage;
@@ -95,6 +96,7 @@ public final class MainActivity extends Activity {
             else prepareAssets(1);
         });
         findViewById(R.id.browser).setOnClickListener(v -> openOutside(Uri.parse(START)));
+        findViewById(R.id.guide_open).setOnClickListener(v -> openGuide());
         findViewById(R.id.connection_help).setOnClickListener(v -> {
             if (connectionHelp != null || isFinishing()) return;
             connectionHelp = newPrompt().setTitle(R.string.connection_help)
@@ -278,6 +280,7 @@ public final class MainActivity extends Activity {
     }
 
     private void startTerminal() {
+        closeGuide();
         navigation++;
         pageReady = false;
         openingWorkspace = false;
@@ -303,6 +306,7 @@ public final class MainActivity extends Activity {
         web.stopLoading();
         applyBarTheme(coverDark);
         ((TextView) findViewById(R.id.failure)).setText(getString(message, arguments));
+        findViewById(R.id.guide_open).setVisibility(mobileScript == null ? View.GONE : View.VISIBLE);
         showCover(true);
         if (updates.applying()) updates.trialFinished(false);
     }
@@ -533,7 +537,82 @@ public final class MainActivity extends Activity {
         files.result(code, result == RESULT_OK ? data : null);
     }
 
+    // This reader has no network, file picker, downloads, web messages or
+    // account handlers. Only the APK's own guide and screenshots are used.
+    @SuppressLint("SetJavaScriptEnabled")
+    private void openGuide() {
+        if (!failed || guide != null || mobileScript == null || isFinishing()) return;
+        android.view.ViewGroup root = findViewById(R.id.root);
+        View panel = getLayoutInflater().inflate(R.layout.guide, root, false);
+        WebView viewer = panel.findViewById(R.id.guide_view);
+        guide = viewer;
+        panel.findViewById(R.id.guide_close).setOnClickListener(v -> closeGuide());
+        panel.findViewById(R.id.guide_retry).setOnClickListener(v -> startTerminal());
+        viewer.setBackgroundColor(getColor(R.color.plate));
+        WebSettings settings = viewer.getSettings();
+        settings.setBlockNetworkLoads(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setDomStorageEnabled(false);
+        settings.setJavaScriptEnabled(true);
+        final String url = "file:///android_asset/offline-guide.html";
+        viewer.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return true;
+            }
+
+            @Override public void onPageFinished(WebView view, String loaded) {
+                if (guide != view || isDestroyed()) return;
+                if (!url.equals(loaded) || !url.equals(view.getUrl())) {
+                    guideError(view);
+                    return;
+                }
+                String language = getResources().getConfiguration().getLocales().get(0).toLanguageTag();
+                String setup = "document.documentElement.lang=" + org.json.JSONObject.quote(language)
+                        + ";document.documentElement.classList.toggle('dark'," + coverDark + ");";
+                view.evaluateJavascript(setup + mobileScript + "false," + version + "," + version +
+                        ",'unavailable','off',true)", ready -> {
+                    if (!"true".equals(ready)) guideError(view);
+                });
+            }
+
+            @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) guideError(view);
+            }
+        });
+        cover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        root.addView(panel);
+        viewer.requestFocus();
+        viewer.loadUrl(url);
+    }
+
+    private void guideError(WebView viewer) {
+        viewer.post(() -> {
+            if (guide != viewer || isDestroyed()) return;
+            closeGuide();
+            Toast.makeText(this, R.string.guide_error, Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private void closeGuide() {
+        if (guide == null) return;
+        WebView viewer = guide;
+        guide = null;
+        android.view.ViewGroup panel = (android.view.ViewGroup) viewer.getParent();
+        panel.removeView(viewer);
+        ((android.view.ViewGroup) panel.getParent()).removeView(panel);
+        viewer.destroy();
+        cover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+    }
+
     private void goBack() {
+        if (guide != null) {
+            WebView viewer = guide;
+            viewer.evaluateJavascript(MOBILE + "?.back()", handled -> {
+                if (guide == viewer && !"true".equals(handled)) closeGuide();
+            });
+            return;
+        }
         if (failed || !trusted(web.getUrl())) { finish(); return; }
         // Close only the active UI layer. Escape can cancel a running schedule.
         web.evaluateJavascript(MOBILE + "?.back()", handled -> {
@@ -586,6 +665,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        closeGuide();
         if (connectionHelp != null) connectionHelp.dismiss();
         usage.close();
         offlineIcons.close();

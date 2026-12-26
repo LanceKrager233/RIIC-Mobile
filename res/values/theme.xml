@@ -7,6 +7,7 @@
     <color name="muted">#51575D</color>
     <bool name="light_bars">true</bool>
     <color name="signal">#FFD429</color>
+    <color name="ink_on_signal">#16181C</color>
     <color name="track">#E2E4E7</color>
     <style name="TerminalBase" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/plate</item>
