@@ -498,7 +498,8 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
     addEventListener: (t, fn) => addListener(windowObj, t, fn),
     dispatchEvent: ev => dispatch(windowObj, ev),
     matchMedia: () => ({ matches: true }),
-    requestAnimationFrame: cb => { cb(); return 1; },
+    // No frame is pending once this synchronous callback has completed.
+    requestAnimationFrame: cb => { cb(); return 0; },
     cancelAnimationFrame() {},
     setTimeout: safeSetTimeout,
     clearTimeout: safeClearTimeout,
@@ -1118,7 +1119,7 @@ test("account rotation keeps focus in view and only form changes reset scrolling
       dialog.setAttribute("data-slot", "dialog-content");
       dialog.setAttribute("data-website-account-dialog", "");
       dialog.innerHTML = '<div data-auth-wizard="" data-auth-step="details"><form>' +
-        '<div data-yeye-scroll="auto"><input type="email"></div>' +
+        '<div data-yeye-scroll="auto"><input type="email" placeholder="name@example.com"></div>' +
         '<button data-auth-action="secondary"><span>创建账号</span></button>' +
         '<button data-auth-action="primary">登录</button></form></div>';
       body.append(dialog, createElement("input"));
@@ -1128,6 +1129,7 @@ test("account rotation keeps focus in view and only form changes reset scrolling
   const wizard = dialog.querySelector("[data-auth-wizard]");
   const fields = wizard.querySelector("[data-yeye-scroll]");
   const email = fields.querySelector("input");
+  assert.equal(email.getAttribute("placeholder"), "输入邮箱");
   const other = h.body.querySelectorAll("input").find(node => !dialog.contains(node));
   const scrolled = [];
   email.scrollIntoView = options => scrolled.push(options.block);
@@ -1150,6 +1152,36 @@ test("account rotation keeps focus in view and only form changes reset scrolling
   dialog.remove();
   h.resizeWithFocus(email);
   assert.deepEqual(scrolled, ["center"]);
+});
+
+test("account hints adapt to language or form changes without editing the address or other fields", t => {
+  const h = createDomHarness(t, {
+    workbenchArea: "calculator", lang: "zh-TW",
+    arrange({ body, createElement }) {
+      const dialog = createElement("div");
+      dialog.setAttribute("data-slot", "dialog-content");
+      dialog.setAttribute("data-website-account-dialog", "");
+      dialog.innerHTML = '<form><input type="email" placeholder="name@example.com" autocomplete="email"></form>';
+      body.append(dialog);
+    }
+  });
+  const form = h.body.querySelector("[data-website-account-dialog] form");
+  const email = form.querySelector("input");
+  assert.equal(email.getAttribute("placeholder"), "輸入電子郵件");
+  email.value = "demo@example.com";
+  h.docEl.lang = "en";
+  const observer = h.observers[h.observers.length - 2];
+  observer.cb([{ type: "attributes", target: h.docEl, attributeName: "lang" }]);
+  assert.equal(email.getAttribute("placeholder"), "Email address");
+  assert.equal(email.value, "demo@example.com");
+  assert.equal(email.getAttribute("autocomplete"), "email");
+  form.innerHTML = '<input type="email" placeholder="name@example.com">';
+  const replace = () => observer.cb([{ type: "childList", target: form, addedNodes: [form.querySelector("input")], removedNodes: [] }]);
+  replace();
+  assert.equal(form.querySelector("input").getAttribute("placeholder"), "Email address");
+  form.innerHTML = '<input type="email" placeholder="Alternate email">';
+  replace();
+  assert.equal(form.querySelector("input").getAttribute("placeholder"), "Alternate email");
 });
 
 test("image warmup pauses during login, typing and data saver, then resumes on the corresponding event", async t => {

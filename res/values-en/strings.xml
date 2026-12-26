@@ -35,7 +35,7 @@
     <string name="album_hint">%1$s album</string>
     <string name="album_save">Save to gallery</string>
     <string name="image_folder">Choose folder</string>
-    <string name="album_saved">Saved to the RIIC album</string>
+    <string name="album_saved">Saved to gallery</string>
     <string name="album_failed">Could not save to gallery</string>
     <string name="album_retry">Retry saving to gallery</string>
     <string name="save_error">Could not save. Retry or export in a browser.</string>

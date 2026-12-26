@@ -4,14 +4,18 @@
     <LinearLayout android:orientation="vertical" android:paddingHorizontal="20dp"
         android:paddingTop="20dp" android:paddingBottom="8dp"
         android:layout_width="match_parent" android:layout_height="wrap_content">
-        <TextView android:id="@+id/image_title" android:text="@string/image_destination"
-            android:textStyle="bold" android:textSize="19sp" android:breakStrategy="balanced"
-            android:textColor="?android:attr/textColorPrimary"
-            android:layout_width="match_parent" android:layout_height="wrap_content"/>
-        <TextView android:id="@+id/image_name" android:textSize="14sp"
-            android:maxLines="1" android:ellipsize="middle" android:layout_marginTop="5dp"
-            android:textColor="?android:attr/textColorSecondary"
-            android:layout_width="match_parent" android:layout_height="wrap_content"/>
+        <LinearLayout android:id="@+id/image_heading" android:orientation="vertical"
+            android:baselineAligned="false" android:gravity="center_vertical"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+            <TextView android:id="@+id/image_title" android:text="@string/image_destination"
+                android:textStyle="bold" android:textSize="19sp" android:breakStrategy="balanced"
+                android:textColor="?android:attr/textColorPrimary"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+            <TextView android:id="@+id/image_name" android:textSize="14sp"
+                android:maxLines="1" android:ellipsize="middle" android:layout_marginTop="5dp"
+                android:textColor="?android:attr/textColorSecondary"
+                android:layout_width="match_parent" android:layout_height="wrap_content"/>
+        </LinearLayout>
         <Button android:id="@+id/image_album" android:text="@string/album_save"
             android:textAllCaps="false" android:textStyle="bold" android:textSize="16sp"
             android:textColor="@color/ink_on_signal" android:background="@drawable/album_button"
@@ -21,16 +25,20 @@
             android:textSize="13sp" android:gravity="center" android:layout_marginTop="6dp"
             android:textColor="?android:attr/textColorSecondary"
             android:layout_width="match_parent" android:layout_height="wrap_content"/>
-        <Button android:id="@+id/image_folder" android:text="@string/image_folder"
-            style="?android:attr/borderlessButtonStyle" android:textAllCaps="false"
-            android:textColor="?android:attr/textColorPrimary" android:textSize="15sp"
-            android:minHeight="50dp" android:layout_marginTop="6dp"
-            android:layout_width="match_parent" android:layout_height="wrap_content"/>
-        <View android:background="?android:attr/listDivider"
-            android:layout_width="match_parent" android:layout_height="1dp"/>
-        <Button android:id="@+id/image_cancel" android:text="@android:string/cancel"
-            style="?android:attr/borderlessButtonStyle" android:textAllCaps="false"
-            android:textColor="?android:attr/textColorSecondary" android:textSize="15sp"
-            android:minHeight="48dp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+        <LinearLayout android:id="@+id/image_options" android:orientation="vertical"
+            android:baselineAligned="false" android:gravity="center_vertical"
+            android:layout_marginTop="6dp" android:showDividers="middle"
+            android:divider="?android:attr/listDivider"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+            <Button android:id="@+id/image_folder" android:text="@string/image_folder"
+                style="?android:attr/borderlessButtonStyle" android:textAllCaps="false"
+                android:textColor="?android:attr/textColorPrimary" android:textSize="15sp"
+                android:minHeight="50dp"
+                android:layout_width="match_parent" android:layout_height="wrap_content"/>
+            <Button android:id="@+id/image_cancel" android:text="@android:string/cancel"
+                style="?android:attr/borderlessButtonStyle" android:textAllCaps="false"
+                android:textColor="?android:attr/textColorSecondary" android:textSize="15sp"
+                android:minHeight="48dp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

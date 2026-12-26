@@ -2048,8 +2048,20 @@
       }
     });
   });
+  const emailHints = ['输入邮箱', '輸入電子郵件', 'Email address'];
+  function localizeEmailHint(dialog) {
+    const email = find('input[type="email"]', dialog);
+    if (!email) return;
+    const old = email.getAttribute('placeholder');
+    const hint = emailHints[lang()];
+    if (old !== hint && (old === 'name@example.com' || emailHints.includes(old))) {
+      email.setAttribute('placeholder', hint);
+    }
+  }
   function brandAccountDialog(dialog) {
-    if (!dialog || find('.rm-auth-brand', dialog)) return;
+    if (!dialog) return;
+    localizeEmailHint(dialog);
+    if (find('.rm-auth-brand', dialog)) return;
     const brand = document.createElement('div');
     brand.className = 'rm-auth-brand';
     brand.setAttribute('aria-hidden','true');
@@ -3138,6 +3150,10 @@
     let needImages = false;
     for (let i = 0; i < records.length; i++) {
       const record = records[i];
+      // The account dialog may replace the email field without reopening.
+      if (loginDialog && record.type === 'childList' && record.addedNodes.length && loginDialog.contains(record.target)) {
+        localizeEmailHint(loginDialog);
+      }
       if (page === 'docs' && record.target !== document.body && record.target !== root &&
           record.target !== observedPage && !record.target.matches?.('[data-workbench-shell]')) {
         continue;

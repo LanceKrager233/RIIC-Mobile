@@ -3,13 +3,16 @@ package autos.riic.lite;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.util.Base64;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient.FileChooserParams;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -142,6 +145,11 @@ final class Documents {
             ((TextView) panel.findViewById(R.id.image_album)).setText(R.string.album_retry);
             panel.findViewById(R.id.image_hint).setVisibility(View.GONE);
         }
+        fitImageDestination(panel, file.albumFailed);
+        // Reflow after the window has resized. A request made during layout can leave
+        // the dialog stuck at its former height when returning to portrait.
+        panel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
+                v.post(() -> fitImageDestination(v, file.albumFailed)));
         AlertDialog dialog = builder.setView(panel).create();
         chooser = dialog;
         dialog.setOnCancelListener(ignored -> {
@@ -160,6 +168,28 @@ final class Documents {
         panel.findViewById(R.id.image_album).setOnClickListener(select);
         panel.findViewById(R.id.image_folder).setOnClickListener(select);
         dialog.show();
+    }
+
+    // The activity handles rotation in place. Keep the same queued image and dialog.
+    private static void fitImageDestination(View panel, boolean failed) {
+        Configuration screen = panel.getResources().getConfiguration();
+        boolean wide = screen.screenWidthDp >= 480 && screen.screenHeightDp < 440;
+        LinearLayout options = panel.findViewById(R.id.image_options);
+        if (wide == (options.getOrientation() == LinearLayout.HORIZONTAL)) return;
+        LinearLayout heading = panel.findViewById(R.id.image_heading);
+        TextView name = panel.findViewById(R.id.image_name);
+        boolean inline = wide && !failed;
+        heading.setOrientation(inline ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        name.setGravity(inline ? Gravity.END : Gravity.START);
+        name.setPaddingRelative(inline ? Math.round(12 * screen.densityDpi / 160f) : 0, 0, 0, 0);
+        options.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        for (int id : new int[]{R.id.image_folder, R.id.image_cancel}) {
+            View button = options.findViewById(id);
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) button.getLayoutParams();
+            params.width = wide ? 0 : LinearLayout.LayoutParams.MATCH_PARENT;
+            params.weight = wide ? (id == R.id.image_folder ? 2f : 1f) : 0f;
+            button.setLayoutParams(params);
+        }
     }
 
     private void chooseFile(Export file) {
