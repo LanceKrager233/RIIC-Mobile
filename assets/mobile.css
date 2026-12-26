@@ -3938,6 +3938,8 @@ html:has(.rm-guide-viewer[open]) #rm-docs { overflow: hidden; }
   background: var(--rm-paper); border: 1px solid var(--rm-line); border-left: 4px solid var(--rm-accent);
 }
 .rm-doc-tip svg { width: 19px; height: 19px; flex: none; margin-top: 2px; color: var(--rm-muted); }
+.rm-doc-tip.rm-illustrated { display: grid; grid-template-columns: 19px minmax(0, 1fr); }
+.rm-doc-tip .rm-guide-image svg { margin: 0; color: inherit; }
 .rm-doc-tip > div { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .rm-doc-tip strong { font-size: .875rem; font-weight: 700; color: var(--rm-text); }
 .rm-doc-tip p { margin: 0; font-size: .875rem; line-height: 1.6; color: var(--rm-muted); overflow-wrap: anywhere; }

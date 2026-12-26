@@ -1113,16 +1113,16 @@
       },
       {
         id: 'save-image', group: 'schedule',
-        title: ['把排班 PNG 长图保存到相册', '將排班 PNG 長圖儲存到相簿', 'Save a shift to your gallery as a PNG'],
-        summary: ['选好班次，保存到「基建排班」相册或自己选择的文件夹。', '選好班次，儲存到「基建排班」相簿或自選資料夾。', 'Export a shift as a PNG to the RIIC album or a folder you choose.'],
-        keywords: '导出图片 保存图片 存到相册 基建排班 排班图 保存到相册 相簿 图库 图库里找不到 图片在哪 保存排班 导出长图 下载图片 文件 保存位置 保存在哪 找不到 相册 截图 图片导出 一班 全部班次 png export download save gallery album photos Pictures/RIIC',
+        title: ['把排班图保存到相册', '將排班圖儲存到相簿', 'Save a shift to your gallery'],
+        summary: ['每个班次可以保存为一张 PNG 长图。', '每個班次都能存成一張 PNG 長圖。', 'Save each shift as a single PNG image.'],
+        keywords: '维护中 維護中 under maintenance 导出图片 保存图片 存到相册 基建排班 排班图 保存到相册 相簿 图库 图库里找不到 图片在哪 保存排班 导出长图 下载图片 文件 保存位置 保存在哪 找不到 相册 截图 图片导出 一班 全部班次 png export download save gallery album photos Pictures/RIIC',
         steps: [
-          ['打开「我的」→「排班与导出」，确认「导出图片范围」选了「一班」。如按钮显示「维护中」，也可在这里切回「一班」。', '開啟「我的」→「排班與匯出」，確認「匯出圖片範圍」選了「一班」。若按鈕顯示「維護中」，也可在這裡切回「一班」。', 'In Me → Schedule & export, select One shift for image export. This also works if the all-shifts option is under maintenance.'],
-          ['回到「自动排班」，选中要保存的班次，点「导出图片」。等长图生成后，会出现保存窗口。', '回到「自動排班」，選擇要儲存的班次，點「匯出圖片」。等長圖產生後，會出現儲存視窗。', 'In Auto, select a shift and tap Export image. Wait for the save options to appear.'],
-          ['安卓 10 及以上，点「保存到相册」。保存成功后，在手机相册中打开「基建排班」，就能看到「第 1 班排班图」等图片。', '安卓 10 以上，點「儲存到相簿」。儲存成功後，在手機相簿中開啟「基建排班」，就能看到「第 1 班排班圖」等圖片。', 'On Android 10 or later, tap Save to gallery. Open the RIIC album in your gallery to find the shift image.'],
-          ['想自己命名或保存到「下载」时，改点「选择文件夹」，在系统窗口确认文件名，再点「保存」。安卓 8 和 9 会直接打开系统窗口，可选「图片」文件夹。', '想自己命名或儲存到「下載」時，改點「選擇資料夾」，在系統視窗確認檔名，再點「儲存」。安卓 8 和 9 會直接開啟系統視窗，可選「圖片」資料夾。', 'To rename the image or save it to Downloads, tap Choose folder instead, confirm the name, then tap Save. On Android 8 and 9, the picker opens directly. You can choose Pictures there.']
+          ['在「我的」里打开「排班与导出」，把「导出图片范围」设为「一班」。', '在「我的」裡開啟「排班與匯出」，把「匯出圖片範圍」設為「一班」。', 'In Me, open Schedule & export and set the image range to One shift.'],
+          ['回到「自动排班」，选好班次，点「导出图片」。', '回到「自動排班」，選好班次，點「匯出圖片」。', 'In Auto, choose a shift and tap Export image.'],
+          ['点「保存到相册」，就能在手机相册里看到排班图。', '點「儲存到相簿」，就能在手機相簿裡看到排班圖。', 'Tap Save to gallery to see your schedule in your photos.']
         ],
-        tip: ['如果相册写入失败，可以重试或改选文件夹。点「取消」或按系统返回键会放弃这次保存。', '如果相簿寫入失敗，可以重試或改選資料夾。點「取消」或按系統返回鍵會放棄這次儲存。', 'If the gallery save fails, retry or choose another folder. Tap Cancel or press Back to discard this export.'],
+        tipTitle: ['另存到文件夹', '另存到資料夾', 'Save to a folder instead'],
+        tip: ['点「选择文件夹」，选好位置，再点「保存」。', '點「選擇資料夾」，選好位置，再點「儲存」。', 'Tap Choose folder, pick a location, then tap Save.'],
         action: {href: '/settings#riic-mobile-scheduling', label: ['检查导出图片范围', '檢查匯出圖片範圍', 'Check image export settings']},
         related: ['first-schedule', 'manual-schedule', 'maa-import']
       },
@@ -1507,7 +1507,7 @@
     }
     fitScreen();
   }
-  function addGuideImage(item, article, index) {
+  function addGuideImage(item, article, index, label) {
     const shot = guideScreens[article.id]?.[index];
     if (!shot) return;
     const [file, position, horizontal = 50] = shot;
@@ -1518,7 +1518,7 @@
     if (file === 'album') button.classList.add('rm-guide-album');
     if (article.id === 'dorm-beds') button.classList.add(file === 'bed-room' ? 'rm-guide-shifts' : 'rm-guide-beds');
     const n = index + 1;
-    const caption = t('第 ' + n + ' 步', '第 ' + n + ' 步', 'Step ' + n) + ' · ' + article.title[lang()];
+    const caption = (label || t('第 ' + n + ' 步', '第 ' + n + ' 步', 'Step ' + n)) + ' · ' + article.title[lang()];
     button.ariaLabel = t('查看截图', '查看螢幕截圖', 'View screenshot') + ' ' + caption;
     button.setAttribute('aria-haspopup','dialog');
     button.innerHTML = '<img alt="" loading="lazy" decoding="async"><span>' + icon('enlarge') + '</span>';
@@ -1687,7 +1687,7 @@
     }
     return groups;
   }
-  function guideTitle(node, text, terms) {
+  function guideHighlight(node, text, terms) {
     const lower = text.toLowerCase();
     const term = terms.find(word => lower.includes(word));
     if (!term) { node.textContent = text; return; }
@@ -1737,8 +1737,10 @@
         const tip = document.createElement('div');
         tip.className = 'rm-doc-tip';
         tip.innerHTML = icon('about') + '<div><strong></strong><p></p></div>';
-        find('strong', tip).textContent = t('手机端提示', '手機端提示', 'Mobile tip');
+        const title = article.tipTitle?.[L] || t('手机端提示', '手機端提示', 'Mobile tip');
+        find('strong', tip).textContent = title;
         find('p', tip).textContent = article.tip[L];
+        addGuideImage(tip, article, article.steps.length, title);
         wrap.append(tip);
       }
 
@@ -1950,8 +1952,8 @@
           btn.type = 'button';
           btn.className = 'rm-doc-item';
           btn.innerHTML = '<span><strong></strong><small></small></span>' + icon('chevron');
-          guideTitle(find('strong', btn), item.title[L], terms);
-          find('small', btn).textContent = item.summary[L];
+          guideHighlight(find('strong', btn), item.title[L], terms);
+          guideHighlight(find('small', btn), item.summary[L], terms);
           btn.onclick = () => openDoc(item.id);
           cardList.append(btn);
         }
