@@ -15,7 +15,7 @@ function parseAttrs(raw) {
   return attrs;
 }
 
-function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "zh-CN", workbenchArea = "", settings = null, preloadPref = null, savedIcons = null, saveData = false, offlineStatus = "off", popupPref = null, storageReadOnly = false, arrange = null, localGuide = false, documentUrl = "", canSaveToAlbum, wifi = true, navigationType = "navigate", historyState = {} } = {}) {
+function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "zh-CN", workbenchArea = "", settings = null, preloadPref = null, savedIcons = null, saveData = false, offlineStatus = "off", popupPref = null, storageReadOnly = false, arrange = null, localGuide = false, documentUrl = "", canSaveToAlbum, wifi = true, navigationType = "navigate", historyState = {}, fetchImpl } = {}) {
   const listeners = new Map();
   const addListener = (target, type, fn) => {
     let map = listeners.get(target);
@@ -449,6 +449,7 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
     pathname,
     search,
     hash,
+    reload() { locationCalls.push(["reload"]); },
     assign(url) { locationCalls.push(["assign", url]); },
     replace(url) { locationCalls.push(["replace", url]); }
   };
@@ -552,7 +553,7 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
     URL,
     URLSearchParams,
     AbortController,
-    fetch: () => Promise.resolve({ ok: false, status: 401, json: async () => null }),
+    fetch: fetchImpl ?? (() => Promise.resolve({ ok: false, status: 401, json: async () => null })),
     Event: windowObj.Event,
     CustomEvent: windowObj.CustomEvent,
     KeyboardEvent: windowObj.KeyboardEvent,
@@ -565,12 +566,14 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
   return {
     api, docEl, body, loc, history, storageData, loadedImages, historyCalls, locationCalls, observers, sizes,
     imageLoaded(src) { dispatch(documentObj, { type: "load", target: { tagName: "IMG", currentSrc: src } }); },
-    resourceLoaded(name) { reportResources({ getEntries: () => [{ name, responseStatus: 200 }] }); },
+    resourceLoaded(name, responseStatus) { reportResources({ getEntries: () => [{ name, responseStatus }] }); },
     siteImages(showImages) {
       storageData.set("riic-web-user-settings", JSON.stringify({ showImages }));
       dispatch(windowObj, { type: "riic-user-settings-change" });
     },
     popstate() { dispatch(windowObj, { type: "popstate" }); },
+    click(target) { dispatch(documentObj, { type: "click", target, isTrusted: true }); },
+    preloadError() { dispatch(windowObj, { type: "vite:preloadError" }); },
     resizeWithFocus(field) {
       documentObj.activeElement = field;
       dispatch(windowObj, { type: "resize" });
@@ -899,10 +902,15 @@ test("specific folder searches lead to the image instructions even when other gu
 });
 
 test("theme changes swap album screenshots without resetting the guide, search or magnification", t => {
-  for (const localGuide of [true, false]) {
-    const h = createDomHarness(t, localGuide
-      ? { documentUrl: "file:///android_asset/offline-guide.html", localGuide, storageReadOnly: true }
-      : { pathname: "/docs" });
+  for (const [localGuide, format, extension] of [
+    [true, "", ".png"], [false, "", ".png"], [true, "webp", ".webp"],
+    [false, "webp", ".png"], [true, "unknown", ".png"]
+  ]) {
+    const h = createDomHarness(t, {
+      ...(localGuide ? { documentUrl: "file:///android_asset/offline-guide.html", localGuide, storageReadOnly: true }
+        : { pathname: "/docs" }),
+      arrange({ body }) { if (format) body.parentElement.dataset.guideFormat = format; }
+    });
     const root = h.body.querySelector("#rm-docs");
     const search = root.querySelector(".rm-doc-search input");
     search.value = "第 2 班排班图 (1).png";
@@ -941,7 +949,7 @@ test("theme changes swap album screenshots without resetting the guide, search o
       image.onload?.();
       resize();
       const base = localGuide ? "file:///android_asset/guide/" : "/.riic-mobile/guide/";
-      assert.equal(shot.src, base + (dark ? "album-night.png" : "album.png"));
+      assert.equal(shot.src, base + (dark ? "album-night" : "album") + extension);
       assert.equal(image.src, shot.src);
       assert.equal(image.isConnected, true);
       assert.equal(zoom.getAttribute("aria-pressed"), "true");
@@ -988,6 +996,55 @@ test("opening help from Me leaves the current draft, history and profile scroll 
   assert.equal(guide.hidden, true);
   assert.equal(profile.hidden, true);
   assert.equal(h.body.querySelector("[data-app-scroll-area]"), area);
+});
+
+test("multi-shift headers have a sticky target on older WebViews and keep the IME opt-out", t => {
+  for (const [workbenchArea, shifts, marked] of [
+    ["calculator", 2, true], ["manual", 3, true], ["manual", 1, false], ["mower", 2, false]
+  ]) {
+    const h = createDomHarness(t, { workbenchArea, arrange({area}) {
+      area.insertAdjacentHTML("beforeend", '<div data-schedule-toolbar><div data-schedule-view-controls>' +
+        '<div data-slot="tabs"><div data-shift-tabs>' + '<button role="tab"></button>'.repeat(shifts) +
+        '</div></div></div></div>');
+    } });
+    const toolbar = h.body.querySelector("[data-schedule-toolbar]");
+    assert.equal(toolbar.hasAttribute("data-rm-shifts"), marked);
+    h.api.keyboard(true);
+    assert.equal(h.docEl.hasAttribute("data-rm-ime"), true);
+    h.api.keyboard(false);
+    assert.equal(h.docEl.hasAttribute("data-rm-ime"), false);
+  }
+});
+
+test("partially visible shift labels reveal only the selected tab and preserve the board position", t => {
+  for (const workbenchArea of ["calculator", "manual"]) {
+    const h = createDomHarness(t, { workbenchArea, arrange({area}) {
+      area.insertAdjacentHTML("beforeend", '<div data-shift-tabs><button role="tab" aria-selected="true"><span>第三班</span></button></div>');
+    } });
+    const area = h.body.querySelector("[data-app-scroll-area]");
+    const row = area.querySelector("[data-shift-tabs]");
+    const tab = row.firstElementChild;
+    area.scrollTop = 437;
+    row.scrollWidth = 248;
+    row.clientWidth = 216;
+    row.scrollLeft = 0;
+    row.getBoundingClientRect = () => ({left:14,right:230});
+    tab.getBoundingClientRect = () => ({left:177,right:256.2});
+    tab.scrollIntoView = () => assert.fail("must not reposition the workbench");
+    h.click(tab.firstElementChild);
+    assert.equal(row.scrollLeft, 27);
+    tab.getBoundingClientRect = () => ({left:50,right:118});
+    h.click(tab);
+    assert.equal(row.scrollLeft, 27);
+    tab.getBoundingClientRect = () => ({left:-12.2,right:70});
+    tab.setAttribute("aria-selected", "false");
+    h.click(tab);
+    assert.equal(row.scrollLeft, 27);
+    tab.setAttribute("aria-selected", "true");
+    h.click(tab);
+    assert.equal(row.scrollLeft, 0);
+    assert.equal(area.scrollTop, 437);
+  }
 });
 
 test("image export locks shifts, facilities and board until completion and releases only its own controls", t => {
@@ -1398,6 +1455,26 @@ test("icon preloader stays inactive when showImages is false, saveData is true, 
   assert.ok(h.loadedImages.length > 0);
 });
 
+test("failed and status-less resource entries cannot warm icons on older WebViews", async t => {
+  const h = createDomHarness(t, { workbenchArea: "calculator", offlineStatus: "on" });
+  const count = () => {
+    h.network(true, false);
+    return h.body.querySelector("#rm-preload-state").textContent;
+  };
+  for (const status of [undefined, 0, 404, 503]) h.resourceLoaded("/images/items/" + status + ".png", status);
+  assert.equal(count(), "已开启");
+  h.resourceLoaded("/images/items/network.png", 200);
+  h.resourceLoaded("/images/items/cached.png", 304);
+  h.imageLoaded("/images/items/network.png");
+  h.imageLoaded("/images/items/undefined.png");
+  assert.equal(count(), "已加载 3 张");
+  await h.flushTimers(2100);
+  const stored = JSON.parse(h.storageData.get("riic-mobile-icon-cache-v1"));
+  assert.deepEqual(Object.keys(stored).sort(), [
+    "/images/items/cached.png", "/images/items/network.png", "/images/items/undefined.png"
+  ]);
+});
+
 test("disabling image warmup cancels delayed writes and ignores subsequent load and resource records", async t => {
   const savedIcons = { "/icon.png": "/icon.png?v=old" };
   const key = "riic-mobile-icon-cache-v1";
@@ -1406,13 +1483,13 @@ test("disabling image warmup cancels delayed writes and ignores subsequent load 
   const site = createDomHarness(t, { workbenchArea: "calculator", savedIcons });
   for (const h of [app, site]) {
     h.imageLoaded("/images/items/pending.png");
-    h.resourceLoaded("/images/items/pending-resource.png");
+    h.resourceLoaded("/images/items/pending-resource.png", 200);
   }
   app.body.querySelector("#rm-preload-switch").click();
   site.siteImages(false);
   for (const h of [app, site, disabled]) {
     h.imageLoaded("/images/items/visible.png");
-    h.resourceLoaded("/images/items/seen.png");
+    h.resourceLoaded("/images/items/seen.png", 200);
   }
   await app.flushTimers(2100);
   assert.equal(disabled.storageData.has(key), false);
@@ -1502,6 +1579,71 @@ test("Box footer follows the site's disabled state and never submits a stale sel
   original.remove();
   action.click();
   assert.equal(applied, 1);
+});
+
+test("profile retries transient failures, restores Skland shortcuts and treats 401 as signed out", async t => {
+  let status = 503, checks = 0;
+  const h = createDomHarness(t, {
+    workbenchArea: "calculator",
+    async fetchImpl(path, options) {
+      if (path === "/api/readiness") {
+        checks++;
+        assert.equal(options.credentials, "omit");
+        return { ok: status !== 503, json: async () => ({ success: true, data: { skland: { available: true } } }) };
+      }
+      assert.equal(path, "/api/auth/get-session");
+      assert.equal(options.cache, "no-store");
+      return { ok: false, status, json: async () => assert.fail("non-2xx payload should not be used") };
+    }
+  });
+  const panel = h.body.querySelector("#rm-content");
+  const links = h.body.querySelector("#rm-skland-links").parentElement;
+  h.body.querySelector("#rm-me").click();
+  await h.flushTimers(0);
+  assert.match(panel.textContent, /HTTP 503.*暂不可用.*重试/);
+  assert.equal(links.hidden, true);
+  status = 429;
+  panel.querySelector("button").click();
+  await h.flushTimers(0);
+  assert.match(panel.textContent, /HTTP 429.*请求频繁.*重试/);
+  assert.equal(links.hidden, false);
+  status = 401;
+  panel.querySelector("button").click();
+  await h.flushTimers(0);
+  assert.match(panel.textContent, /未登录/);
+  assert.doesNotMatch(panel.textContent, /HTTP|重试/);
+  assert.equal(checks, 2);
+});
+
+test("disconnect cancels pending profile reads and offline retries send no requests", async t => {
+  const requests = [];
+  const h = createDomHarness(t, {
+    workbenchArea: "calculator",
+    fetchImpl(path, { signal }) {
+      return new Promise(resolve => requests.push({ path, signal, resolve }));
+    }
+  });
+  const panel = h.body.querySelector("#rm-content");
+  const links = h.body.querySelector("#rm-skland-links").parentElement;
+  h.body.querySelector("#rm-me").click();
+  assert.match(panel.textContent, /正在读取/);
+  h.network(false, false);
+  assert.match(panel.textContent, /网络已断开/);
+  panel.querySelector("button").click();
+  panel.querySelector("button").click();
+  assert.equal(requests.length, 2);
+  assert.ok(requests.every(request => request.signal.aborted));
+  h.network(true, false);
+  assert.equal(requests.length, 4);
+  const reply = (request, status) => request.resolve({
+    ok: status === 200, status, json: async () => ({ success: true, data: { skland: { available: false } } })
+  });
+  for (const r of requests.slice(2)) reply(r, r.path === "/api/readiness" ? 200 : 401);
+  await h.flushTimers(0);
+  for (const r of requests.slice(0, 2)) reply(r, 503);
+  await h.flushTimers(0);
+  assert.match(panel.textContent, /未登录/);
+  assert.equal(links.hidden, false);
 });
 
 test("account rotation keeps focus in view and only form changes reset scrolling", t => {
@@ -1691,6 +1833,7 @@ test("Back keeps busy dialogs intact and never submits or confirms a destructive
     ['role="alertdialog"', 'type="submit"', false],
     ['role="alertdialog"', 'data-hold-to-confirm', false],
     ['aria-busy="true"', '', false],
+    ['aria-busy="true" data-website-account-dialog-loading', '', false],
     ['data-skland-force-rebind-dialog', 'aria-disabled="true"', false],
     ['data-product-change-confirm', '', true]
   ]) {
@@ -1707,6 +1850,53 @@ test("Back keeps busy dialogs intact and never submits or confirms a destructive
     modal.remove();
   }
   assert.equal(h.historyCalls.length, 0);
+});
+
+test("Back can leave the website sign-in loading placeholder before its script arrives", t => {
+  const h = createDomHarness(t, { workbenchArea: "calculator" });
+  for (const [state, expected] of [
+    ["data-website-account-dialog-loading", 1],
+    ["data-website-account-dialog-loading data-ending-style", 0],
+    ["", 0]
+  ]) {
+    h.body.insertAdjacentHTML("beforeend", '<div data-slot="dialog-content" data-website-account-dialog aria-busy="true" ' +
+      state + '><div aria-busy="true" data-website-account-loading></div><button data-slot="dialog-close">关闭</button></div>');
+    const modal = h.body.lastElementChild;
+    let clicks = 0;
+    modal.querySelector("button").onclick = () => { clicks++; };
+    assert.equal(h.api.back(), true);
+    assert.equal(clicks, expected, state);
+    modal.remove();
+  }
+});
+
+test("reload requires both a failed chunk and the site's fatal fallback, plus an online user action", t => {
+  for (const [failed, shell, heading, visible] of [
+    [true, true, "Something went wrong!", false],
+    [false, false, "Something went wrong!", false],
+    [true, false, "Existing recovery", false],
+    [true, false, "Something went wrong!", true]
+  ]) {
+    const h = createDomHarness(t, { workbenchArea: "calculator" });
+    const observer = h.observers.find(obs => obs.target === h.docEl && obs.options.attributeFilter.includes("lang"));
+    if (failed) h.preloadError();
+    if (!shell) h.body.querySelector("[data-workbench-shell]").remove();
+    h.body.insertAdjacentHTML("beforeend", '<div><div><strong>' + heading + '</strong><button>Show Error</button></div></div>');
+    const sync = () => observer.cb([{ target: h.body, type:"childList", addedNodes:[], removedNodes:[] }]);
+    sync();
+    sync();
+    assert.equal(h.body.querySelectorAll("#rm-reload").length, Number(visible));
+    assert.equal(h.locationCalls.length, 0);
+    if (!visible) continue;
+    const retry = h.body.querySelector("#rm-reload");
+    h.network(false, false);
+    retry.click();
+    assert.match(retry.textContent, /请联网/);
+    h.network(true, false);
+    assert.equal(h.locationCalls.length, 0);
+    retry.click();
+    assert.deepEqual(h.locationCalls, [["reload"]]);
+  }
 });
 
 test("update center uses fixed native sources and handles verified results without navigating", t => {

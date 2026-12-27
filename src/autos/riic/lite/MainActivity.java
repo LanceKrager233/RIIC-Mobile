@@ -160,6 +160,7 @@ public final class MainActivity extends Activity {
         version = org.json.JSONObject.quote(appVersion);
         usage = new UsageReporting(this, appVersion);
         updates = new MobileUpdates(this);
+        updates.restoreState(state);
         offlineIcons = new OfflineIcons(this);
         device = new DeviceState(this);
         prepareAssets(3);
@@ -580,7 +581,11 @@ public final class MainActivity extends Activity {
 
     private void checkEndfield(int page, int remaining) {
         if (failed || isDestroyed() || page != navigation || !endfield(web.getUrl())) return;
-        web.evaluateJavascript("document.body?.dataset.appHydrated === 'true' && " +
+        int zoom = Math.max(web.getSettings().getTextZoom(),
+                Math.round(getResources().getConfiguration().fontScale * 100));
+        String textLayout = zoom >= 125 ? "document.documentElement.dataset.efText='" +
+                (zoom >= 170 ? "extra" : "large") + "';" : "";
+        web.evaluateJavascript(textLayout + "document.body?.dataset.appHydrated === 'true' && " +
                 "!!document.querySelector('#rm-ef-nav, #rm-ef-recovery, #rm-ef-conflict')",
                 ready -> {
                     if (failed || isDestroyed() || page != navigation || !endfield(web.getUrl())) return;
@@ -697,9 +702,12 @@ public final class MainActivity extends Activity {
         String file = path.substring(prefix.length());
         if (!file.matches("[a-z][a-z0-9-]{0,39}\\.png")) return null;
         try {
-            return new WebResourceResponse("image/png", null, 200, "OK",
+            // Keep the trusted .png endpoint for old signed interfaces. Only
+            // the on-disk representation changed, never accept a free path.
+            String asset = "guide/" + file.substring(0, file.length() - 4) + ".webp";
+            return new WebResourceResponse("image/webp", null, 200, "OK",
                     java.util.Collections.singletonMap("Cache-Control", "no-store"),
-                    getAssets().open("guide/" + file));
+                    getAssets().open(asset));
         } catch (IOException unavailable) {
             return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found",
                     null, new ByteArrayInputStream(new byte[0]));
@@ -1068,6 +1076,7 @@ public final class MainActivity extends Activity {
         out.putBoolean("chooseGame", choosingGame);
         if (web != null && endfield(web.getUrl())) out.putString("endfieldPage", EndfieldAssets.resumeUrl(web.getUrl()));
         if (files != null) files.saveState(out);
+        if (updates != null) updates.saveState(out);
     }
 
     @Override protected void onDestroy() {

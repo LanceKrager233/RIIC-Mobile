@@ -146,7 +146,7 @@
   const isTool = page => ['account-health', 'training', 'training-planner', 'mastery', 'recruitment', 'skill-query', 'agent', 'mower'].includes(page);
   const isPersonalPage = page => ['skland', 'gacha', 'inventory', 'account', 'billing', 'referral'].includes(page);
   const isMine = page => ['settings', 'changelog'].includes(page) || isPersonalPage(page) || publicPages.includes(page);
-  let sklandAvailable, checkingSkland = false, pendingSkland = '', profileTab = '';
+  let sklandAvailable, checkingSkland, pendingSkland = '', profileTab = '';
   let page = '', locale = -1, modalOpen = false, request, jump, frame, observedPage;
   let settingsTarget = '', originPage = '', restoring = false;
   let lastSchedule = 'calculator', profileScroll = 0, pendingScroll = 0;
@@ -323,10 +323,14 @@
       ["1.5.8","2026-12-27",[
         ["新增","首次打开可选择游戏。终末地内置干员名单、自动排班、手动排班、模拟回放和技能 Wiki，离线也能使用。"],
         ["新增","终末地可导出名单、配置和排班。导入前先看变更，支持仅补充、合并或替换，离开页面前可以撤销。"],
+        ["新增","终末地自动和手动排班通过校验后，可从「详细报告」保存排班图、复制换班时间和干员名单。"],
         ["优化","终末地自动与手动排班可快速定位设施。编辑名单时，移除已排班干员会先提示受影响的工位。"],
+        ["优化","森空岛同步可能覆盖本机调整时，可先核对变更、导出配置，或只看角色和仓库。退出森空岛账号前增加确认。"],
+        ["修复","终末地遇到无法完整识别的旧存档会暂停自动保存。备份原档后可恢复可识别的名单、设施和排班。"],
         ["优化","技能 Wiki 保留筛选和阅读位置。森空岛离线时可转入本机名单，联网后再同步。"],
         ["优化","两款游戏都可手动查看手机版更新日志。调整浅色卡片、横屏、窄屏和旧版安卓显示。"],
-        ["修复","明日方舟修复小屏干员头像重叠、设施按钮被裁切和部分返回操作。导出文件时更好地处理页面重建。"]
+        ["修复","明日方舟修复小屏干员头像重叠、设施按钮被裁切和部分返回操作。旧版安卓不再把加载失败的图标计入已加载。"],
+        ["修复","游戏切换失败时可回到原页面。系统在选取文件期间回收应用后，导出可继续，导入会提示重新选择。"]
       ]],
       ["1.5.7","2026-12-27",[["新增","从「我的」切换到终末地，使用自动排班、手动排班、技能 Wiki 和森空岛同步。"]]],
       ["1.5.6","2026-12-27",[
@@ -785,7 +789,7 @@
       const resourceWatch = new PerformanceObserver(list => {
         if (!preloadEnabled || !siteImagesEnabled()) return;
         for (const entry of list.getEntries()) {
-          if (entry.responseStatus && entry.responseStatus >= 400) continue;
+          if (![200,304].includes(entry.responseStatus)) continue;
           const norm = normalizeIconUrl(entry.name);
           if (!norm) continue;
           warmedIcons.add(norm.url);
@@ -850,6 +854,9 @@
   });
   window.addEventListener('offline', () => {
     networkChanged();
+    checkingSkland?.abort();
+    checkingSkland = null;
+    if (!profile.hidden && find('.rm-wait', info)) refresh();
     notice(t('网络已断开，请保留当前编辑','網路已中斷，請保留目前編輯','Offline. Keep your edits open.'));
   });
   navigator.connection?.addEventListener?.('change', networkChanged);
@@ -859,18 +866,17 @@
     if (page === 'skland' || page === 'gacha' || find('[data-skland-account-control],[data-primary-navigation-page="skland"]')) {
       sklandAvailable = true;
     } else if (sklandAvailable === undefined && !checkingSkland) {
-      checkingSkland = true;
-      const cancel = new AbortController();
+      const cancel = checkingSkland = new AbortController();
       const timer = setTimeout(() => cancel.abort(), 5000);
       try {
         const res = await fetch('/api/readiness', {credentials:'omit', signal:cancel.signal});
         if (!res.ok) return;
         const body = await res.json();
         // A disabled feature omits skland. A temporary outage still has a status page.
-        if (body?.success && body.data && !sklandAvailable)
+        if (cancel === checkingSkland && body?.success && body.data && !sklandAvailable)
           sklandAvailable = typeof body.data.skland?.available === 'boolean';
       } catch { /* Keep the existing sidebar available offline. */ }
-      finally { clearTimeout(timer); checkingSkland = false; }
+      finally { clearTimeout(timer); if (cancel === checkingSkland) checkingSkland = null; }
     }
     const links = find('#rm-skland-links', options);
     if (links) links.parentElement.hidden = !sklandAvailable;
@@ -1800,7 +1806,8 @@
   function setGuideImage(img, file) {
     const night = root.classList.contains('dark') && file !== 'sample' && file !== 'dark';
     const base = localGuide ? 'file:///android_asset/guide/' : '/.riic-mobile/guide/';
-    const src = base + file + (night ? '-night' : '') + '.png';
+    const webp = localGuide && document.documentElement.dataset.guideFormat === 'webp';
+    const src = base + file + (night ? '-night' : '') + (webp ? '.webp' : '.png');
     if (img.getAttribute('src') === src) return;
     img.dataset.rmGuideFile = file;
     img.src = src;
@@ -2662,12 +2669,24 @@
   for (const event of ['pointerdown','wheel','keydown']) {
     profile.addEventListener(event, () => { pendingScroll = 0; }, {passive: true});
   }
+  function profileError(status) {
+    const label = t('网站账号','網站帳號','Website account');
+    card(label + (typeof status === 'number' ? ' · HTTP ' + status : ''),
+      navigator.onLine === false ? t('网络已断开','網路已中斷','Offline') :
+      status === 'timeout' ? t('请求超时','請求逾時','Timed out') :
+      status === 429 ? t('请求频繁','請求頻繁','Rate limited') :
+      status === 503 ? t('暂不可用','暫不可用','Unavailable') : t('加载失败','載入失敗','Load failed'));
+    action(t('重试','重試','Retry'), refresh);
+  }
   async function refresh() {
     if (!profile.hidden && !pendingScroll) pendingScroll = profile.scrollTop;
     clearInfo();
     if (profile.hidden || document.hidden) return;
+    if (navigator.onLine === false) { profileError(); restoreProfileScroll(); return; }
+    checkSkland();
     const controller = request = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
+    let status;
     info.innerHTML = '<div class="rm-wait" role="status"></div>';
     find('.rm-wait', info).textContent = t('正在读取个人信息…','正在讀取個人資訊…','Loading profile…');
     try {
@@ -2675,7 +2694,7 @@
         credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
         headers: {accept: 'application/json'}
       });
-      if (!result.ok && result.status !== 401) throw new Error();
+      if (!result.ok && result.status !== 401) { status = result.status; throw new Error(); }
       const data = result.status === 401 ? null : await result.json();
       if (controller !== request) return;
       if (data === null) return signedOut();
@@ -2687,8 +2706,7 @@
       showUser(user);
     } catch {
       if (controller !== request) return;
-      card(t('网站账号','網站帳號','Website account'), t('加载失败','載入失敗','Unavailable'));
-      action(t('重试','重試','Retry'), refresh);
+      profileError(controller.signal.aborted ? 'timeout' : status);
     } finally {
       clearTimeout(timer);
       if (controller === request) restoreProfileScroll();
@@ -2713,7 +2731,6 @@
       title.focus({preventScroll: true});
       pendingSkland = profileTab = '';
       reflectPreload();
-      checkSkland();
       refresh();
       if (saved) openProfileGuide(saved);
     } else clearInfo();
@@ -2837,9 +2854,11 @@
       }
       const close = find(':scope > [data-slot="dialog-close"],[data-slot="sheet-close"],[data-slot="drawer-handle"] > button', modal) ||
         (modal.matches(drawer) && find('[data-sidebar="trigger"]', modal));
+      const loading = modal.hasAttribute('data-website-account-dialog-loading') && !find('form', modal);
       if (close && !close.disabled && close.getClientRects().length &&
           !close.matches('[type="submit"],[aria-disabled="true"],[data-hold-to-confirm]') &&
-          !modal.matches('[aria-busy="true"],[data-ending-style]') && !find('[aria-busy="true"]', modal)) close.click();
+          !modal.hasAttribute('data-ending-style') &&
+          (loading || (!modal.matches('[aria-busy="true"]') && !find('[aria-busy="true"]', modal)))) close.click();
       return true;
     }
     if (profileGuide) {
@@ -3117,7 +3136,16 @@
   }
   function saveShiftAnchor(e) {
     const tab = e.target.closest?.('[data-shift-tabs] [role="tab"]');
-    if (!tab || !roomBoard?.contains(tab) || tab.getAttribute('aria-selected') === 'true') return;
+    if (!tab || !isSchedule(page) || lockedViews.size) return;
+    // Reveal the selected duration without scrolling the board or its sticky header.
+    requestAnimationFrame(() => {
+      const row = tab.closest('[data-shift-tabs]');
+      if (!row?.isConnected || tab.getAttribute('aria-selected') !== 'true' || row.scrollWidth <= row.clientWidth) return;
+      const box = row.getBoundingClientRect(), item = tab.getBoundingClientRect();
+      if (item.left < box.left) row.scrollLeft += Math.floor(item.left - box.left);
+      else if (item.right > box.right) row.scrollLeft += Math.ceil(item.right - box.right);
+    });
+    if (!roomBoard?.contains(tab) || tab.getAttribute('aria-selected') === 'true') return;
     const group = visibleRoom();
     if (!group) return;
     const key = group.dataset.listRoomGroup;
@@ -3143,6 +3171,8 @@
   }
   window.addEventListener('resize', queueRoom);
   function bindRoomJump(area) {
+    const toolbar = area && (page === 'calculator' || page === 'manual') && find('[data-schedule-toolbar]', area);
+    if (toolbar) toolbar.toggleAttribute('data-rm-shifts', toolbar.querySelectorAll('[data-shift-tabs] [role="tab"]').length > 1);
     const board = page === 'calculator' ? area : page === 'manual' && area &&
       find('[data-manual-editor-board][data-board-mode="edit"]', area);
     const controls = board && find('[data-schedule-view-controls]', board);
@@ -3607,6 +3637,8 @@
       list.scrollTop += item.top - bounds.top - (bounds.height - item.height) / 2;
     }
   }
+  let chunkErrorUntil = 0;
+  window.addEventListener('vite:preloadError', () => { if (page) chunkErrorUntil = Date.now() + 5000; });
   function sync() {
     frame = 0;
     finishJump();
@@ -3619,6 +3651,20 @@
     const next = area?.dataset.appScrollArea || publicPage();
     const pageChanged = page !== next;
     if (pageChanged) {
+      if (page && !next && Date.now() < chunkErrorUntil && !find('[data-workbench-shell]')) {
+        const title = find('body > div > div > strong');
+        if (title?.textContent === 'Something went wrong!' && title.nextElementSibling?.tagName === 'BUTTON') {
+          const retry = document.createElement('button');
+          retry.id = 'rm-reload';
+          retry.type = 'button';
+          retry.textContent = t('页面加载中断，重新加载','頁面載入中斷，重新載入','Page failed to load. Reload');
+          retry.onclick = () => {
+            if (navigator.onLine !== false) location.reload();
+            else retry.textContent = t('请联网后重新加载','請連網後重新載入','Reconnect and reload');
+          };
+          title.parentElement.after(retry);
+        }
+      }
       if (next && next !== 'skland') { pendingSkland = ''; profileTab = ''; }
       setProfile(false);
       page = next;

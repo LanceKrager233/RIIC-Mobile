@@ -29,7 +29,7 @@ function nativeRoutes() {
 
 // APKs from jar + zipalign use single-disk ZIP32. Read sizes from the central
 // directory because deflated files may use trailing data descriptors.
-function readApk(bytes) {
+function readApk(bytes, prefix = 'assets/endfield/') {
   const end = bytes.lastIndexOf(Buffer.from('PK\x05\x06'));
   assert(end >= 0 && end + 22 <= bytes.length &&
     end + 22 + bytes.readUInt16LE(end + 20) === bytes.length, 'Invalid APK ZIP end');
@@ -38,7 +38,6 @@ function readApk(bytes) {
   assert(bytes.readUInt32LE(end + 4) === 0 && bytes.readUInt16LE(end + 8) === count &&
     start + bytes.readUInt32LE(end + 12) === end, 'Invalid APK central directory');
   const names = new Set(), entries = new Map();
-  const prefix = 'assets/endfield/';
   let cursor = start, size = 0, dex;
   for (let i = 0; i < count; i++) {
     assert(cursor + 46 <= end && bytes.readUInt32LE(cursor) === 0x02014b50, 'Invalid ZIP record');
@@ -131,6 +130,10 @@ function checkClient(entries, routes = nativeRoutes()) {
     const data = entries.get(name);
     assert(data?.length, 'Missing Endfield file ' + name);
     const value = utf8.decode(data);
+    // Vite may leave an unresolved build path inside a quoted CSS URL. Never
+    // include the matched path in the error output.
+    assert(!/(?:^|[\s"'\x60(=/])(?:[a-z]:[\\/]|file:\/\/|\/(?:Users|home)\/[^/\s]+\/)/i.test(value),
+      'Local filesystem path in ' + name);
     assert(value.trim() && (name === 'index.html' || !/^\s*</.test(value)), 'Invalid client text ' + name);
     return value;
   };
@@ -185,7 +188,8 @@ function checkClient(entries, routes = nativeRoutes()) {
     if (name.endsWith('.css')) {
       const css = text(name);
       assert(!/@import\b/.test(css), 'Unbundled CSS import in ' + name);
-      for (const [, target] of css.matchAll(/\burl\(\s*["']?([^"')\s]+)["']?\s*\)/gi)) {
+      for (const [, double, single, bare] of css.matchAll(/\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]+))\s*\)/gi)) {
+        const target = double ?? single ?? bare;
         if (!/^(?:data:|#)/i.test(target)) reference(target, name);
       }
     }

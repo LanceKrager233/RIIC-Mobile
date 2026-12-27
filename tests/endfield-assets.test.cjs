@@ -61,6 +61,24 @@ test('reads the generated route contract and follows Workers, dictionaries, font
   assert(summary.routes.includes('/skills') && summary.routes.includes('/mobile'));
 });
 
+test('rejects local build paths without printing them and checks quoted URLs containing spaces', () => {
+  const drive = 'Q:', folder = 'private-fixture';
+  for (const [name, snippet] of [
+    ['assets/chart-A.css', `.mask{mask:url("../../${drive}/${folder}/work tree/texture.svg")}`],
+    [entry, `const path="${drive}\\\\${folder}\\\\source.ts"`],
+    ['assets/solver.worker-A.js', `const path="file:///${folder}/solver.ts"`],
+    ['index.html', `<!-- /home/${folder}/source.ts -->`]
+  ]) {
+    const files = bundle();
+    files.set(name, Buffer.concat([files.get(name), Buffer.from(snippet)]));
+    assert.throws(() => checkClient(files), error =>
+      /Local filesystem path/.test(error.message) && !error.message.includes(folder));
+  }
+  const files = bundle();
+  files.set('assets/chart-A.css', Buffer.from(".mask{mask:url('missing asset.svg')}"));
+  assert.throws(() => checkClient(files), /Unresolvable/);
+});
+
 test('rejects wrong entry URLs, omitted routes and paths that Android cannot serve', () => {
   for (const url of ['assets/index-A.js', '/assets/index-A.js', '//invalid.example/index-A.js', base + '../index-A.js']) {
     const files = bundle();

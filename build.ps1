@@ -77,7 +77,13 @@ try {
     Invoke-BuildTool "node" @("tools/release-notes.cjs", $versionName, "$work\RELEASE.md")
     # Stage once so the APK and separately signed UI ship identical bytes.
     $stagedAssets = Join-Path $work "assets"
-    Copy-Item -LiteralPath "assets" -Destination $stagedAssets -Recurse
+    New-Item -ItemType Directory -Path $stagedAssets | Out-Null
+    Get-ChildItem -LiteralPath "assets" -Force | Where-Object { $_.Name -ne "guide" } |
+        Copy-Item -Destination $stagedAssets -Recurse
+    # Keep the original PNGs in source control. Only lossless, pixel-checked WebPs go into the APK.
+    $guideArgs = @("tools/stage-guide.mjs", "assets\guide", "$stagedAssets\guide")
+    if ($WebRoot) { $guideArgs += $WebRoot }
+    Invoke-BuildTool "node" $guideArgs
     $stageArgs = @("tools/stage-mobile-css.mjs", "assets\mobile.css", "$stagedAssets\mobile.css")
     if ($WebRoot) { $stageArgs += $WebRoot }
     Invoke-BuildTool "node" $stageArgs
@@ -126,6 +132,9 @@ try {
     Invoke-BuildTool "$tools\aapt.exe" @("dump", "permissions", "$work\signed.apk")
     Invoke-BuildTool "node" @("tools/check-endfield-package.cjs", "$work\signed.apk", "--aapt2", "$tools\aapt2.exe",
         "--expected-dir", "$work\embedded\assets\endfield")
+    $guideCheck = @("tools/stage-guide.mjs", "--check-apk", "$work\signed.apk")
+    if ($WebRoot) { $guideCheck += $WebRoot }
+    Invoke-BuildTool "node" $guideCheck
     $uiBytes = (Get-Item -LiteralPath "$work\RIIC-Mobile.ui").Length
     if ($uiBytes -ge 0.95 * 524288) {
         Write-Warning "Mobile UI is near the signed size limit ($uiBytes / 524288 bytes)."
