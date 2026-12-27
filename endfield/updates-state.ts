@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 export type Source = "auto" | "site" | "github";
-type Check = { native: boolean; pending: boolean; source: Source; result?: string; latest?: string; via?: string };
+type Check = { native: boolean; pending: boolean; source: Source; result?: string; messages?: [string, string, string]; latest?: string; via?: string };
 let state: Check = { native: false, pending: false, source: "auto" };
 const listeners = new Set<() => void>();
 let deadline: number | undefined;
@@ -25,9 +25,10 @@ export function connectUpdates(source: string) {
   publish({ native: true, source: source === "github" || source === "site" ? source : "auto" });
 }
 
-export function reportResult(result: string, latest?: string, via?: string) {
+export function reportResult(result: string, latest?: string, via?: string, messages?: Check["messages"]) {
   window.clearTimeout(deadline);
-  publish({ pending: false, result, latest, via });
+  publish({ pending: false, result, messages, latest, via });
+  return !!document.querySelector(".rm-check [role=status]")?.getClientRects().length;
 }
 
 export function startCheck(source: Source, timeout: string) {

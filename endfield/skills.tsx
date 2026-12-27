@@ -1,6 +1,6 @@
 import { Activity, useLayoutEffect, useRef, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import { useAccount } from "@ef/account";
+import { useSessionEpoch } from "./workspace";
 import { withMessages } from "@ef/i18n/features-client";
 import { RosterPage } from "@ef/components/RosterPage";
 
@@ -38,6 +38,6 @@ function Reader() {
 }
 
 export function SkillReader() {
-  const { session } = useAccount();
-  return <Reader key={session?.user.id ?? "guest"} />;
+  const epoch = useSessionEpoch();
+  return <Reader key={epoch} />;
 }

@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } fr
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import notes from './release-notes.cjs';
+import { endfieldResolution } from './endfield-resolution.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
@@ -19,6 +20,7 @@ const load = name => import(pathToFileURL(requireWeb.resolve(name)).href);
 const [{ build, normalizePath }, { default: tailwind }, { default: react }] =
   await Promise.all([load('vite'), load('@tailwindcss/vite'), load('@vitejs/plugin-react-swc')]);
 const src = normalizePath(path.join(app, 'src'));
+const resolveMobile = endfieldResolution(client, src);
 const releaseNotes = notes.history(readFileSync(path.join(project, 'assets/mobile.js'), 'utf8'));
 const guard = () => ({
   name: 'riic-mobile-client-only',
@@ -31,14 +33,9 @@ const guard = () => ({
     if (/^@riic\/platform-server(?:\/|$)|^@tanstack\/react-start(?:\/|$)|^node:/.test(id)) {
       throw Error('Server module in Endfield client: ' + id);
     }
-    // Resolve UI dependencies from the paired Web checkout even when the repos are siblings.
-    // Adapt just the presentation of the existing filters. All catalog, node
-    // reconciliation and roster callbacks remain in the shared RosterPage.
-    if (id === './SkillFilters' && importer === src + '/components/RosterPage.tsx')
-      return normalizePath(path.join(client, 'filters.tsx'));
-    if (importer?.startsWith(normalizePath(client) + '/') && /^(?:@riic\/|@base-ui\/|@tanstack\/|@fontsource\/|react(?:-dom)?(?:\/|$)|lucide-react|use-intl|overlayscrollbars\/)/.test(id)) {
-      return this.resolve(id, src + '/mobile.tsx', { skipSelf: true });
-    }
+    const target = resolveMobile(id, importer);
+    if (target?.file) return target.file;
+    if (target?.from) return this.resolve(id, target.from, { skipSelf: true });
   },
   moduleParsed(info) {
     if (/\/(?:apps\/arknights|packages\/platform-server|apps\/endfield\/src\/server)\//.test(normalizePath(info.id)))

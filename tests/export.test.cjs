@@ -7,6 +7,9 @@ const vm = require("node:vm");
 const script = new vm.Script(readFileSync(join(__dirname, "../assets/export.js"), "utf8"));
 const origin = "https://riic.autos";
 const endfield = "https://dj.riic.autos";
+const schedule = "endfield-schedule.png";
+// A single opaque grey pixel.
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOor6//DwAFewJ94ITM6gAAAABJRU5ErkJggg==", "base64");
 
 function page(site = origin, frame = false, active = false) {
   const events = {};
@@ -191,6 +194,49 @@ test("Endfield forwards only the four supported JSON files with active user inpu
   assert.equal(p.urls.size, 0);
 });
 
+test("Endfield preserves the schedule PNG for both download buttons and links", async () => {
+  const p = page(endfield, false, true);
+  p.inject();
+  p.connect();
+  const file = new Blob([png], { type: "image/png" });
+  const button = p.link(schedule, file);
+  const link = p.link(schedule, file);
+  button.click();
+  assert.equal(button.clicks, 0);
+  p.URL.revokeObjectURL(button.href);
+  let prevented = false;
+  p.emit("click", { button: 0, target: { closest: () => link }, preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  p.URL.revokeObjectURL(link.href);
+  await Promise.all(p.reads);
+  assert.equal(p.urls.size, 0);
+  assert.deepEqual(p.sent, Array(2).fill(schedule + "\n" + png.toString("base64")));
+});
+
+test("Endfield rejects unrelated images, MIME swaps and invalid sizes before reading", () => {
+  const p = page(endfield, false, true);
+  p.inject();
+  p.connect();
+  const names = ["../" + schedule, schedule + "\n", "endfield-schedule.PNG", "endfield-roster.png",
+    "endfield-schedule.json", "endfield-schedule-1.png", "endfield-workspace.png", "endfield-schedule.jpg"];
+  const types = ["", "application/json", "text/plain", "image/jpeg", "image/pngx", "image/png;charset=utf-8"];
+  for (const name of names) p.link(name, new Blob([png], { type: "image/png" })).click();
+  for (const type of types) p.link(schedule, new Blob([png], { type })).click();
+  p.link(schedule, new Blob([], { type: "image/png" })).click();
+  p.link(schedule, new Blob([new Uint8Array(8 * 1024 * 1024 + 1)], { type: "image/png" })).click();
+  assert.equal(p.reads.length, 0);
+  assert.deepEqual(p.sent, [...Array(names.length + types.length + 1).fill("!error"), "!size"]);
+});
+
+test("Endfield reports a mislabeled PNG instead of silently dropping it at the native gate", async () => {
+  const p = page(endfield, false, true);
+  p.inject();
+  p.connect();
+  p.link(schedule, new Blob(["{}"], { type: "image/png" })).click();
+  await Promise.all(p.reads);
+  assert.deepEqual(p.sent, ["!error"]);
+});
+
 test("Endfield rejects unsupported names, MIME types, empty files and oversize before reading", () => {
   const p = page(endfield, false, true);
   p.inject();
@@ -214,6 +260,9 @@ test("a background Endfield click or an expired activation cannot open the file 
   const link = p.link("endfield-roster.json", new Blob(["{}"], { type: "application/json" }));
   link.click();
   assert.equal(link.clicks, 0);
+  const picture = p.link(schedule, new Blob([png], { type: "image/png" }));
+  picture.click();
+  assert.equal(picture.clicks, 0);
   assert.deepEqual(p.sent, []);
   assert.equal(p.reads.length, 0);
 });

@@ -1,6 +1,6 @@
 // Mobile controls follow the live board. Facility names, operators and results
 // continue to come from the page, including disabled or unbuilt facilities.
-export default function installSchedule(main, area, t) {
+export default function installSchedule(main, area, t, openBackup) {
   const pageSelector = '.ef-schedule-page';
   const tabSelector = '.ef-manual-page > [data-slot="tabs"]';
   const jump = document.createElement('label');
@@ -10,6 +10,15 @@ export default function installSchedule(main, area, t) {
   const edit = document.createElement('button');
   const start = document.createElement('button');
   const instructions = document.createElement('p');
+  const importRoster = document.createElement('a');
+  importRoster.className = 'ef-text-action rm-ef-import';
+  importRoster.href = '/backup';
+  importRoster.textContent = t('导入名单', '匯入名單', 'Import roster');
+  importRoster.onclick = event => {
+    if (!openBackup || event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    openBackup();
+  };
   start.type = 'button';
   start.className = 'rm-ef-start';
   start.setAttribute('aria-haspopup', 'dialog');
@@ -31,6 +40,7 @@ export default function installSchedule(main, area, t) {
   let page, toolbar, board, rooms = [], current, lastWidth = area.clientWidth;
   let simulation = false, savedPosition = null, frame = 0, renderFrame = 0;
   let restoreFrame = 0, restoreTimer = 0;
+  let inputAnchor;
 
   function stickyLine() {
     return area.getBoundingClientRect().top + toolbar.getBoundingClientRect().height;
@@ -59,9 +69,10 @@ export default function installSchedule(main, area, t) {
       caption.textContent = room.name;
       select.setAttribute('aria-label', t('定位设施', '定位設施', 'Jump to facility') + ' · ' + room.name);
     }
-    if (board.hasAttribute('data-manual-board') && !restoreFrame && !restoreTimer) {
+    if (area.clientWidth === lastWidth && !restoreFrame && !restoreTimer) {
+      const box = room.node.getBoundingClientRect();
       savedPosition = sticky
-        ? { key: room.key, offset: room.node.getBoundingClientRect().top - top, pinned: !!pinned }
+        ? { key: room.key, offset: box.top - top, pinned: !!pinned, width: lastWidth, height: box.height }
         : { scroll: area.scrollTop };
     }
   }
@@ -74,8 +85,8 @@ export default function installSchedule(main, area, t) {
     restoreFrame = restoreTimer = 0;
   }
 
-  // A newly mounted editor may grow once its evaluation arrives. Restore only
-  // the same room on the same page, and never scroll against a new gesture.
+  // Evaluation or rotation can change the height of several rooms at once.
+  // Restore only the same board, and never scroll against a new gesture.
   function restore(position) {
     cancelRestore();
     const anchor = board;
@@ -84,7 +95,12 @@ export default function installSchedule(main, area, t) {
       const room = rooms.find(item => item.key === position.key);
       if (room) {
         const rect = room.node.getBoundingClientRect();
-        area.scrollTop += rect.top - stickyLine() - Math.max(position.offset, 44 - rect.height);
+        // A bottom-aligned room on a tall phone may otherwise land below
+        // the viewport in landscape. Keep the reading fraction for long cards.
+        const offset = position.width === area.clientWidth ? position.offset
+          : position.pinned || position.offset >= 0 ? 5
+          : position.offset * rect.height / Math.max(1, position.height);
+        area.scrollTop += rect.top - stickyLine() - Math.max(offset, 44 - rect.height);
         if (position.pinned) pin(room);
       } else if (position.scroll != null) {
         area.scrollTop = position.scroll;
@@ -93,6 +109,7 @@ export default function installSchedule(main, area, t) {
     restoreFrame = requestAnimationFrame(() => {
       restoreFrame = 0;
       apply();
+      measure();
     });
     restoreTimer = setTimeout(() => {
       restoreTimer = 0;
@@ -131,19 +148,107 @@ export default function installSchedule(main, area, t) {
       guide?.removeAttribute('data-rm-guide');
       instructions.remove();
       start.remove();
+      importRoster.remove();
       guide = target || null;
-      guide?.append(instructions, start);
+      guide?.append(instructions, start, importRoster);
     }
     if (!guide) return;
     const offline = window.navigator.onLine === false;
     guide.setAttribute('data-rm-guide', offline ? 'offline' : 'online');
     instructions.textContent = offline
-      ? t('勾选已有干员，设置精英化阶段和技能。离线也能生成排班，无需登录。',
-        '勾選已有幹員，設定精英化階段與技能。離線也能產生排班，無需登入。',
-        'Choose your operators, elite stages and skills. You can generate schedules offline without signing in.')
-      : t('手动选择干员，设置精英化阶段和技能。也可从森空岛同步干员和设施等级。',
-        '手動選擇幹員，設定精英化階段與技能。也可從森空島同步幹員與設施等級。',
-        'Select your operators, elite stages and skills, or sync your roster and facility levels from Skland.');
+      ? t('选择干员或导入名单，核对精英化和技能。离线排班无需登录。',
+        '選擇幹員或匯入名單，核對精英化與技能。離線排班無需登入。',
+        'Choose operators or import a saved roster. Check elite stages and skills, then schedule offline without signing in.')
+      : t('选择干员或导入本地名单。也可从森空岛同步干员和设施等级。',
+        '選擇幹員或匯入本機名單。也可從森空島同步幹員與設施等級。',
+        'Choose operators or import a saved roster. You can also sync operators and facility levels from Skland.');
+  }
+
+  // Native selects work with the Android picker and external keyboards.
+  // These are navigation actions: selecting an item never starts a simulation.
+  function sectionMenu(text, title) {
+    const label = document.createElement('label');
+    const span = document.createElement('span');
+    const field = document.createElement('select');
+    label.className = 'rm-ef-section-menu';
+    span.setAttribute('aria-hidden', 'true');
+    span.textContent = text;
+    field.setAttribute('aria-label', title);
+    label.append(span, field);
+    return (host, items, before) => {
+      if (!host || items.length < 2) {
+        label.remove();
+        field.onchange = null;
+        return;
+      }
+      const placeholder = new Option(title, '');
+      placeholder.disabled = true;
+      field.replaceChildren(placeholder, ...items.map(item => new Option(item.label, item.key)));
+      field.selectedIndex = 0;
+      field.onchange = () => {
+        const target = items.find(item => item.key === field.value);
+        field.selectedIndex = 0;
+        target?.go();
+      };
+      if (label.parentElement === host) return;
+      if (before) host.insertBefore(label, before);
+      else host.append(label);
+    };
+  }
+
+  const replayMenu = sectionMenu(t('前往', '前往', 'Go to'), t('定位回放内容', '定位回放內容', 'Jump to replay section'));
+  const reportMenu = sectionMenu(t('设施', '設施', 'Rooms'), t('定位报告设施', '定位報告設施', 'Jump to report section'));
+
+  function visitReplay(node) {
+    cancelRestore();
+    const detail = node.matches('details');
+    if (detail) node.open = true;
+    const place = () => {
+      if (!simulation || !node.isConnected || (detail && !node.open)) return;
+      area.scrollTop += node.getBoundingClientRect().top - stickyLine() - 6;
+    };
+    restoreFrame = requestAnimationFrame(() => {
+      restoreFrame = 0;
+      place();
+      if (detail) node.querySelector('summary')?.focus({ preventScroll: true });
+    });
+    // Settings and statistics mount after the native toggle event.
+    if (detail) restoreTimer = setTimeout(() => { restoreTimer = 0; place(); }, 180);
+  }
+
+  function syncReplay(tabs) {
+    const panel = simulation && page.querySelector('#manual-simulation');
+    if (!panel || !tabs) return replayMenu(null);
+    const items = [{
+      key: 'controls', label: t('回放控制', '回放控制', 'Playback controls'), go: () => visitReplay(panel)
+    }];
+    const charts = panel.querySelector('#moodCharts');
+    if (charts) items.push({
+      key: 'charts', label: t('心情与产率', '心情與產率', 'Morale and rates'), go: () => visitReplay(charts)
+    });
+    for (const detail of panel.querySelectorAll(':scope > details.ef-step-report')) {
+      const label = detail.querySelector('summary')?.textContent.trim();
+      if (label) items.push({ key: label, label, go: () => visitReplay(detail) });
+    }
+    replayMenu(tabs, items);
+  }
+
+  function syncReport() {
+    const body = document.querySelector('.ef-report-body');
+    const header = body?.parentElement?.querySelector('.ef-dialog-header');
+    if (!header) return reportMenu(null);
+    function visit(room) {
+      body.querySelector('[data-rm-report-room]')?.removeAttribute('data-rm-report-room');
+      if (!room) { body.scrollTop = 0; return; }
+      room.setAttribute('data-rm-report-room', '');
+      body.scrollTop += room.getBoundingClientRect().top - body.getBoundingClientRect().top - 6;
+    }
+    const items = [{ key: 'top', label: t('报告概览', '報告概覽', 'Overview'), go: () => visit(null) }];
+    for (const room of body.querySelectorAll('article.ef-result')) {
+      const label = room.querySelector('h3')?.textContent.trim();
+      if (label) items.push({ key: String(items.length), label, go: () => visit(room) });
+    }
+    reportMenu(header, items, header.querySelector('.ef-dialog-close'));
   }
 
   function labelPickers(root) {
@@ -159,6 +264,7 @@ export default function installSchedule(main, area, t) {
 
   // Production controls live in a portal outside the page scroller.
   function syncDialog() {
+    syncReport();
     const dialog = document.querySelector('.ef-production-dialog');
     if (dialog) labelPickers(dialog);
     const levels = dialog?.querySelector('[data-facility-settings]');
@@ -215,7 +321,7 @@ export default function installSchedule(main, area, t) {
         'The two-shift result will replace your operator assignments and shift times.')
       : t('从森空岛恢复干员练度和技能，清除手动排班草稿。设施数据完整时也会恢复等级。生产偏好保留。',
         '從森空島恢復幹員練度與技能，清除手動排班草稿。設施資料完整時也會恢復等級。生產偏好保留。',
-        'Restore operator progress and skills from Skland and clear the manual draft. Complete facility data restores levels. Production preferences stay the same.');
+        'Restore operator progress and skills from Skland and clear the manual draft. Facility levels update only if the data is complete. Production preferences stay the same.');
     modal.setAttribute('aria-labelledby', title.id);
     modal.setAttribute('aria-describedby', warning.id);
     const actions = document.createElement('div');
@@ -255,6 +361,7 @@ export default function installSchedule(main, area, t) {
       cancelRestore();
       savedPosition = null;
       simulation = false;
+      forgetInput();
       page = next;
     }
     syncGuide();
@@ -291,6 +398,7 @@ export default function installSchedule(main, area, t) {
       edit.remove();
     }
 
+    syncReplay(tabs);
     board = page?.querySelector('[data-manual-board], [data-schedule-board]');
     toolbar = manual ? tabs : page?.querySelector('.ef-result-toolbar');
     current = null;
@@ -335,16 +443,45 @@ export default function installSchedule(main, area, t) {
     ))) queueRefresh();
   });
   observer.observe(area, { childList: true, subtree: true });
-  const portals = new MutationObserver(syncDialog);
+  // Android can resize the WebView either side of its keyboard callback.
+  // Save the room before either event clamps the scroll range at the bottom.
+  const typing = () => document.documentElement.hasAttribute('data-ef-ime');
+  function rememberInput({ target }) {
+    if (!typing() && board?.isConnected && target.matches?.('input,textarea')) {
+      inputAnchor = { board, position: savedPosition };
+    }
+  }
+  function forgetInput() { inputAnchor = null; }
+  function showInput() {
+    const field = document.activeElement;
+    if (field?.matches?.('.ef-manual-hour input,#manual-simulation input')) {
+      field.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  const portals = new MutationObserver((changes = []) => {
+    if (changes.some(change => change.attributeName === 'data-ef-ime')) {
+      if (typing()) showInput();
+      else {
+        if (inputAnchor?.board === board && inputAnchor?.position) restore(inputAnchor.position);
+        forgetInput();
+      }
+    }
+    syncDialog();
+  });
   portals.observe(document.body, { childList: true });
-  portals.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ef-manual-draft'] });
+  portals.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ef-manual-draft', 'data-ef-ime'] });
   const onResize = () => {
     if (area.clientWidth !== lastWidth) {
       lastWidth = area.clientWidth;
       queueRefresh();
-    }
+      if (board?.isConnected && savedPosition?.key) restore(savedPosition);
+    } else if (typing()) showInput();
   };
   document.body.addEventListener('click', checkReplacement, true);
+  document.body.addEventListener('focusin', rememberInput, true);
+  document.body.addEventListener('pointerdown', rememberInput, true);
+  area.addEventListener('touchmove', forgetInput, { passive: true });
+  area.addEventListener('wheel', forgetInput, { passive: true });
   area.addEventListener('scroll', measure, { passive: true });
   window.addEventListener('resize', onResize);
   window.addEventListener('online', syncGuide);
@@ -363,6 +500,7 @@ export default function installSchedule(main, area, t) {
         return box.bottom > view.top && box.top < view.bottom;
       });
     if (!active) return false;
+    cancelRestore();
     active.open = false;
     active.querySelector('summary')?.focus({ preventScroll: true });
     return true;
@@ -372,11 +510,18 @@ export default function installSchedule(main, area, t) {
     portals.disconnect();
     dismissConfirmation();
     document.body.removeEventListener('click', checkReplacement, true);
+    document.body.removeEventListener('focusin', rememberInput, true);
+    document.body.removeEventListener('pointerdown', rememberInput, true);
+    area.removeEventListener('touchmove', forgetInput);
+    area.removeEventListener('wheel', forgetInput);
     for (const trigger of document.querySelectorAll('[data-rm-picker]')) {
       trigger.removeAttribute('data-rm-picker');
       trigger.removeAttribute('aria-label');
     }
     caution.remove();
+    replayMenu(null);
+    reportMenu(null);
+    document.querySelector('[data-rm-report-room]')?.removeAttribute('data-rm-report-room');
     area.removeEventListener('scroll', measure);
     window.removeEventListener('resize', onResize);
     window.removeEventListener('online', syncGuide);
@@ -384,6 +529,7 @@ export default function installSchedule(main, area, t) {
     guide?.removeAttribute('data-rm-guide');
     instructions.remove();
     start.remove();
+    importRoster.remove();
     for (const type of inputs) main.removeEventListener(type, cancelRestore, true);
     cancelAnimationFrame(frame);
     cancelAnimationFrame(renderFrame);

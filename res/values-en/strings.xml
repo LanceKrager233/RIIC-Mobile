@@ -47,6 +47,7 @@
     <string name="update_offline">Could not check for updates. Try again later.</string>
     <string name="update_invalid">Update verification failed. Your version is unchanged.</string>
     <string name="update_ui_title">Interface update v%1$s</string>
+    <string name="update_screen_changed">The page changed. Check for updates again.</string>
     <string name="update_switch_detail">This update is for the Arknights interface. Save your work before switching to Arknights and reloading.</string>
     <string name="update_waiting_site">The site is not ready. The previous interface is still active. Check again later.</string>
     <string name="update_ui_detail">The page will reload. Save any schedule edits before updating.</string>

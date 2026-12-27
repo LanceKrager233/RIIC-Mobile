@@ -42,10 +42,13 @@
     if (!port || !link || !link.download || !link.href.startsWith("blob:" + location.origin + "/")) return false;
     const blob = blobs.get(link.href);
     if (!blob) return false;
+    const schedulePng = endfield && link.download === "endfield-schedule.png";
     if (endfield) {
       if (!navigator.userActivation?.isActive) return true;
-      if (!/^endfield-(roster|schedule|workspace|storage-backup)\.json$/.test(link.download) ||
-          !/^application\/json(?:;|$)/i.test(blob.type) || !blob.size) {
+      const allowed = schedulePng ? blob.type === "image/png" :
+        /^endfield-(roster|schedule|workspace|storage-backup)\.json$/.test(link.download) &&
+          /^application\/json(?:;|$)/i.test(blob.type);
+      if (!blob.size || !allowed) {
         port.postMessage("!error");
         return true;
       }
@@ -61,7 +64,10 @@
       const reader = new FileReader();
       reader.onload = () => {
         const data = reader.result;
-        channel.postMessage(name + "\n" + data.slice(data.lastIndexOf(",") + 1));
+        const encoded = data.slice(data.lastIndexOf(",") + 1);
+        // Report a mislabeled image before EndfieldRoutes rejects the PNG header.
+        if (schedulePng && !encoded.startsWith("iVBORw0KGgoAAAAN")) return fail();
+        channel.postMessage(name + "\n" + encoded);
       };
       reader.onabort = reader.onerror = fail;
       reader.readAsDataURL(blob);

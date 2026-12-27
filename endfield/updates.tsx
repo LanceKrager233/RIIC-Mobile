@@ -1,20 +1,22 @@
 import { useState } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { ArrowLeft, ChevronDown, ChevronRight, FileClock, RefreshCw, Smartphone } from "lucide-react";
-import history from "virtual:riic-mobile-history";
+import entries from "virtual:riic-mobile-history";
 import { startCheck, useUpdates, type Source } from "./updates-state";
 import { useCopy } from "./labels";
 import "./updates.css";
 
-type Release = [string, string, [string, string][]];
-const entries = history as Release[];
 const version = entries[0][0];
 const expanded = new Set([version]);
 
 function Notes() {
   const t = useCopy();
+  const router = useRouter();
+  const fromCenter = useRouterState({ select: state => state.location.state.fromMobileUpdates });
   return <section className="rm-notes">
-    <Link className="rm-update-back" to="/mobile" replace>
+    <Link className="rm-update-back" to="/mobile" replace onClick={event => {
+      if (fromCenter) { event.preventDefault(); router.history.back(); }
+    }}>
       <ArrowLeft aria-hidden size={16} />{t("更新中心", "更新中心", "Update center")}</Link>
     <h1>{t("手机版更新日志", "手機版更新日誌", "Mobile changelog")}</h1>
     <p>{t("按构建日期排列，包含本地版本。", "按建置日期排列，包含本機版本。", "Includes local builds. Release notes are in Chinese.")}</p>
@@ -35,7 +37,7 @@ function UpdateCenter() {
   const site = t("国内主站", "國內主站", "Main site");
   const status = !check.native ? t("请在安卓客户端检查更新", "請在 Android 用戶端檢查更新", "Check in the Android app")
     : check.pending ? t("正在检查…", "正在檢查…", "Checking…")
-    : [check.result || t("尚未手动检查", "尚未手動檢查", "No manual check yet"),
+    : [check.messages ? t(...check.messages) : check.result || t("尚未手动检查", "尚未手動檢查", "No manual check yet"),
         check.latest && t("源版本", "來源版本", "Source version") + " v" + check.latest,
         check.via === "SITE" ? site : check.via === "GITHUB" ? "GitHub" : ""].filter(Boolean).join(" · ");
   return <>
@@ -59,7 +61,7 @@ function UpdateCenter() {
         }}><RefreshCw aria-hidden size={16} />{t("检查更新", "檢查更新", "Check for updates")}</a>
       <span aria-busy={check.pending} role="status">{status}</span>
     </section>
-    <Link className="rm-view-notes" to="/mobile" search={{ notes: true }}>
+    <Link className="rm-view-notes" to="/mobile" search={{ notes: true }} state={{ fromMobileUpdates: true }}>
       <FileClock size={17} aria-hidden />{t("手机版更新日志", "手機版更新日誌", "Mobile changelog")}<ChevronRight size={16} aria-hidden />
     </Link>
   </>;

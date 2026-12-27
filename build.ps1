@@ -118,6 +118,12 @@ try {
     Invoke-BuildTool "java" @("-jar", $signer, "verify", "--verbose", "--print-certs", "$work\signed.apk")
     Invoke-BuildTool "$tools\zipalign.exe" @("-c", "4", "$work\signed.apk")
     Invoke-BuildTool "$tools\aapt.exe" @("dump", "permissions", "$work\signed.apk")
+    Invoke-BuildTool "node" @("tools/check-endfield-package.cjs", "$work\signed.apk", "--aapt2", "$tools\aapt2.exe",
+        "--expected-dir", "$work\embedded\assets\endfield")
+    $uiBytes = (Get-Item -LiteralPath "$work\RIIC-Mobile.ui").Length
+    if ($uiBytes -ge 0.95 * 524288) {
+        Write-Warning "Mobile UI is near the signed size limit ($uiBytes / 524288 bytes)."
+    }
     Copy-Item -LiteralPath "$work\RELEASE.md" -Destination "$OutDir\RELEASE.md" -Force
     Copy-Item -LiteralPath "$work\signed.apk" -Destination $apk -Force
     Copy-Item -LiteralPath "$work\RIIC-Mobile.ui" -Destination $ui -Force

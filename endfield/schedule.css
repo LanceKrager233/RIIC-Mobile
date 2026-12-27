@@ -27,6 +27,7 @@ html[data-ef-mobile] .ef-schedule-page .ef-title > .ef-actions {
   grid-template-columns:repeat(2,minmax(0,1fr));
   grid-auto-flow:row;
   grid-auto-columns:auto;
+  align-items:stretch;
   gap:7px;
   width:100%;
   min-width:0;
@@ -110,8 +111,7 @@ html[data-ef-mobile] .ef-schedule-page .ef-roster-preview {
   border-bottom:1px solid var(--rm-line);
 }
 html[data-ef-mobile] .ef-schedule-page .ef-roster-preview > * { flex:none; white-space:nowrap; min-height:44px; }
-/* The first action works with or without a connection. The original sync
-   link remains available both in the toolbar and in the online guide. */
+/* The toolbar keeps Skland sync. Local choices also work offline. */
 html[data-ef-mobile] .ef-schedule-empty {
   display:grid;
   grid-template-columns:minmax(0,1fr) minmax(0,1fr);
@@ -133,8 +133,7 @@ html[data-ef-mobile] .ef-schedule-empty[data-rm-guide] {
   grid-template-areas:"title title" "copy copy" "start link";
 }
 html[data-ef-mobile] .ef-schedule-empty[data-rm-guide] > p:not(.rm-ef-start-copy),
-html[data-ef-mobile] .ef-schedule-empty[data-rm-guide=offline] > a { display:none; }
-html[data-ef-mobile] .ef-schedule-empty[data-rm-guide=offline] .rm-ef-start { grid-column:1/-1; }
+html[data-ef-mobile] .ef-schedule-empty[data-rm-guide] > a:not(.rm-ef-import) { display:none; }
 html[data-ef-mobile] .ef-schedule-empty .ef-ship-outline {
   grid-area:title;
   justify-self:end;
@@ -190,7 +189,8 @@ html[data-ef-mobile] .rm-ef-start {
   padding:6px 8px;
   font-weight:600;
 }
-html[data-ef-mobile] .rm-ef-start:active { background:var(--rm-active); }
+html[data-ef-mobile] .rm-ef-import { border-radius:10px; font-weight:600; }
+html[data-ef-mobile] :is(.rm-ef-start,.rm-ef-import):active { background:var(--rm-active); }
 
 /* One sticky row for mode, report and room changes. */
 html[data-ef-mobile] :is(.ef-manual-page > [data-slot=tabs],.ef-schedule-result-has-status > .ef-result-toolbar) {
@@ -230,6 +230,7 @@ html[data-ef-mobile] .ef-manual-page > [data-slot=tabs] [role=tab] {
   text-align:center;
   padding:5px;
   border-radius:9px;
+  color:var(--rm-muted);
   font-size:13px;
   line-height:1.25;
   overflow-wrap:anywhere;
@@ -248,7 +249,7 @@ html[data-ef-mobile] .ef-schedule-result-has-status .ef-result-toolbar > button 
   min-height:44px;
   padding-inline:7px;
 }
-html[data-ef-mobile] .rm-ef-jump {
+html[data-ef-mobile] :is(.rm-ef-jump,.rm-ef-section-menu) {
   position:relative;
   flex:none;
   display:flex;
@@ -267,7 +268,7 @@ html[data-ef-mobile] .rm-ef-jump {
   font-weight:600;
   text-align:center;
 }
-html[data-ef-mobile] .rm-ef-jump::after {
+html[data-ef-mobile] :is(.rm-ef-jump,.rm-ef-section-menu)::after {
   content:"";
   flex:none;
   width:6px;
@@ -276,15 +277,27 @@ html[data-ef-mobile] .rm-ef-jump::after {
   border-bottom:1.5px solid;
   transform:translateY(-2px) rotate(45deg);
 }
-html[data-ef-mobile] .rm-ef-jump span {
+html[data-ef-mobile] :is(.rm-ef-jump,.rm-ef-section-menu) span {
   min-width:0;
   white-space:nowrap;
   overflow:hidden;
   text-overflow:ellipsis;
 }
+html[data-ef-mobile] .rm-ef-section-menu {
+  max-width:none;
+  padding-inline:10px;
+  min-width:64px;
+}
+html[data-ef-mobile] .ef-dialog-header .rm-ef-section-menu {
+  margin-left:auto;
+  margin-right:-8px;
+  padding-inline:6px;
+  font-size:12px;
+}
+html[data-ef-mobile] .ef-report-body .ef-result[data-rm-report-room] { border-color:var(--rm-muted); }
 html[data-ef-mobile]:lang(en) .rm-ef-jump { max-width:40%; padding-inline:6px; }
 html[data-ef-mobile]:lang(en) .rm-ef-jump span { white-space:normal; font-size:12px; }
-html[data-ef-mobile] .rm-ef-jump select {
+html[data-ef-mobile] :is(.rm-ef-jump,.rm-ef-section-menu) select {
   position:absolute;
   inset:0;
   width:100%;
@@ -292,7 +305,7 @@ html[data-ef-mobile] .rm-ef-jump select {
   opacity:0;
   cursor:pointer;
 }
-html[data-ef-mobile] .rm-ef-jump:focus-within { outline:2px solid var(--rm-ink); outline-offset:-2px; }
+html[data-ef-mobile] :is(.rm-ef-jump,.rm-ef-section-menu):focus-within { outline:2px solid var(--rm-ink); outline-offset:-2px; }
 html[data-ef-mobile] .ef-manual-page fieldset[data-manual-assignments] { margin-top:9px; }
 html[data-ef-mobile] .ef-schedule-result { display:block; }
 html[data-ef-mobile] .ef-schedule-result .ef-ship-board { margin-top:8px; }
@@ -339,6 +352,9 @@ html[data-ef-mobile] :is(.ef-production-dialog,.ef-schedule-page) .ef-field-cont
   padding:0;
   margin:0;
 }
+/* Native focus scrolling must clear the sticky editor tabs. */
+html[data-ef-mobile] .ef-manual-hour input,
+html[data-ef-mobile] #manual-simulation input { scroll-margin-block:68px 8px; }
 html[data-ef-mobile] .ef-schedule-page .ef-manual-hour .ef-field-control { width:104px; }
 html[data-ef-mobile] .ef-schedule-page .ef-manual-hour [role=combobox] {
   min-height:44px;
@@ -409,6 +425,7 @@ html[data-ef-mobile] .ef-schedule-page .ef-facility-note { color:var(--rm-muted)
 html[data-ef-mobile] .ef-schedule-page .ef-step-playback {
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:stretch;
   gap:8px;
   margin:4px 0;
 }
@@ -464,6 +481,7 @@ html[data-ef-mobile] #moodCharts [role=tab] {
   padding-inline:7px;
   font-size:12px;
 }
+html[data-ef-mobile] #manual-simulation [role=tab][aria-selected=false] { color:var(--rm-muted); }
 html[data-ef-mobile] #manual-simulation .ef-step-inspector { gap:8px; }
 html[data-ef-mobile] #manual-simulation .ef-step-operator-scroll { margin-top:0; }
 html[data-ef-mobile] #manual-simulation .ef-mood-room-panel { padding-top:0; }
@@ -559,6 +577,21 @@ html[data-ef-mobile] .ef-production-dialog .ef-priority-card > svg:last-child {
 }
 html[data-ef-mobile] .ef-production-dialog .ef-priority-card strong { overflow-wrap:anywhere; font-size:12px; }
 html[data-ef-mobile] .ef-production-dialog .ef-toggle { min-height:44px; }
+html[data-ef-mobile] :is(.ef-report-body,.ef-production-dialog,.ef-schedule-page) .ef-notice {
+  background:var(--rm-card);
+  color:var(--rm-ink);
+  border:1px solid var(--rm-line);
+  border-inline-start:3px solid var(--rm-accent);
+  border-radius:4px 9px 9px 4px;
+}
+html[data-ef-mobile] :is(.ef-report-body,.ef-production-dialog,.ef-schedule-page) .ef-notice--error {
+  color:var(--rm-alert);
+  border-inline-start-color:currentColor;
+}
+html[data-ef-mobile] .ef-report-body .ef-shift-time {
+  color:var(--rm-ink);
+  background:var(--rm-card);
+}
 html[data-ef-mobile] .ef-report-body .ef-stat { min-width:0; padding:7px 0; overflow-wrap:anywhere; }
 html[data-ef-mobile] .ef-report-body .ef-stat strong { font-size:24px; }
 html[data-ef-mobile] .ef-report-body .ef-stat small { display:block; margin:1px 0 0; }
@@ -640,7 +673,7 @@ html[data-ef-mobile] .rm-ef-replace button:focus-visible { outline:2px solid var
     grid-template-columns:repeat(4,minmax(0,1fr));
   }
 }
-@media (min-width:590px) {
+@media (min-width:590px), (min-width:520px) and (max-height:490px) {
   html[data-ef-mobile] .ef-schedule-page .ef-title > .ef-actions {
     grid-template-columns:none;
     grid-auto-columns:minmax(0,1fr);
@@ -666,6 +699,16 @@ html[data-ef-mobile] .rm-ef-replace button:focus-visible { outline:2px solid var
   html[data-ef-mobile] .ef-schedule-page .ef-title .ef-action-icon { display:none; }
 }
 @media (max-height:490px) and (min-width:520px) {
+  html[data-ef-mobile] #manual-simulation > .ef-section { padding:4px 0; }
+  html[data-ef-mobile] #manual-simulation .ef-step-playback { margin:0; }
+  html[data-ef-mobile] #manual-simulation .ef-empty {
+    grid-template-columns:minmax(0,1fr) auto;
+    justify-items:start;
+    align-items:center;
+    padding:7px 10px;
+    text-align:left;
+  }
+  html[data-ef-mobile] #manual-simulation .ef-empty p { margin:0; }
   html[data-ef-mobile] .ef-schedule-page .ef-roster-preview { margin:3px 0; padding-bottom:2px; }
   html[data-ef-mobile] .ef-schedule-empty {
     grid-template-columns:minmax(0,1fr) 150px;
@@ -679,10 +722,9 @@ html[data-ef-mobile] .rm-ef-replace button:focus-visible { outline:2px solid var
     grid-template-areas:"title start" "copy link";
     grid-template-rows:auto auto;
   }
-  html[data-ef-mobile] .ef-schedule-empty[data-rm-guide=offline] .rm-ef-start { grid-area:1/2/3/3; }
   html[data-ef-mobile] .ef-schedule-empty .ef-ship-outline { display:none; }
-  html[data-ef-mobile] .ef-schedule-empty h2 { max-width:none; font-size:15px; }
-  html[data-ef-mobile] .ef-schedule-empty p { font-size:12px; line-height:1.5; }
+  html[data-ef-mobile] .ef-schedule-empty h2 { align-self:end; max-width:none; font-size:15px; }
+  html[data-ef-mobile] .ef-schedule-empty p { align-self:start; font-size:12px; line-height:1.5; }
   html[data-ef-mobile] .ef-schedule-empty:not([data-rm-guide]) .ef-text-action { width:100%; }
   html[data-ef-mobile] .ef-schedule-page .ef-facility-shifts {
     grid-template-columns:repeat(2,minmax(0,1fr));
@@ -743,7 +785,9 @@ html[data-ef-mobile] .rm-ef-replace button:focus-visible { outline:2px solid var
     right:145px;
     max-width:min(282px,calc(100vw - 355px));
     max-height:44px;
-    border:none;
+    border:0;
+    border-bottom:1px solid var(--rm-line);
+    border-radius:0;
     box-shadow:none;
   }
   html[data-ef-mobile] .ef-live-activity[data-activity-kind=schedule][data-activity-phase=success] .ef-live-expanded {
@@ -756,12 +800,17 @@ html[data-ef-mobile] .rm-ef-replace button:focus-visible { outline:2px solid var
     align-items:center;
     gap:5px;
   }
-  html[data-ef-mobile] .ef-live-activity[data-activity-kind=schedule][data-activity-phase=success] :is(.ef-live-description,.ef-live-time) {
+  html[data-ef-mobile] .ef-live-activity[data-activity-kind=schedule][data-activity-phase=success] :is(.ef-live-copy strong,.ef-live-time) {
     display:none;
   }
-  html[data-ef-mobile] .ef-live-activity[data-activity-kind=schedule][data-activity-phase=success] .ef-live-copy strong {
-    font-size:12px;
-    line-height:1.35;
+  /* The description distinguishes a verified result from a candidate made
+     within the search budget. Keep it visible even in the compact row. */
+  html[data-ef-mobile] .ef-live-activity[data-activity-kind=schedule][data-activity-phase=success] .ef-live-description {
+    margin:0;
+    max-height:42px;
+    font-size:11px;
+    line-height:1.25;
+    color:var(--rm-ink);
   }
   html[data-ef-mobile] .ef-live-activity[data-activity-kind=schedule][data-activity-phase=success] .ef-live-actions button {
     padding-inline:4px;

@@ -14,7 +14,7 @@ final class EndfieldRoutes {
         if (path == null) return false;
         switch (path) {
             case "": case "/": case "/manual": case "/skills": case "/skland":
-            case "/settings": case "/mobile": case "/docs": case "/changelog": case "/step": case "/roster":
+            case "/settings": case "/mobile": case "/backup": case "/docs": case "/changelog": case "/step": case "/roster":
                 return true;
             default: return false;
         }
@@ -46,6 +46,14 @@ final class EndfieldRoutes {
         }
     }
 
+    static boolean permitsImport(String path, String[] types) {
+        if (!"/backup".equals(path) || types == null || types.length == 0) return false;
+        for (String type : types) {
+            if (!"application/json".equalsIgnoreCase(type) && !".json".equalsIgnoreCase(type)) return false;
+        }
+        return true;
+    }
+
     static boolean permitsExport(String message) {
         if ("!size".equals(message) || "!error".equals(message)) return true;
         if (message == null) return false;
@@ -55,6 +63,10 @@ final class EndfieldRoutes {
             case "endfield-roster.json": case "endfield-schedule.json":
             case "endfield-workspace.json": case "endfield-storage-backup.json":
                 return true;
+            case "endfield-schedule.png":
+                // Base64 PNG signature and the 13-byte IHDR length. Documents
+                // still verifies the decoded image via Album before prompting.
+                return message.startsWith("iVBORw0KGgoAAAAN", end + 1);
             default: return false;
         }
     }

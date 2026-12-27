@@ -3,4 +3,5 @@
     <string name="export_prepare_error">Could not prepare the file. Check free space and export again.</string>
     <string name="export_interrupted">Could not recover the file. Export it again.</string>
     <string name="export_check_previous">Check the last saved file. Export it again if missing or incomplete.</string>
+    <string name="import_interrupted">The page reopened. Select the file again.</string>
 </resources>

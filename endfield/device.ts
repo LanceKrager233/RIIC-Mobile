@@ -8,8 +8,10 @@ function lastVisible(selector: string) {
     .find(node => node.getClientRects().length && !node.closest('[hidden],[inert],[data-ending-style]'));
 }
 function dismiss(node: HTMLElement) {
-  const target = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-    ? document.activeElement : node;
+  // A tap on a combobox arrow leaves focus on the trigger outside the list.
+  // Escaping that trigger can also dismiss its parent roster or settings dialog.
+  const active = document.activeElement;
+  const target = active instanceof HTMLElement && node.contains(active) ? active : node;
   target.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", code:"Escape", bubbles:true, cancelable:true}));
 }
 export function bindDevice(closeDetail: () => boolean) {
@@ -25,13 +27,20 @@ export function bindDevice(closeDetail: () => boolean) {
       }
     },
     back() {
+      const modal = lastVisible('dialog[open]') ?? lastVisible('[role="dialog"],[role="alertdialog"]');
+      const cancel = modal?.querySelector<HTMLButtonElement>('[data-rm-cancel]');
+      // Reviews own Back even if a picker from the previous layer is still
+      // mounted. A disabled cancellation must never fall through to navigation.
+      if (cancel && modal?.matches('dialog[open],.rm-review,[role="alertdialog"]')) {
+        if (!cancel.disabled) cancel.click();
+        return true;
+      }
       const picker = lastVisible('[role="listbox"],[role="menu"],[data-slot="popover-content"],[role="combobox"][aria-expanded="true"]');
       if (picker) { dismiss(picker); return true; }
-      const modal = lastVisible('[role="dialog"],[role="alertdialog"],dialog[open]');
       const filter = lastVisible('.rm-filter-button[aria-expanded="true"]');
       if (filter && (!modal || modal.contains(filter))) { filter.click(); return true; }
       if (modal) {
-        const close = modal.querySelector<HTMLButtonElement>('[data-rm-cancel],.ef-dialog-close,[data-slot="sheet-close"],[data-slot="dialog-close"],[data-sidebar="trigger"]');
+        const close = cancel ?? modal.querySelector<HTMLButtonElement>('.ef-dialog-close,[data-slot="sheet-close"],[data-slot="dialog-close"],[data-sidebar="trigger"]');
         if (close && !close.disabled) close.click();
         else dismiss(modal);
         return true;

@@ -33,7 +33,7 @@ final class MobileUpdates {
     private UiStore store;
     private int installed;
     private UiBundle active;
-    private boolean validatingCache, cacheTested;
+    private boolean validatingCache, cacheTested, verifyingMount;
     private UiStore.Release trial;
     private UpdateClient.Check offer;
     private boolean checking, manual, foreground, closed, manualOffer;
@@ -74,18 +74,21 @@ final class MobileUpdates {
     UiBundle selected() { return trial == null ? active : trial.ui; }
     boolean testing() { return trial != null || validatingCache; }
     boolean applying() { return trial != null; }
+    boolean verifyingMount() { return verifyingMount; }
     boolean hasPrompt() { return prompt != null || download.busy(); }
     void result(int request, Intent data) { download.result(request, data); }
 
     void workspaceReady() {
         if (!testing()) return;
         main.removeCallbacks(deadline);
+        verifyingMount = true;
         main.postDelayed(deadline, 15000);
     }
 
     void pageUnavailable() {
         // No proof that the UI was bad. An interrupted trial cannot be committed.
         main.removeCallbacks(deadline);
+        verifyingMount = false;
         validatingCache = false;
         if (trial != null) {
             trial = null;
@@ -95,6 +98,7 @@ final class MobileUpdates {
 
     void pageStarting() {
         main.removeCallbacks(deadline);
+        verifyingMount = false;
         validatingCache = active != null && !cacheTested && trial == null;
     }
 
@@ -118,10 +122,8 @@ final class MobileUpdates {
             if (requested) app.reportCheck(null, R.string.update_busy);
             return;
         }
-        if (requested) {
-            manual = true;
-            toast(R.string.update_checking);
-        }
+        // The active update center already announces the pending state.
+        if (requested) manual = true;
         if (checking) return;
         long until = prefs.getLong("nextCheck", 0) - System.currentTimeMillis();
         if (!requested && until > 0 && until <= INTERVAL) return;
@@ -177,7 +179,7 @@ final class MobileUpdates {
     // A slow fallback can finish during the first-run icon prompt or a file picker.
     // Keep the offer until the activity regains focus instead of stacking dialogs.
     void showOffer() {
-        if (closed || !foreground || offer == null || hasPrompt() || app.isFinishing() ||
+        if (closed || !foreground || offer == null || testing() || hasPrompt() || app.isFinishing() ||
                 !app.hasWindowFocus()) return;
         UpdateClient.Check found = offer;
         UiStore.Release release = found.release;
@@ -194,6 +196,10 @@ final class MobileUpdates {
                 .setPositiveButton(apk ? R.string.update_apk : R.string.update_apply, (dialog, which) -> {
                     if (apk) {
                         download.start(found);
+                    } else if (testing() || app.onEndfield() != switchGame) {
+                        // A navigation during the native prompt invalidates the
+                        // original consent to reload (or switch games).
+                        toast(R.string.update_screen_changed);
                     } else {
                         trial = release;
                         app.reloadInterface();
@@ -204,8 +210,9 @@ final class MobileUpdates {
     }
 
     void trialFinished(boolean ready) {
-        if (closed || !testing()) return;
+        if (closed || !testing() || !verifyingMount) return;
         main.removeCallbacks(deadline);
+        verifyingMount = false;
         if (validatingCache) {
             validatingCache = false;
             cacheTested = true;

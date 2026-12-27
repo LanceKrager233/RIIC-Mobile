@@ -47,6 +47,7 @@
     <string name="update_offline">無法連線至更新服務，請稍後重試</string>
     <string name="update_invalid">更新驗證失敗，已保留目前版本</string>
     <string name="update_ui_title">發現介面更新 v%1$s</string>
+    <string name="update_screen_changed">目前頁面已變更，請重新檢查更新。</string>
     <string name="update_switch_detail">本次僅更新明日方舟介面。確認後將切至明日方舟並重新整理，請先儲存排班。</string>
     <string name="update_waiting_site">網站尚未就緒，已保留原介面。稍後可重新檢查。</string>
     <string name="update_ui_detail">更新後會立即重新整理目前頁面。請先儲存正在編輯的排班。</string>

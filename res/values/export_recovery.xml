@@ -3,4 +3,5 @@
     <string name="export_prepare_error">无法准备文件，请检查可用空间后重新导出。</string>
     <string name="export_interrupted">无法恢复待保存的文件，请重新导出。</string>
     <string name="export_check_previous">请检查上次保存的文件，缺失或不完整时请重新导出。</string>
+    <string name="import_interrupted">页面已重新打开，请再次选择文件。</string>
 </resources>

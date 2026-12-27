@@ -332,7 +332,13 @@ final class Documents {
     }
 
     void result(int request, Intent data) {
-        if (request == OPEN && upload != null) {
+        if (request == OPEN) {
+            if (upload == null) {
+                // A file input belongs to the original WebView only. Do not
+                // replay its URI into a new page after Android reclaims it.
+                if (data != null) toast(R.string.import_interrupted);
+                return;
+            }
             ValueCallback<Uri[]> callback = upload;
             upload = null;
             callback.onReceiveValue(selected(data));

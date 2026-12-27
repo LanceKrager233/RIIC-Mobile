@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { CalendarDays, SquarePen, BookOpen, UserRound, ArrowLeftRight, WifiOff } from "lucide-react";
 import { SidebarProvider, SidebarInset } from "@riic/ui-primitives/sidebar";
 import { TooltipProvider } from "@riic/ui-primitives/tooltip";
@@ -14,6 +14,8 @@ import installSchedule from "./schedule.js";
 import { bindDevice } from "./device";
 import { Drawer, arkUrl } from "./drawer";
 import { useCopy } from "./labels";
+import { RosterChanges } from "./roster-state";
+import { useOnline } from "./access";
 
 const tabs = [
   ["/", "自动排班", "自動排班", "Auto", CalendarDays],
@@ -24,17 +26,7 @@ const tabs = [
 
 function Connection({ showMark }: { showMark: boolean }) {
   const copy = useCopy();
-  const [online, setOnline] = useState(navigator.onLine);
-  useEffect(() => {
-    const changed = () => setOnline(navigator.onLine);
-    window.addEventListener("online", changed);
-    window.addEventListener("offline", changed);
-    changed();
-    return () => {
-      window.removeEventListener("online", changed);
-      window.removeEventListener("offline", changed);
-    };
-  }, []);
+  const online = useOnline();
   if (online) return showMark ? <small>ENDFIELD</small> : null;
   return <small role="status"><WifiOff size={13} aria-hidden />{copy("离线", "離線", "Offline")}</small>;
 }
@@ -42,6 +34,7 @@ function Connection({ showMark }: { showMark: boolean }) {
 export function MobileFrame({ children }: { children: ReactNode }) {
   const { locale, ready, workspace, t } = useWorkspace();
   const path = useRouterState({ select: state => state.location.pathname });
+  const router = useRouter();
   const main = useRef<HTMLElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const schedule = useRef<ReturnType<typeof installSchedule> | null>(null);
@@ -58,14 +51,14 @@ export function MobileFrame({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     if (!main.current || !area.current) return;
     const translate = (cn: string, tw: string, en: string) => [cn,tw,en][lang - 1];
-    const controls = schedule.current = installSchedule(main.current, area.current, translate);
+    const controls = schedule.current = installSchedule(main.current, area.current, translate, () => router.navigate({ to: "/backup" }));
     const unbind = bindDevice(() => controls.back());
     return () => { unbind(); controls.destroy(); schedule.current = null; };
-  }, [lang]);
+  }, [lang, router]);
   useLayoutEffect(() => { schedule.current?.refresh(); }, [path, ready, workspace.operators.length]);
   return <TooltipProvider><SidebarProvider data-workbench-shell open>
     <title>{title}</title>
-    <RosterDialogProvider>
+    <RosterChanges><RosterDialogProvider>
       <SidebarInset className="ef-theme isolate" ref={main}>
         <div id="rm-ef-head"><Drawer /><strong>{game}</strong>
           <Connection showMark={lang !== 3} />
@@ -88,6 +81,6 @@ export function MobileFrame({ children }: { children: ReactNode }) {
       <WorkspaceLiveActivity />
       <SklandSyncDetails />
       <AccountDialogHost />
-    </RosterDialogProvider>
+    </RosterDialogProvider></RosterChanges>
   </SidebarProvider></TooltipProvider>;
 }

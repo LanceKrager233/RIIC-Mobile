@@ -67,6 +67,11 @@ html[data-ef-mobile] .ef-theme::before, html[data-ef-mobile] .ef-theme::after { 
 #ef-app [data-app-scroll-area=endfield] { overscroll-behavior:contain; background:var(--rm-paper); }
 #ef-app [data-endfield-mobile-navigation]:active { background:var(--rm-card); border-radius:12px }
 html[data-ef-mobile] :is(button,a,input,select,textarea,summary):focus-visible { outline:2px solid var(--rm-ink); outline-offset:-2px; }
+html[data-ef-mobile] .ef-notice {
+  background:var(--rm-card); color:var(--rm-ink); border:1px solid var(--rm-line);
+  border-radius:10px; font-size:13px; line-height:1.55; overflow-wrap:anywhere;
+}
+html[data-ef-mobile] .ef-notice--error { color:var(--rm-alert); border-left:3px solid currentColor; }
 html[data-ef-mobile] .ef-title { gap:10px; margin-bottom:12px; align-items:center; }
 html[data-ef-mobile] .ef-title h1 { font-size:18px; letter-spacing:.015em; line-height:1.45; color:var(--rm-ink); }
 html[data-ef-mobile] .ef-title-accent { width:4px; height:20px; }
@@ -120,3 +125,9 @@ html[data-ef-mobile] .ef-site-footer { padding:18px 14px; color:var(--rm-muted);
 @media(prefers-reduced-motion:reduce) {
   html[data-ef-mobile] *, html[data-ef-mobile] *::before, html[data-ef-mobile] *::after { animation-duration:1ms !important; animation-iteration-count:1 !important; transition-duration:1ms !important; scroll-behavior:auto !important; }
 }
+.rm-conflict { max-width:620px; height:100%; overflow:auto; margin:auto; align-content:center; }
+.rm-conflict h1 { font-weight:700; font-size:18px; }
+.rm-conflict p { color:var(--rm-muted); font-size:14px; }
+.rm-conflict button { min-height:44px; padding:8px 12px; border:1px solid var(--rm-line);
+  background:var(--rm-card); color:var(--rm-ink); border-radius:12px; font-weight:600; }
+.rm-conflict button:last-child { background:var(--rm-accent); color:#191b1e; border-color:transparent; }

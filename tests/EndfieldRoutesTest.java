@@ -3,7 +3,7 @@ package autos.riic.lite;
 public final class EndfieldRoutesTest {
     public static void main(String[] args) {
         for (String path : new String[]{"", "/", "/manual", "/skills", "/skland", "/settings",
-                "/docs", "/mobile", "/changelog", "/roster", "/step"}) {
+                "/docs", "/mobile", "/backup", "/changelog", "/roster", "/step"}) {
             assert EndfieldRoutes.page(path) : path;
             assert EndfieldRoutes.resource(path) == null;
         }
@@ -43,9 +43,26 @@ public final class EndfieldRoutesTest {
         for (String kind : new String[]{"roster", "workspace", "schedule", "storage-backup"}) {
             assert EndfieldRoutes.permitsExport("endfield-" + kind + ".json\ne30=");
         }
+        String png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOor6//DwAFewJ94ITM6gAAAABJRU5ErkJggg==";
+        assert EndfieldRoutes.permitsExport("endfield-schedule.png\n" + png);
+        for (String name : new String[]{"endfield-roster.png", "endfield-workspace.png", "endfield-schedule.jpg",
+                "endfield-schedule.PNG", "endfield-schedule-1.png", "../endfield-schedule.png", "endfield-schedule.png\r"}) {
+            assert !EndfieldRoutes.permitsExport(name + "\n" + png) : name;
+        }
+        String[] json = {"application/json", ".json"};
+        assert EndfieldRoutes.permitsImport("/backup", json);
+        assert EndfieldRoutes.permitsImport("/backup", new String[]{"application/json"});
+        assert !EndfieldRoutes.permitsImport("/skland", json);
+        assert !EndfieldRoutes.permitsImport(null, json);
+        assert !EndfieldRoutes.permitsImport("/backup", null);
+        assert !EndfieldRoutes.permitsImport("/backup", new String[]{});
+        assert !EndfieldRoutes.permitsImport("/backup", new String[]{"image/*", ".json"});
+        assert !EndfieldRoutes.permitsImport("/backup", new String[]{"image/png"});
+        assert !EndfieldRoutes.permitsImport("/backup", new String[]{"*/*"});
         assert EndfieldRoutes.permitsExport("!error");
         assert EndfieldRoutes.permitsExport("!size");
         for (String message : new String[]{null, "", "endfield-roster.json", "endfield-roster.json\n",
+                "endfield-schedule.png", "endfield-schedule.png\n", "endfield-schedule.png\ne30=",
                 "endfield-roster.json\r\ne30=", "endfield-unknown.json\ne30=", "endfield-roster.png\ne30=",
                 "../endfield-roster.json\ne30=", "arknights-infra-schedule-maa.json\ne30=", "riic:theme:dark"}) {
             assert !EndfieldRoutes.permitsExport(message);

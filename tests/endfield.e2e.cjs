@@ -14,8 +14,10 @@ const { parseArgs } = require("node:util");
 const ORIGIN = "https://dj.riic.autos";
 const WORKSPACE = "riic:endfield:workspace:v1", RESULT = "riic:endfield:result:v1";
 const REQUIRED = [
-  "empty-roster", "roster", "auto-worker", "invalid-worker-input", "manual-worker",
-  "persistence", "simulation-worker", "skills", "navigation", "locales", "offline-isolation"
+  "empty-roster", "roster", "auto-worker", "invalid-worker-input", "auto-image", "manual-worker", "manual-image",
+  "persistence", "simulation-worker", "skills", "navigation", "locales",
+  "offline-access", "roster-vacancy", "transfer-export", "transfer-rejection", "transfer-restore",
+  "mobile-history", "offline-isolation"
 ];
 const sha256 = data => createHash("sha256").update(data).digest("hex");
 
@@ -63,7 +65,7 @@ json.dump(entries, sys.stdout)
 }
 
 // Mirror EndfieldRoutes and EndfieldAssets. No route may continue to the network.
-const PAGES = new Set(["/", "/manual", "/skills", "/skland", "/settings", "/docs", "/mobile", "/changelog", "/step", "/roster"]);
+const PAGES = new Set(["/", "/manual", "/skills", "/skland", "/settings", "/docs", "/mobile", "/backup", "/changelog", "/step", "/roster"]);
 const CSP = "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; " +
   "script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; " +
   "img-src 'self' data: blob: https:; font-src 'self' data:; form-action 'self'";
@@ -149,6 +151,66 @@ async function exercise(browser, files, run) {
     return worker.url();
   };
 
+  const back = async () => assert.equal(await page.evaluate(() => window[Symbol.for("riic.endfield.ui")].back()), true);
+  async function exercisePicture(mode, expected) {
+    const automatic = mode === "自动排班";
+    const before = await stored(WORKSPACE), saved = await stored(RESULT);
+    await button("详细报告").click();
+    const report = page.locator(".ef-report-body");
+    await report.waitFor();
+    await button("排班图").click();
+    const dialog = page.getByRole("dialog", { name: "排班图预览" });
+    const image = dialog.locator("img");
+    await image.waitFor();
+    const text = await dialog.locator("textarea").inputValue();
+    assert(text.startsWith("帝江号排班 · " + mode));
+    const assigned = expected.flatMap(room => [...room.a, ...room.b]).filter(Boolean);
+    assert(assigned.length > 0);
+    for (const name of roster.map(op => op.name)) {
+      assert.equal(text.includes(name), assigned.includes(name), "Roster mismatch in " + mode + " image for " + name);
+    }
+    for (const room of expected) {
+      const hour = String(room.hour).padStart(2, "0") + ":00";
+      assert(text.includes("00:00 – " + hour) && text.includes(hour + " – 24:00"));
+    }
+    assert(!text.includes("riic:") && !text.includes("sklandRoster"));
+    const [png] = await Promise.all([page.waitForEvent("download"), button("保存图片").click()]);
+    assert.equal(png.suggestedFilename(), "endfield-schedule.png");
+    const bytes = fs.readFileSync(await png.path());
+    assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    assert(bytes.length > 4096 && bytes.length <= 8 * 1024 * 1024);
+    const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
+    // Offline CSP deliberately forbids fetch(blob:). Decode the downloaded
+    // bytes and compare their pixels against the actual on-screen image.
+    const preview = await image.evaluate(async (node, encoded) => {
+      await node.decode();
+      const file = new Image();
+      file.src = "data:image/png;base64," + encoded;
+      await file.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = file.naturalWidth;
+      canvas.height = file.naturalHeight;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      const pixels = image => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(image, 0, 0);
+        return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      };
+      const shown = pixels(node), saved = pixels(file);
+      return [node.naturalWidth, node.naturalHeight, shown.every((value, i) => value === saved[i])];
+    }, bytes.toString("base64"));
+    assert.deepEqual(preview, [width, height, true], "Preview must match the saved file");
+    assert(width === 1080 && height > width);
+    await png.delete();
+    await back();
+    await dialog.waitFor({ state: "hidden" });
+    assert(await report.isVisible(), "Back must retain the detailed report");
+    await back();
+    await report.waitFor({ state: "hidden" });
+    assert.deepEqual(await stored(WORKSPACE), before);
+    assert.deepEqual(await stored(RESULT), saved);
+    return { automatic, assigned: assigned.length, width, height, bytes: bytes.length };
+  }
   let roster, auto, solverUrl, draft;
   await run("empty-roster", async () => {
     await open("/");
@@ -212,6 +274,7 @@ async function exercise(browser, files, run) {
     assert.deepEqual(await stored(RESULT), cache);
     return { rejection: message.error, cache_preserved: true };
   });
+  await run("auto-image", () => exercisePicture("自动排班", [auto.center, ...auto.rooms]));
   await run("manual-worker", async () => {
     await go("/manual");
     await button("使用当前双班结果").click();
@@ -239,6 +302,7 @@ async function exercise(browser, files, run) {
     assert.equal(await stored(RESULT), null, "Stale automatic results must be invalidated");
     return { worker: path.basename(url), verified: true, cleared_slot: slot };
   });
+  await run("manual-image", () => exercisePicture("手动排班", draft.manual));
   await run("persistence", async () => {
     await page.reload();
     await page.locator("[data-manual-slot]").first().waitFor();
@@ -302,6 +366,125 @@ async function exercise(browser, files, run) {
       assert.deepEqual(await stored(WORKSPACE), draft);
     }
     return { languages: ["en", "zh-TW", "zh-CN"] };
+  });
+  const verifyDraft = async () => assert.deepEqual(await stored(WORKSPACE), draft);
+  const review = page.locator(".rm-review");
+  const importButton = page.locator("[data-rm-import]");
+  const choose = value => page.locator('.rm-transfer input[type="file"]').setInputFiles({
+    name: "transfer.json", mimeType: "application/json",
+    buffer: Buffer.isBuffer(value) ? value : Buffer.from(JSON.stringify(value))
+  });
+  async function download(row, expected) {
+    const [file] = await Promise.all([
+      page.waitForEvent("download"), page.locator(".rm-transfer-list button").nth(row).click()
+    ]);
+    assert.equal(file.suggestedFilename(), "endfield-" + expected + ".json");
+    const data = fs.readFileSync(await file.path());
+    await file.delete();
+    return JSON.parse(data.toString("utf8"));
+  }
+  await run("offline-access", async () => {
+    await go("/skland");
+    await page.locator(".rm-access-offline").waitFor();
+    assert.equal(await page.locator('input[type="password"]').count(), 0);
+    await page.locator(".rm-access-local button").click();
+    await page.getByRole("dialog", { name: "我的干员" }).waitFor();
+    await back();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await verifyDraft();
+    return { offline: true, editor_opened: true };
+  });
+  await run("roster-vacancy", async () => {
+    const name = draft.manual.flatMap(room => [...room.a, ...room.b]).find(Boolean);
+    assert(name, "Expected one assigned operator");
+    await go("/manual");
+    await button("编辑名单").click();
+    const editor = page.getByRole("dialog", { name: "我的干员" });
+    await editor.locator(".ef-roster-own").first().waitFor();
+    const toggle = editor.locator(".ef-roster-own").and(editor.locator('[aria-label*="' + name + '"]'));
+    await toggle.click();
+    await page.locator(".rm-roster-review").waitFor();
+    assert((await review.innerText()).includes(name));
+    await back();
+    await review.waitFor({ state: "hidden" });
+    assert(await editor.isVisible(), "Back must only close the confirmation");
+    await button("完成").click();
+    await editor.waitFor({ state: "hidden" });
+    await page.reload();
+    await page.locator("[data-manual-slot]").first().waitFor();
+    await verifyDraft();
+    return { assigned_operator_preserved: true };
+  });
+  let setup;
+  await run("transfer-export", async () => {
+    await open("/backup");
+    setup = await download(0, "workspace");
+    assert.deepEqual(setup, draft);
+    assert(!("rosterSource" in setup || "sklandRoster" in setup));
+    assert.deepEqual(await download(1, "roster"), { operators: draft.operators });
+    assert(await page.locator(".rm-transfer-list button").last().isDisabled());
+    await verifyDraft();
+    return { operators: setup.operators.length, manual_facilities: setup.manual.length };
+  });
+  await run("transfer-rejection", async () => {
+    const cases = [
+      [Buffer.from([255,254]), "读取文件失败"], [Buffer.from('{"version":'), "无法读取 JSON"],
+      [auto, "仅供查看"], [{ operators: [] }, "没有干员"],
+      [{ ...setup, options: {} }, "无法保留"], [{ ...setup, unknown: true }, "无法保留"],
+      [Buffer.alloc(8 * 1024 * 1024 + 1), "不超过 8 MB"]
+    ];
+    for (const [file, expected] of cases) {
+      await choose(file);
+      await page.locator(".rm-transfer [role=alert]").filter({ hasText: expected }).waitFor();
+      assert.equal(await review.count(), 0);
+      await verifyDraft();
+    }
+    assert.equal(await stored(RESULT), null);
+    return { rejected: cases.length, saved_copy_unchanged: true };
+  });
+  await run("transfer-restore", async () => {
+    const small = { version: setup.version, operators: setup.operators.slice(0, 2), options: setup.options };
+    await choose(small);
+    assert(await page.locator('input[value="add"]').isChecked());
+    assert(await importButton.isDisabled(), "Adding existing people must not alter training");
+    await page.locator('input[value="restore"]').check();
+    await back();
+    await review.waitFor({ state: "hidden" });
+    await verifyDraft();
+    await choose(small);
+    await page.locator('input[value="restore"]').check();
+    await importButton.click();
+    await page.locator(".rm-import-result strong").filter({ hasText: "已应用配置 · 已保存到本机" }).waitFor();
+    assert.deepEqual(await stored(WORKSPACE), small);
+    await page.locator(".rm-import-result button").click();
+    await page.locator(".rm-import-result strong").filter({ hasText: "已撤销导入 · 已保存到本机" }).waitFor();
+    await verifyDraft();
+    assert.equal(await stored(RESULT), null);
+    await page.reload();
+    await page.locator(".rm-transfer").waitFor();
+    await verifyDraft();
+    return { confirmed_replace: true, undo_survived_reload: true };
+  });
+  await run("mobile-history", async () => {
+    await page.locator("[data-endfield-mobile-navigation]").click();
+    await page.locator('.rm-drawer a[href="/mobile"]').click();
+    const notes = page.locator(".rm-view-notes");
+    await notes.waitFor();
+    assert.equal(await page.locator(".rm-notes").count(), 0);
+    const position = await page.evaluate(() => history.state.__TSR_index);
+    assert(Number.isInteger(position));
+    for (let i = 0; i < 3; i++) {
+      await notes.click();
+      await page.locator(".rm-notes details[open]").first().waitFor();
+      assert.equal(new URL(page.url()).searchParams.get("notes"), "true");
+      await page.locator(".rm-update-back").click();
+      await notes.waitFor();
+      assert.equal(await page.evaluate(() => history.state.__TSR_index), position);
+    }
+    await page.goBack();
+    await page.locator(".rm-transfer").waitFor();
+    await verifyDraft();
+    return { manual_opens: 3, returned_to: new URL(page.url()).pathname };
   });
   await run("offline-isolation", async () => {
     assert.equal(await page.evaluate(() => navigator.onLine), false);

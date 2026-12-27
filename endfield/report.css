@@ -1,0 +1,43 @@
+html[data-ef-mobile] .ef-dialog.rm-picture { width:min(540px,calc(100vw - 20px)); }
+html[data-ef-mobile] .rm-picture-trigger,
+html[data-ef-mobile] .rm-picture .ef-dialog-footer button {
+  display:inline-flex; justify-content:center; align-items:center; min-height:44px;
+  gap:7px; background:var(--rm-card); border:1px solid var(--rm-line); color:var(--rm-ink);
+  border-radius:10px; padding:8px 12px; font-size:13px; font-weight:600; line-height:1.4;
+}
+html[data-ef-mobile] .rm-picture-trigger svg,
+html[data-ef-mobile] .rm-picture .ef-dialog-footer svg { flex:none; }
+html[data-ef-mobile] .rm-picture .ef-dialog-footer button { flex:1; }
+html[data-ef-mobile] .rm-picture .ef-dialog-footer [data-rm-png]:enabled {
+  background:var(--rm-accent); color:#191b1e; border-color:transparent;
+}
+html[data-ef-mobile] :is(.rm-picture-trigger,.rm-picture .ef-dialog-footer button):disabled {
+  border-style:dashed; color:var(--rm-muted);
+}
+html[data-ef-mobile] :is(.rm-picture-trigger,.rm-picture .ef-dialog-footer button):enabled:active {
+  background:var(--rm-active);
+}
+.rm-picture .ef-dialog-description { margin:0 0 10px; }
+.rm-image-area { overflow-x:auto; border-radius:12px; background:var(--rm-card); }
+.rm-image-area button { position:relative; display:block; width:100%; }
+.rm-image-area button[aria-pressed=true] { min-width:min(680px,170vw); }
+.rm-image-area img { width:100%; height:auto; }
+.rm-image-area span {
+  position:absolute; right:5px; bottom:6px; display:grid; place-items:center; width:32px; height:32px;
+  background:var(--rm-paper); color:var(--rm-ink); border:1px solid var(--rm-line); border-radius:9px;
+}
+.rm-picture summary { min-height:44px; padding-block:12px; font-size:14px; font-weight:600; }
+.rm-picture textarea {
+  padding:10px; width:100%; height:220px; font-size:14px; line-height:1.6; color:var(--rm-ink);
+  border:1px solid var(--rm-line); border-radius:10px; background:var(--rm-card);
+  -webkit-user-select:text; user-select:text;
+}
+.rm-picture [role=alert] { color:var(--rm-alert); }
+@media(max-width:380px) {
+  html[data-ef-mobile] .rm-picture-trigger,
+  html[data-ef-mobile] .rm-picture .ef-dialog-footer button { padding-inline:7px; gap:4px; }
+}
+
+html[data-ef-mobile] .ef-dialog-backdrop.rm-picture-mask { z-index:56; }
+html[data-ef-mobile] .ef-dialog.rm-picture { z-index:57; }
+html[data-ef-mobile] .ef-dialog.rm-full-report[data-nested-dialog-open] { visibility:hidden; }

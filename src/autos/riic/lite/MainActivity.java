@@ -206,7 +206,10 @@ public final class MainActivity extends Activity {
             }
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                     FileChooserParams params) {
-                if (trusted(view.getUrl()) && !failed) files.pick(callback, params);
+                boolean importSetup = endfield(view.getUrl()) && pageReady &&
+                        params.getMode() == FileChooserParams.MODE_OPEN && !params.isCaptureEnabled() &&
+                        EndfieldRoutes.permitsImport(Uri.parse(view.getUrl()).getEncodedPath(), params.getAcceptTypes());
+                if (view == web && (trusted(view.getUrl()) || importSetup) && !failed) files.pick(callback, params);
                 else callback.onReceiveValue(null);
                 return true;
             }
@@ -671,14 +674,35 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private String translated(int id, java.util.Locale locale) {
+        Configuration config = new Configuration(getResources().getConfiguration());
+        config.setLocale(locale);
+        return createConfigurationContext(config).getString(id);
+    }
+
+    private void checkToast(String status) {
+        if (resumed && !isFinishing() && !isDestroyed()) {
+            Toast.makeText(this, status, Toast.LENGTH_SHORT).show();
+        }
+    }
+
     void reportCheck(UpdateClient.Check result, int message) {
         String status = getString(message);
-        if (resumed) Toast.makeText(this, status, Toast.LENGTH_SHORT).show();
-        if (!pageReady || failed || web == null || !workspace(web.getUrl())) return;
+        if (!pageReady || failed || web == null || !workspace(web.getUrl())) {
+            checkToast(status);
+            return;
+        }
+        // Website language can differ from Android. Older signed interfaces
+        // continue to receive the system text in the original first parameter.
+        org.json.JSONArray languages = new org.json.JSONArray()
+                .put(translated(message, java.util.Locale.SIMPLIFIED_CHINESE))
+                .put(translated(message, java.util.Locale.TRADITIONAL_CHINESE))
+                .put(translated(message, java.util.Locale.ENGLISH));
         String source = result == null || result.source == null ? "" : result.source.name();
         String latest = result == null || result.latest == null ? "" : result.latest;
         web.evaluateJavascript((onEndfield() ? ENDFIELD : MOBILE) + "?.updateResult?.(" + org.json.JSONObject.quote(status) + "," +
-                org.json.JSONObject.quote(latest) + "," + org.json.JSONObject.quote(source) + ")", null);
+                org.json.JSONObject.quote(latest) + "," + org.json.JSONObject.quote(source) + "," + languages + ")",
+                shown -> { if (!"true".equals(shown)) checkToast(status); });
     }
 
     private final class TerminalClient extends WebViewClient {
@@ -694,9 +718,14 @@ public final class MainActivity extends Activity {
             web = (WebView) getLayoutInflater().inflate(R.layout.terminal, parent, false);
             parent.addView(web, 0);
             configureBrowser();
-            if (updates.applying()) {
+            if (updates.verifyingMount()) {
+                // A renderer crash after injection is a failed trial, including
+                // a cached UI. Do not relaunch that UI on the recovery page.
                 updates.trialFinished(false);
-            } else if (rendererRestarted || guide != null || !resumed) {
+                return true;
+            }
+            updates.pageUnavailable();
+            if (rendererRestarted || guide != null || !resumed) {
                 failed = false;
                 showError(R.string.render_failed);
             } else {

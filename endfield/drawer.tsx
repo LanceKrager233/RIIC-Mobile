@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
-import { ArrowLeftRight, BookOpenCheck, ChevronRight, CircleHelp, FileClock, Moon, PanelLeft, Settings,
+import { ArrowLeftRight, BookOpenCheck, ChevronRight, CircleHelp, FileClock, FolderSync, Moon, PanelLeft, Settings,
   Smartphone, Sun, Users, X } from "lucide-react";
 import { SidebarAccountMenu } from "@riic/shell/SidebarAccountMenu";
 import { requestAccountSignIn } from "@riic/shell/account-sign-in";
@@ -64,6 +64,7 @@ export function Drawer() {
               onClick={() => { afterClose.current = "roster"; close(); }}>
               <Users aria-hidden />{t("RosterDialog.myOperators")}<small>{workspace.operators.length}</small><ChevronRight aria-hidden />
             </button>
+            <Link to="/backup" onClick={close}><FolderSync aria-hidden />{copy("备份与导入", "備份與匯入", "Backup and import")}<ChevronRight aria-hidden /></Link>
             <button type="button" role="switch" aria-checked={dark} data-rm-night
               onClick={() => setColorMode(dark ? "light" : "dark")}>
               {dark ? <Moon aria-hidden /> : <Sun aria-hidden />}{copy("夜间模式", "夜間模式", "Dark mode")}<i aria-hidden />
