@@ -13,7 +13,14 @@ function Invoke-UiTestProcess([string]$Program, [string[]]$Arguments) {
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $start.Environment['RIIC_LITE_KS_PASS'] = $testPassword
-    foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
+    if ($null -ne $start.ArgumentList) {
+        foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
+    } else {
+        $quoted = foreach ($argument in $Arguments) {
+            if ($argument -match '[\s"]') { '"' + ($argument -replace '"', '\"') + '"' } else { $argument }
+        }
+        $start.Arguments = $quoted -join ' '
+    }
     $child = [System.Diagnostics.Process]::Start($start)
     try {
         $child.WaitForExit()

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="paper_light">#FFFFFF</color>
+    <color name="paper_light">#F3F4F5</color>
     <color name="paper_dark">#191B1F</color>
     <color name="plate">@color/paper_light</color>
     <color name="ink">#1A1C1E</color>

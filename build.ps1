@@ -127,6 +127,7 @@ try {
         }
         [IO.File]::WriteAllText("$site\SHA256SUMS.txt", ($hashes -join "`n") + "`n", [Text.Encoding]::ASCII)
         $archive = Join-Path $OutDir "RIIC-Mobile-site-v$versionName.zip"
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::CreateFromDirectory($site.FullName, "$work\site.zip",
             [IO.Compression.CompressionLevel]::Fastest, $false)
         Copy-Item -LiteralPath "$work\site.zip" -Destination $archive -Force
