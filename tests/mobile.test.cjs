@@ -1569,3 +1569,12 @@ test("native network gate waits for Wi-Fi and clearing icon history preserves us
   assert.equal(h.storageData.get("draft"), "keep");
   assert.equal(h.storageData.get("riic-mobile-haptic"), "off");
 });
+
+test("Me offers Endfield without requiring a linked Skland account", t => {
+  const h = createDomHarness(t, {workbenchArea:"calculator"});
+  h.body.querySelector("#rm-me").click();
+  const links = Array.from(h.body.querySelector("#rm-options").querySelectorAll("a"));
+  const games = links.filter(a => a.href === "https://dj.riic.autos/");
+  assert.equal(games.length, 1);
+  assert.equal(games[0].querySelector(".rm-caption").textContent, "明日方舟：终末地");
+});

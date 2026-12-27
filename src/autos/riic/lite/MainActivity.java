@@ -65,7 +65,7 @@ public final class MainActivity extends Activity {
     private boolean checkedThisLaunch;
     private WebMessagePort port;
     private String exportScript;
-    private String mobileScript;
+    private String mobileScript, endfieldScript;
     private String version;
     private boolean keyboardOpen;
     private static final String MOBILE = "window[Symbol.for('riic.mobile.ui')]";
@@ -217,12 +217,14 @@ public final class MainActivity extends Activity {
     private void readInterface() {
         try {
             String exports = asset("export.js");
+            String endfield = asset("endfield.js");
             String phone = "(" + asset("mobile.js") + ")(" +
                     org.json.JSONObject.quote(asset("mobile.css")) + ",";
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
                 exportScript = exports;
                 mobileScript = phone;
+                endfieldScript = endfield;
                 prepared();
             });
         } catch (IOException e) {
@@ -509,6 +511,20 @@ public final class MainActivity extends Activity {
         return url != null && isTrustedUri(Uri.parse(url));
     }
 
+    // Endfield is a web destination only. Native commands, offline assets
+    // and the export port remain restricted to the Arknights origin.
+    private static boolean endfield(String url) {
+        if (url == null) return false;
+        Uri uri = Uri.parse(url);
+        String authority = uri.getEncodedAuthority();
+        return "https".equals(uri.getScheme()) &&
+                ("dj.riic.autos".equalsIgnoreCase(authority) || "dj.riic.autos:443".equalsIgnoreCase(authority));
+    }
+
+    private static boolean workspace(String url) {
+        return trusted(url) || endfield(url);
+    }
+
     void openOutside(Uri uri) {
         if (!"https".equals(uri.getScheme()) && !"skland".equals(uri.getScheme())) return;
         try {
@@ -640,14 +656,14 @@ public final class MainActivity extends Activity {
                 }
                 return true;
             }
-            if (!req.isForMainFrame() || trusted(req.getUrl().toString())) return false;
+            if (!req.isForMainFrame() || workspace(req.getUrl().toString())) return false;
             if (req.hasGesture()) openOutside(req.getUrl());
             return true;
         }
 
         @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
             // POST navigations may bypass shouldOverrideUrlLoading.
-            if (req.isForMainFrame() && !trusted(req.getUrl().toString()))
+            if (req.isForMainFrame() && !workspace(req.getUrl().toString()))
                 return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked",
                         null, new ByteArrayInputStream(new byte[0]));
             if (!req.isForMainFrame()) {
@@ -668,11 +684,19 @@ public final class MainActivity extends Activity {
             usage.foreground(false);
             offlineIcons.foreground(false);
             disconnect();
-            if (!trusted(url)) showError(R.string.failed);
+            if (!workspace(url)) showError(R.string.failed);
         }
 
         @Override public void onPageFinished(WebView view, String url) {
-            if (view != web || failed || !trusted(url) || !trusted(view.getUrl())) return;
+            if (view != web || failed) return;
+            if (endfield(url) && endfield(view.getUrl())) {
+                web.removeCallbacks(timeout);
+                view.evaluateJavascript(endfieldScript, null);
+                cover.setVisibility(View.GONE);
+                web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+                return;
+            }
+            if (!trusted(url) || !trusted(view.getUrl())) return;
             openingWorkspace = true;
             updates.pageLoaded();
             if (cover.getVisibility() == View.VISIBLE) {
@@ -785,6 +809,11 @@ public final class MainActivity extends Activity {
             viewer.evaluateJavascript(MOBILE + "?.back()", handled -> {
                 if (guide == viewer && !"true".equals(handled)) closeGuide();
             });
+            return;
+        }
+        if (web != null && !failed && endfield(web.getUrl())) {
+            if (web.canGoBack()) web.goBack();
+            else web.loadUrl(ORIGIN + "/");
             return;
         }
         if (web == null || failed || !trusted(web.getUrl())) { finish(); return; }

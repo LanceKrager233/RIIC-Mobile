@@ -225,6 +225,8 @@
       parent.append(item);
       return item;
     }
+    row(group(t('切换游戏','切換遊戲','Switch game')), 'swap',
+      t('明日方舟：终末地','明日方舟：終末地','Arknights: Endfield'), 'https://dj.riic.autos/');
     const skland = group(t('森空岛','森空島','Skland'));
     skland.id = 'rm-skland-links';
     skland.parentElement.hidden = !sklandAvailable;
@@ -318,6 +320,7 @@
   // The release-note generator reads these same entries without running page scripts.
   function mobileHistory() {
     return [
+      ["1.5.7","2026-12-27",[["新增","从「我的」切换到终末地，使用自动排班、手动排班、技能 Wiki 和森空岛同步。"]]],
       ["1.5.6","2026-12-27",[
         ["新增","更新中心可查看版本和选择优先下载源。手机版日志支持离线阅读。"],
         ["新增","缓存管理和轻触振动开关。清理资源缓存保留登录、排班和 Box。"],
