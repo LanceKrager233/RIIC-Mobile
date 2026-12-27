@@ -4,4 +4,5 @@
     <string name="export_interrupted">無法復原待儲存的檔案，請重新匯出。</string>
     <string name="export_check_previous">請檢查上次儲存的檔案，若遺失或不完整請重新匯出。</string>
     <string name="import_interrupted">頁面已重新開啟，請再次選擇檔案。</string>
+    <string name="update_interrupted">安裝套件已過期、遺失或無法重新驗證。請重新檢查更新並下載。</string>
 </resources>

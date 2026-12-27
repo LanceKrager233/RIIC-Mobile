@@ -4,4 +4,5 @@
     <string name="export_interrupted">Could not recover the file. Export it again.</string>
     <string name="export_check_previous">Check the last saved file. Export it again if missing or incomplete.</string>
     <string name="import_interrupted">The page reopened. Select the file again.</string>
+    <string name="update_interrupted">The APK expired, is missing or could not be verified again. Check for updates and download it again.</string>
 </resources>

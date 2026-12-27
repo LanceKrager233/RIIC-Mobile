@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.Toast;
@@ -76,6 +77,8 @@ final class MobileUpdates {
     boolean applying() { return trial != null; }
     boolean verifyingMount() { return verifyingMount; }
     boolean hasPrompt() { return prompt != null || download.busy(); }
+    void restoreState(Bundle state) { download.restoreState(state); }
+    void saveState(Bundle out) { download.saveState(out); }
     void result(int request, Intent data) { download.result(request, data); }
 
     void workspaceReady() {

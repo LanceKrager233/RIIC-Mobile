@@ -39,12 +39,16 @@ final class ApkFiles {
     }
 
     static void verify(Context app, Path apk, UiBundle expected) throws GeneralSecurityException {
+        verify(app, apk, expected.versionName, expected.versionCode);
+    }
+
+    static void verify(Context app, Path apk, String versionName, int versionCode) throws GeneralSecurityException {
         try {
             PackageInfo current = installed(app);
             PackageInfo pkg = app.getPackageManager().getPackageArchiveInfo(apk.toString(), FLAGS);
             if (pkg == null || !current.packageName.equals(pkg.packageName) ||
-                    !expected.versionName.equals(pkg.versionName) ||
-                    code(pkg) != expected.versionCode || code(pkg) <= code(current) ||
+                    !versionName.equals(pkg.versionName) ||
+                    code(pkg) != versionCode || code(pkg) <= code(current) ||
                     !signer(current).equals(signer(pkg)))
                 throw new GeneralSecurityException("APK does not match signed update");
         } catch (PackageManager.NameNotFoundException | RuntimeException e) {

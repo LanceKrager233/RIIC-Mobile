@@ -4,4 +4,5 @@
     <string name="export_interrupted">无法恢复待保存的文件，请重新导出。</string>
     <string name="export_check_previous">请检查上次保存的文件，缺失或不完整时请重新导出。</string>
     <string name="import_interrupted">页面已重新打开，请再次选择文件。</string>
+    <string name="update_interrupted">安装包已过期、丢失或无法重新验证。请重新检查更新并下载。</string>
 </resources>
