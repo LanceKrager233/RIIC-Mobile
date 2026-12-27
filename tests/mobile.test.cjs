@@ -1212,6 +1212,35 @@ test("image export locks shifts, facilities and board until completion and relea
   assert.equal(h.api.back(), false);
 });
 
+test("export reserves only the space used by hidden room feedback controls and releases it on failure", t => {
+  const h = createDomHarness(t, { workbenchArea: "calculator", arrange({area}) {
+    area.insertAdjacentHTML("beforeend", '<div data-schedule-toolbar><div data-calculator-export-actions="mobile"><button></button></div></div>' +
+      '<div data-plan-board data-hide-images><section data-list-room-group>' +
+      '<div data-schedule-room="control"><span class="absolute" data-html2canvas-ignore></span></div>' +
+      '<div data-schedule-room="meeting"><span class="absolute"></span></div>' +
+      '<div data-schedule-room="recycle"></div></section></div>');
+  } });
+  const toolbar = h.body.querySelector("[data-schedule-toolbar]");
+  const watcher = h.observers.find(obs => obs.target === toolbar);
+  const board = h.body.querySelector("[data-plan-board]");
+  const flagged = () => Array.from(board.querySelectorAll("[data-rm-export-feedback]"), n => n.getAttribute("data-schedule-room"));
+  assert.deepEqual(flagged(), []);
+  const button = toolbar.querySelector("button");
+  button.setAttribute("aria-busy", "true");
+  watcher.cb([]);
+  assert.deepEqual(flagged(), ["control"]);
+  watcher.cb([]);
+  assert.deepEqual(flagged(), ["control"]);
+  button.setAttribute("aria-busy", "false");
+  watcher.cb([]);
+  assert.deepEqual(flagged(), []);
+  button.setAttribute("aria-busy", "true");
+  watcher.cb([]);
+  button.remove();
+  watcher.cb([]);
+  assert.deepEqual(flagged(), []);
+});
+
 test("export protects the live board from navigation and clears only its own feedback", t => {
   const h = createDomHarness(t, { workbenchArea: "calculator", arrange({area}) {
     area.insertAdjacentHTML("beforeend", '<button data-skland-account-control><span></span></button>' +
@@ -1738,7 +1767,7 @@ test("room and dorm filters collapse on Back before their dialogs close on old W
   }
 });
 
-test("dark schedule PNG keeps the last facility inside the original board bounds", async t => {
+test("schedule PNG keeps room heights and the last facility with or without feedback controls", async t => {
   const req = require("../tools/stage-mobile-css.mjs").webRequire();
   const { chromium } = req(process.env.RIIC_PLAYWRIGHT || "playwright");
   const browser = await chromium.launch({ headless: true });
@@ -1753,27 +1782,39 @@ test("dark schedule PNG keeps the last facility inside the original board bounds
     '.room-title,.slots{padding:12px;line-height:20px}.slots{background:#ff00cc}</style>' +
     '<div data-plan-board><div data-schedule-view="list">' + groups.map(group =>
       '<section data-list-room-group="' + group + '"><div data-schedule-room="' + group +
-      '" class="infra-room-surface"><div><div class="relative room-title">' + group +
-      '</div></div><div class="slots">1</div></div></section>').join("") + '</div></div>');
+      '" class="infra-room-surface"><div><div class="relative room-title"><div>' + group +
+      '</div></div></div><div class="slots">1</div></div></section>').join("") + '</div></div>');
   await page.addStyleTag({ content: readFileSync(join(__dirname, "../assets/mobile.css"), "utf8") });
   await page.addScriptTag({ path: join(req.resolve("html2canvas-pro"), "../html2canvas-pro.min.js") });
-  for (const dark of [true,false]) {
-    const result = await page.evaluate(async dark => {
+  for (const dark of [true,false]) for (const feedback of [false,true]) {
+    const result = await page.evaluate(async ({dark, feedback}) => {
       const root = document.documentElement;
       root.dataset.rmPage = "calculator";
       root.classList.toggle("dark",dark);
       const board = document.querySelector("[data-plan-board]");
       const heights = node => Array.from(node.querySelectorAll("[data-schedule-room]"), room => room.offsetHeight);
+      const rooms = Array.from(board.querySelectorAll("[data-schedule-room]"));
+      for (const room of rooms) {
+        room.querySelector("[data-html2canvas-ignore]")?.remove();
+        room.removeAttribute("data-rm-export-feedback");
+        if (feedback) room.insertAdjacentHTML("afterbegin", '<span class="absolute" data-html2canvas-ignore></span>');
+      }
       const live = heights(board);
+      if (feedback) for (const room of rooms) room.setAttribute("data-rm-export-feedback", "");
+      const exporting = heights(board);
       let cloned;
       const canvas = await window.html2canvas(board, {
         logging:false, width:board.scrollWidth, height:board.scrollHeight, scale:1,
-        onclone: (_, copy) => { cloned = heights(copy); }
+        onclone: (_, copy) => {
+          if (copy.querySelector("[data-html2canvas-ignore]")) throw Error("Feedback control captured");
+          cloned = heights(copy);
+        }
       });
       const last = Array.from(canvas.getContext("2d").getImageData(20, canvas.height - 6, 1, 1).data);
-      return { live, cloned, last };
-    }, dark);
+      return { live, exporting, cloned, last };
+    }, { dark, feedback });
     assert.equal(result.live.length, groups.length);
+    assert.deepEqual(result.exporting, result.live);
     assert.deepEqual(result.cloned, result.live);
     assert.deepEqual(result.last, [255,0,204,255]);
   }

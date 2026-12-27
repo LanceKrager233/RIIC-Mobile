@@ -1100,6 +1100,7 @@ html[data-rm-page="manual"] [data-manual-schedule-empty] {
   [data-list-room-group] [data-schedule-room] > div:first-of-type > .relative > div:first-child {
     flex-flow: row wrap; align-items: center; gap: 6px;
   }
+  [data-list-room-group] [data-schedule-room][data-rm-export-feedback] > div:first-of-type > .relative > div:first-child,
   [data-list-room-group] [data-schedule-room]:has(> span.absolute) > div:first-of-type > .relative > div:first-child {
     padding-right: 46px; min-height: 36px;
   }

@@ -329,7 +329,7 @@
         ["修复","终末地回放连续点按前进或后退会累计跳转。小屏大字可看全采样间隔，英文提示与按钮名称一致。"],
         ["修复","终末地读档异常时，拦住空白配置导出和覆盖。存储空间不足或其他页面修改了存档时，保留当前草稿，方便导出或重试。"],
         ["优化","明日方舟长排班滚动更顺畅，横竖屏切换和返回自动、手动排班时保留阅读位置。"],
-        ["修复","明日方舟导出时切页可能保存白图。关闭干员图片时保留原有预加载偏好，设置保存失败会提示。"],
+        ["修复","明日方舟导出时切页可能保存白图，长图底部也可能留白过多。关闭干员图片时保留预加载偏好，设置保存失败会提示。"],
         ["优化","明日方舟断网启动时可直接切到终末地。恢复联网后重试连接，下载更新时显示已接收的文件大小。"],
         ["修复","优先使用主站且没找到新版时会再查 GitHub。更新源版本落后时给出提示。从终末地应用界面更新前先检查网络和草稿。"]
       ]],
@@ -3093,14 +3093,23 @@
   const lockedViews = new Map();
   const exportPortraits = [];
   let exportingBoard;
-  function prepareExportPortraits(board) {
+  function prepareExportBoard(board) {
     if (board === exportingBoard) return;
+    for (const room of exportingBoard?.querySelectorAll('[data-rm-export-feedback]') || []) {
+      room.removeAttribute('data-rm-export-feedback');
+    }
     for (const img of exportPortraits) {
       if (img.getAttribute('loading') === 'eager') img.setAttribute('loading', 'lazy');
     }
     exportPortraits.length = 0;
     exportingBoard = board;
-    if (!board || board.hasAttribute('data-hide-images') || !canLoadImages()) return;
+    if (!board) return;
+    // html2canvas omits issue buttons. Keep each affected header at its measured
+    // size even when portraits are off, without adding space to other rooms.
+    for (const button of board.querySelectorAll('[data-list-room-group] [data-schedule-room] > span.absolute[data-html2canvas-ignore]')) {
+      button.parentElement.setAttribute('data-rm-export-feedback', '');
+    }
+    if (board.hasAttribute('data-hide-images') || !canLoadImages()) return;
     // The exporter waits for the actual <img> nodes. A cached URL alone doesn't
     // wake the browser's lazy loader for portraits far below the viewport.
     for (const img of board.querySelectorAll('img[data-operator-portrait][loading="lazy"][src]')) {
@@ -3113,7 +3122,7 @@
     const wasLocked = lockedViews.size > 0;
     const busy = exportToolbar?.isConnected && find('[data-calculator-export-actions] button[aria-busy="true"]', exportToolbar);
     const board = busy && find('[data-plan-board]', exportToolbar.parentElement);
-    prepareExportPortraits(board);
+    prepareExportBoard(board);
     const pending = new Set(busy ? exportToolbar.querySelectorAll(
       '[data-shift-tabs], [role="tablist"], select, button:not([aria-busy="true"])') : []);
     if (board) pending.add(board);
