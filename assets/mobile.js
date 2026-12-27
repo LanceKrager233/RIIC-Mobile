@@ -252,7 +252,7 @@
       const dark = !root.classList.contains('dark');
       const mode = dark ? 'dark' : 'light';
       // Same preference and change event as the site's ColorModeController.
-      try { localStorage.setItem('riic-color-mode', mode); } catch {}
+      saveSwitch('riic-color-mode', mode);
       root.classList.toggle('dark', dark);
       root.style.colorScheme = mode;
       window.dispatchEvent(new Event('riic-color-mode-change'));
@@ -262,6 +262,10 @@
     night.setAttribute('role', 'switch');
     reflectTheme();
     const preloadRow = row(prefs, 'zap', t('图标预加载','圖示預載入','Preload icons'), () => {
+      if (!siteImagesEnabled()) {
+        notice(t('请先在「账号与设置」开启「加载干员图片」','請先在「帳號與設定」開啟「載入幹員圖片」','Turn on “Load operator images” in Account & settings first.'));
+        return;
+      }
       setPreloadEnabled(!preloadEnabled);
     });
     preloadRow.id = 'rm-preload-switch';
@@ -292,8 +296,7 @@
     const vibration = row(prefs, 'zap', t('轻触振动','輕觸震動','Touch feedback'), () => {
       haptics = !haptics;
       vibration.setAttribute('aria-checked', String(haptics));
-      try { localStorage.setItem('riic-mobile-haptic', haptics ? 'on' : 'off'); }
-      catch { notice(t('仅本次生效','僅本次生效','For this session only')); }
+      saveSwitch('riic-mobile-haptic', haptics ? 'on' : 'off');
       if (haptics) pulse();
     });
     vibration.id = 'rm-haptic';
@@ -320,6 +323,16 @@
   // The release-note generator reads these same entries without running page scripts.
   function mobileHistory() {
     return [
+      ["1.5.9","2026-12-27",[
+        ["新增","终末地自动和手动排班通过校验后，打开「详细报告 → 排班图 → 换班清单」，可按时间逐项勾选、撤销清除、复制核对进度。关闭预览后清空勾选。"],
+        ["优化","终末地排班图围绕点按的工位放大，按返回先缩小。查看技能 Wiki 时切页或旋转屏幕，尽量停在原来的干员。"],
+        ["修复","终末地回放连续点按前进或后退会累计跳转。小屏大字可看全采样间隔，英文提示与按钮名称一致。"],
+        ["修复","终末地读档异常时，拦住空白配置导出和覆盖。存储空间不足或其他页面修改了存档时，保留当前草稿，方便导出或重试。"],
+        ["优化","明日方舟长排班滚动更顺畅，横竖屏切换和返回自动、手动排班时保留阅读位置。"],
+        ["修复","明日方舟导出时切页可能保存白图。关闭干员图片时保留原有预加载偏好，设置保存失败会提示。"],
+        ["优化","明日方舟断网启动时可直接切到终末地。恢复联网后重试连接，下载更新时显示已接收的文件大小。"],
+        ["修复","优先使用主站且没找到新版时会再查 GitHub。更新源版本落后时给出提示。从终末地应用界面更新前先检查网络和草稿。"]
+      ]],
       ["1.5.8","2026-12-27",[
         ["新增","首次打开可选择游戏。终末地内置干员名单、自动排班、手动排班、模拟回放和技能 Wiki，离线也能使用。"],
         ["新增","终末地可导出名单、配置和排班。导入前先看变更，支持仅补充、合并或替换，离开页面前可以撤销。"],
@@ -637,7 +650,10 @@
     const badge = find('#rm-preload-state', options);
     const images = siteImagesEnabled();
     const active = preloadEnabled && images;
-    if (rowEl) rowEl.setAttribute('aria-checked', String(active));
+    if (rowEl) {
+      rowEl.setAttribute('aria-checked', String(active));
+      rowEl.setAttribute('aria-disabled', String(!images));
+    }
     if (badge) {
       const status = !images ? t('图片已关','圖片已關','Images off') :
         !preloadEnabled ? t('已关闭','已關閉','Off') :
@@ -692,7 +708,8 @@
     if (coreQueued) return;
     coreQueued = true;
     if (offlineStatus !== 'on') {
-      for (const raw of CORE_ICONS) queueIcon(raw, false, false);
+      // A known revision can be older than the 48 most recent images.
+      for (const raw of CORE_ICONS) queueIcon(rememberedIcons.get(encodeURI(raw)) || raw, false, false);
     }
     const saved = Array.from(rememberedIcons.values()).slice(-48).reverse();
     saved.sort((a, b) => {
@@ -777,7 +794,7 @@
   }
   function setPreloadEnabled(enable) {
     preloadEnabled = !!enable;
-    try { localStorage.setItem(PRELOAD_KEY, preloadEnabled ? 'on' : 'off'); } catch {}
+    saveSwitch(PRELOAD_KEY, preloadEnabled ? 'on' : 'off');
     if (!preloadEnabled || !siteImagesEnabled()) stopIconQueue();
     else {
       restoreIconHistory();
@@ -831,7 +848,11 @@
     if (!haptics || document.hidden) return;
     try { navigator.vibrate?.(10); } catch { /* Optional on older WebViews. */ }
   }
-  function notice(text) {
+  function saveSwitch(key, value) {
+    try { localStorage.setItem(key, value); }
+    catch { notice(t('无法保存，仅本次生效','無法儲存，僅本次生效','Could not save. Applies to this session only.')); }
+  }
+  function notice(text, exporting = false) {
     let msg = find('#rm-feedback');
     if (!msg) {
       msg = document.createElement('div');
@@ -840,9 +861,27 @@
       document.body.append(msg);
     }
     msg.textContent = text;
+    msg.toggleAttribute('data-rm-export', exporting);
     clearTimeout(noticeTimer);
     noticeTimer = setTimeout(() => msg.remove(), 3400);
   }
+  function exportNotice() {
+    notice(t('正在导出图片，请稍候','正在匯出圖片，請稍候','Exporting image…'), true);
+  }
+  function guardExportNavigation(event) {
+    // The exporter snapshots the live board after the image module loads.
+    // Opening Me hides it (a blank PNG); navigation detaches it altogether.
+    if (lockedViews.size && event.target.closest?.(
+      '#rm-me,#rm-mode [data-mode="manual"],[data-skland-account-control],[data-primary-navigation-page],' +
+      '[data-game-switcher],[data-sidebar-account-trigger],[data-docs-link],a[role="menuitem"][href]')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      exportNotice();
+    }
+  }
+  // Base UI can open the game menu on pointerdown, before click is dispatched.
+  document.addEventListener('pointerdown', guardExportNavigation, true);
+  document.addEventListener('click', guardExportNavigation, true);
   document.addEventListener('click', event => {
     if (event.isTrusted && event.target.closest?.('#rm-nav button, #rm-mode button, #rm-options .rm-row:not(#rm-haptic), [data-shift-tabs] [role="tab"], #rm-mobile-panel :is(button,summary)')) pulse();
   }, true);
@@ -2794,7 +2833,12 @@
   };
   switcher.onclick = event => {
     const target = event.target.closest('button')?.dataset.mode;
-    if (target) navigate(target);
+    if (!target || target === page || jump) return;
+    // Only the explicit mode switch may resume the other list. A newly
+    // generated plan or "edit this plan" should still open at its own start.
+    returnRoom = previousRoom?.page === target ? previousRoom : null;
+    previousRoom = readRoomPosition();
+    navigate(target);
   };
   // The search row can wrap or move when the keyboard opens. Measure the
   // available space only while the native details menu is open.
@@ -2872,7 +2916,7 @@
     if (!profile.hidden) { setProfile(false); me.focus({preventScroll:true}); return true; }
     if (find('[data-agent-floating-panel]')) { find('[data-agent-floating-trigger]')?.click(); return true; }
     if (page === 'calculator' && lockedViews.size) {
-      notice(t('正在导出图片，请稍候','正在匯出圖片，請稍候','Exporting image…'));
+      exportNotice();
       return true;
     }
     const dismissSync = find('.rm-dismiss-sync');
@@ -3028,11 +3072,12 @@
       .find(el => el.closest('[data-list-room-group]').dataset.listRoomGroup === group);
     if (!target) return;
     if (target.getAttribute('aria-expanded') === 'false') target.click();
-    const token = shiftAnchor = {};
+    const token = shiftAnchor = { target };
     const align = () => {
       if (token !== shiftAnchor || !roomArea || !target.isConnected || roomSelect.disabled) return;
       const delta = target.getBoundingClientRect().top - roomTop();
       if (Math.abs(delta) > 1) roomArea.scrollTop += delta;
+      queueRoom();
     };
     requestAnimationFrame(() => {
       if (token !== shiftAnchor || !target.isConnected || roomSelect.disabled) return;
@@ -3065,6 +3110,7 @@
     }
   }
   function syncExportControls() {
+    const wasLocked = lockedViews.size > 0;
     const busy = exportToolbar?.isConnected && find('[data-calculator-export-actions] button[aria-busy="true"]', exportToolbar);
     const board = busy && find('[data-plan-board]', exportToolbar.parentElement);
     prepareExportPortraits(board);
@@ -3083,6 +3129,13 @@
       if (disabledHere) control.disabled = true;
       control.setAttribute('inert', '');
       lockedViews.set(control, disabledHere);
+    }
+    if (wasLocked !== (lockedViews.size > 0)) {
+      for (const target of [me, switcher.lastElementChild]) {
+        if (lockedViews.size) target.setAttribute('aria-disabled', 'true');
+        else target.removeAttribute('aria-disabled');
+      }
+      if (!lockedViews.size) find('#rm-feedback[data-rm-export]')?.remove();
     }
   }
   // inert was introduced after WebView 101. Retain keyboard scrolling and Back,
@@ -3107,33 +3160,52 @@
     if (toolbar) exportChanges.observe(toolbar, {childList:true, subtree:true, attributes:true, attributeFilter:['aria-busy']});
     syncExportControls();
   }
-  let roomArea, roomBoard, roomFrame = 0, shiftAnchor;
+  let roomArea, roomBoard, roomFrame = 0, shiftAnchor, lastRoom, previousRoom, returnRoom;
   function roomTop() {
-    const header = find('header', roomArea)?.getBoundingClientRect().bottom || 57;
+    const header = Math.max(roomArea.getBoundingClientRect().top,
+      find('[data-app-topbar]', roomArea)?.getBoundingClientRect().bottom ?? 57);
     const row = roomJump.parentElement;
     const style = getComputedStyle(row);
     return style.position === 'sticky' ? (parseFloat(style.top) || header) + row.offsetHeight + 10 : header + 7;
   }
-  function visibleRoom() {
-    if (!roomBoard || !roomJump.isConnected || !roomJump.getClientRects().length) return null;
-    const top = roomTop() + 6;
-    let current = null;
+  function readRoomPosition() {
+    if (!roomArea || !roomBoard || !roomJump.isConnected || !roomArea.scrollTop) return null;
+    const top = roomTop();
     for (const group of roomBoard.querySelectorAll('[data-plan-board] [data-list-room-group]')) {
       const bounds = group.getBoundingClientRect();
-      if (bounds.top > top) break;
-      if (bounds.bottom > top) current = group;
+      if (bounds.top > top + 10) break;
+      if (bounds.bottom <= top + 6) continue;
+      // After the heading scrolls away, different cards within the same
+      // facility group can change height independently when the device turns.
+      let anchor = group;
+      if (bounds.top < top - 24) {
+        for (const card of group.querySelectorAll('[data-schedule-room]')) {
+          if (card.getBoundingClientRect().bottom > top + 32) { anchor = card; break; }
+        }
+      }
+      return { page, width: window.innerWidth, key: group.dataset.listRoomGroup,
+        id: anchor.dataset.scheduleRoom, offset: anchor.getBoundingClientRect().top - top,
+        label: find('h3', group)?.textContent.trim() };
     }
-    return current;
+    return null;
   }
   function reflectRoom() {
     roomFrame = 0;
-    const group = visibleRoom();
-    const current = group && find('h3', group)?.textContent.trim();
+    // Search and accessibility actions may scroll without a pointer or key.
+    if (shiftAnchor?.original && roomArea?.scrollTop !== shiftAnchor.top) shiftAnchor = null;
+    lastRoom = readRoomPosition();
+    // The final rooms can be too short to reach the top of the viewport.
+    // Keep the user's choice until they scroll, even if scrollTop is clamped.
+    const target = shiftAnchor?.target;
+    const current = target?.isConnected && roomArea && roomArea.scrollHeight - roomArea.clientHeight - roomArea.scrollTop <= 1
+      ? find('h3', target)?.textContent.trim() : lastRoom?.label;
     const label = current || t('设施','設施','Rooms');
-    const caption = find('span', roomJump);
-    if (caption.textContent !== label) caption.textContent = label;
+    // Replacing the text node makes OverlayScrollbars remeasure the full board.
+    const caption = find('span', roomJump).firstChild;
+    if (caption && caption.nodeValue !== label) caption.nodeValue = label;
     const accessible = t('定位设施', '定位設施', 'Jump to facility');
-    roomSelect.setAttribute('aria-label', current ? accessible + ' · ' + current : accessible);
+    const name = current ? accessible + ' · ' + current : accessible;
+    if (roomSelect.getAttribute('aria-label') !== name) roomSelect.setAttribute('aria-label', name);
   }
   function queueRoom() {
     if (!roomFrame) roomFrame = requestAnimationFrame(reflectRoom);
@@ -3150,20 +3222,41 @@
       else if (item.right > box.right) row.scrollLeft += Math.ceil(item.right - box.right);
     });
     if (!roomBoard?.contains(tab) || tab.getAttribute('aria-selected') === 'true') return;
-    const group = visibleRoom();
-    if (!group) return;
-    const key = group.dataset.listRoomGroup;
-    const before = group.getBoundingClientRect().top;
-    const token = shiftAnchor = {};
+    restoreRoom(readRoomPosition());
+  }
+  let resumeAnchor;
+  function restoreRoom(position, rotating = false) {
+    if (!position || !roomArea || position.page !== page || keyboardOpen || !profile.hidden) return;
     const area = roomArea;
+    if (rotating) {
+      // The manual toolbar changes height a frame later. Native anchoring
+      // would move this scroller again and look like a requested jump.
+      resumeAnchor?.();
+      const s = area.style, key = 'overflow-anchor';
+      const prior = s.getPropertyValue(key), priority = s.getPropertyPriority(key);
+      s.setProperty(key, 'none', 'important');
+      const resume = resumeAnchor = () => {
+        if (resumeAnchor !== resume) return;
+        resumeAnchor = null;
+        if (s.getPropertyValue(key) === 'none' && s.getPropertyPriority(key) === 'important')
+          s.setProperty(key, prior, priority);
+      };
+      setTimeout(resume, 320);
+    }
+    const token = shiftAnchor = rotating ? { original: position, top: area.scrollTop } : {};
     const restore = () => {
-      if (shiftAnchor !== token || area !== roomArea || !area?.isConnected) return;
-      const next = Array.from(roomBoard.querySelectorAll('[data-plan-board] [data-list-room-group]'))
-        .find(node => node.dataset.listRoomGroup === key);
-      if (!next) return;
+      if (shiftAnchor !== token || area !== roomArea || !area.isConnected || position.page !== page ||
+          keyboardOpen || !profile.hidden || lockedViews.size || (rotating && area.scrollTop !== token.top)) return;
+      const group = Array.from(roomBoard.querySelectorAll('[data-plan-board] [data-list-room-group]'))
+        .find(node => node.dataset.listRoomGroup === position.key);
+      if (!group) return;
+      const next = position.id ? Array.from(group.querySelectorAll('[data-schedule-room]'))
+        .find(card => card.dataset.scheduleRoom === position.id) : group;
+      if (!next || !next.getClientRects().length) return;
       const rect = next.getBoundingClientRect();
-      const target = Math.max(before, roomTop() + 8 - rect.height);
+      const target = roomTop() + Math.max(position.offset, 32 - rect.height);
       if (Math.abs(rect.top - target) > 1) area.scrollTop += rect.top - target;
+      if (rotating) token.top = area.scrollTop;
       queueRoom();
     };
     requestAnimationFrame(() => requestAnimationFrame(restore));
@@ -3171,9 +3264,15 @@
   }
   document.addEventListener('click', saveShiftAnchor, true);
   for (const type of ['pointerdown','wheel','keydown']) {
-    document.addEventListener(type, () => { shiftAnchor = null; }, {capture:true, passive:true});
+    document.addEventListener(type, () => { shiftAnchor = returnRoom = null; }, {capture:true, passive:true});
   }
-  window.addEventListener('resize', queueRoom);
+  window.addEventListener('resize', () => {
+    if (lastRoom && lastRoom.width !== window.innerWidth && !modalOpen) {
+      // A shorter card may clamp the offset. Keep the original until the user moves.
+      restoreRoom(shiftAnchor?.original || lastRoom, true);
+    }
+    queueRoom();
+  });
   function bindRoomJump(area) {
     const toolbar = area && (page === 'calculator' || page === 'manual') && find('[data-schedule-toolbar]', area);
     if (toolbar) toolbar.toggleAttribute('data-rm-shifts', toolbar.querySelectorAll('[data-shift-tabs] [role="tab"]').length > 1);
@@ -3188,7 +3287,7 @@
       roomArea?.removeEventListener('scroll', queueRoom);
       roomArea = nextArea;
       roomArea?.addEventListener('scroll', queueRoom, {passive:true});
-      shiftAnchor = null;
+      shiftAnchor = lastRoom = null;
     }
     roomBoard = nextArea && board;
     if (!nextArea) { roomJump.remove(); return; }
@@ -3209,6 +3308,10 @@
     if (roomJump.parentNode !== tabs) {
       if (tabs === controls) tabs.prepend(roomJump);
       else tabs.append(roomJump);
+    }
+    if (returnRoom?.page === page) {
+      restoreRoom(returnRoom);
+      returnRoom = null;
     }
     queueRoom();
   }
@@ -3672,6 +3775,7 @@
       if (next && next !== 'skland') { pendingSkland = ''; profileTab = ''; }
       setProfile(false);
       page = next;
+      if (page && page !== 'manual' && page !== 'calculator') previousRoom = returnRoom = null;
       if (page === 'manual' || page === 'calculator') lastSchedule = page;
       if (restoring && page && page === originPage) {
         restoring = false;

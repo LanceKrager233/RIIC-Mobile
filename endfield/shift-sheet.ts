@@ -6,7 +6,7 @@ import type { useWorkspace } from "@ef/state";
 import type { useCopy } from "./labels";
 
 type Person = { label: string; icon?: string; empty?: boolean };
-type Line = { shift: string; time: string; crew: Person[]; note: string };
+type Line = { shift: string; time: string; crew: Person[]; note: string; startsAt?: number };
 type Block = { label: string; production: string; lines: Line[]; note: string };
 export type Sheet = { title: string; mode: string; rooms: Block[]; caption: string; warning: string };
 export type Source = { result: Result; manual: boolean };
@@ -58,7 +58,7 @@ export function makeSheet({ result, manual }: Source,
       });
       const note = rest ? t("Results.theSameCrewReturnsAfterResting")
         : !crew.length ? t("Results.noOperatorsAssigned") : "";
-      return { shift, time, crew, note };
+      return { shift, time, crew, note, startsAt: single ? undefined : index ? plan.hour : 0 };
     });
     const crops = room?.key === "培养舱" ? Object.entries(workspace.options.grow)
       .filter(([, count]) => count > 0).map(([name, count]) => gameLabel(t, name) + " × " + count) : [];
@@ -90,9 +90,52 @@ export function sheetText(sheet: Sheet) {
   for (const room of sheet.rooms) {
     lines.push("", room.label + "  /  " + room.production);
     for (const shift of room.lines) {
-      lines.push(shift.shift + "  " + shift.time + "   " + (shift.note || shift.crew.map(p => p.label).join(" · ")));
+      lines.push(shift.shift + "  " + shift.time + "   " + stepText(shift));
     }
     if (room.note) lines.push(room.note);
   }
   return lines.join("\n");
+}
+
+type Step = { id: number; room: Block; lines: Line[] };
+type Section = { title: string; steps: Step[] };
+
+// Present the exact same report in time order. Work/rest durations are not
+// clock times: keep both lines together without inventing a start or repeat.
+export function groupShifts(sheet: Sheet, cycles: string) {
+  const timed = new Map<number, Step[]>(), untimed: Step[] = [];
+  let total = 0;
+  for (const room of sheet.rooms) {
+    if (room.lines.some(line => line.startsAt === undefined)) {
+      untimed.push({ id: total++, room, lines: room.lines });
+      continue;
+    }
+    for (const line of room.lines) {
+      const time = line.startsAt!;
+      const steps = timed.get(time) ?? [];
+      steps.push({ id: total++, room, lines: [line] });
+      timed.set(time, steps);
+    }
+  }
+  const sections: Section[] = [...timed].sort(([a], [b]) => a - b)
+    .map(([time, steps]) => ({ title: hour(time), steps }));
+  if (untimed.length) sections.push({ title: cycles, steps: untimed });
+  return { sections, total };
+}
+
+export function stepText(line: Line) {
+  return line.note || line.crew.map(person => person.label).join(" · ");
+}
+
+export function checklistText(sheet: Sheet, sections: Section[], done: ReadonlySet<number>) {
+  const text = [sheet.title + " · " + sheet.mode, sheet.caption, sheet.warning].filter(Boolean);
+  for (const section of sections) {
+    text.push("", section.title);
+    for (const { id, room, lines } of section.steps) {
+      text.push((done.has(id) ? "[x] " : "[ ] ") + room.label + " / " + room.production);
+      for (const line of lines) text.push("    " + line.shift + "  " + line.time + "   " + stepText(line));
+      if (room.note) text.push("    " + room.note);
+    }
+  }
+  return text.join("\n");
 }

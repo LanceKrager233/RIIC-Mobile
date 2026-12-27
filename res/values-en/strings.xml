@@ -10,6 +10,7 @@
     <string name="loading">Connecting…</string>
     <string name="opening">Loading…</string>
     <string name="failed">Cannot reach the terminal. Check your connection and try again.</string>
+    <string name="failed_offline">Arknights needs a connection. The app will retry when you reconnect. You can use Endfield offline.</string>
     <string name="failed_network">Could not reach the site. Check your connection and retry.</string>
     <string name="failed_timeout">Connection timed out. Check your network and retry.</string>
     <string name="failed_secure">Secure connection failed. Check your clock and network.</string>
@@ -43,11 +44,14 @@
     <string name="oversize">File exceeds 8 MB. Export in a browser.</string>
     <string name="queue_full">Finish saving the current files before exporting more.</string>
     <string name="update_checking">Checking for updates…</string>
-    <string name="update_current">You are up to date.</string>
+    <string name="update_current">This source matches your version.</string>
+    <string name="update_behind">This source is older. Your version was kept.</string>
     <string name="update_missing">No published update package is available.</string>
+    <string name="update_no_network">You are offline. Reconnect to check for updates.</string>
     <string name="update_offline">Could not check for updates. Try again later.</string>
     <string name="update_invalid">Update verification failed. Your version is unchanged.</string>
     <string name="update_ui_title">Interface update v%1$s</string>
+    <string name="update_unsaved">Save or export your Endfield draft and finish current actions before updating.</string>
     <string name="update_screen_changed">The page changed. Check for updates again.</string>
     <string name="update_switch_detail">This update is for the Arknights interface. Save your work before switching to Arknights and reloading.</string>
     <string name="update_waiting_site">The site is not ready. The previous interface is still active. Check again later.</string>
@@ -55,7 +59,7 @@
     <string name="update_apk_title">Android update v%1$s</string>
     <string name="update_apk_detail">Save your schedule first. Download and install the update over the current app.</string>
     <string name="update_downloading">Downloading v%1$s</string>
-    <string name="update_primary">Downloading the app…</string>
+    <string name="update_primary">Downloading from GitHub…</string>
     <string name="update_site">Downloading from the main site…</string>
     <string name="update_verifying">Checking the app signature…</string>
     <string name="update_saving">Saving…</string>
@@ -97,6 +101,8 @@
     <string name="game_hint">Next time, open the last game you used.</string>
     <string name="back_endfield">Back to Endfield</string>
     <string name="back_arknights">Back to Arknights</string>
+    <string name="open_endfield_offline">Open Endfield offline</string>
+    <string name="open_arknights">Open Arknights</string>
     <string name="change_game">Switch game</string>
     <string name="loading_endfield">Opening Endfield…</string>
     <string name="failed_endfield">Could not open Endfield. Retry or check Android System WebView.</string>

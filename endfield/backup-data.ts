@@ -1,4 +1,4 @@
-import { parseWorkspace, parseRoster, type Workspace, type Operator } from "@riic/endfield-solver/model.mjs";
+import { DEFAULT_OPTIONS, parseWorkspace, parseRoster, type Workspace, type Operator } from "@riic/endfield-solver/model.mjs";
 import { workspaceKey } from "@ef/result-cache";
 import { skillTiersOf } from "@riic/endfield-data";
 import { requiredElite } from "@riic/endfield-skland/skill-nodes";
@@ -43,6 +43,32 @@ export function retained(value: unknown, projected: unknown): boolean {
     return retained(entry, next);
   });
 }
+
+// The paired parser addresses rooms by facility key and emits them in template
+// order. Both directions must agree on every field and on the order of slots.
+function sameAssignments(input: unknown, projected: Workspace["manual"]) {
+  if (input === projected) return true;
+  return Array.isArray(input) && !!projected && input.length === projected.length &&
+    projected.every(room => {
+      const saved = input.find(item => record(item) && item.key === room.key);
+      return retained(saved, room) && retained(room, saved);
+    });
+}
+
+export function unsupportedSkills(operators: Operator[]) {
+  return operators.some(op => {
+    const nodes = op.latestSpaceshipSkillNodes;
+    if (!nodes?.length) return false;
+    const tiers = skillTiersOf(op.name);
+    return nodes.some(id => !tiers.some(skill => skill.nodeId === id)) ||
+      requiredElite(tiers, nodes, op.elite) !== op.elite;
+  });
+}
+
+export function emptySetup(workspace: Workspace) {
+  return workspaceKey(workspace) === workspaceKey({ version: 1, operators: [], options: DEFAULT_OPTIONS });
+}
+
 export function readTransfer(text: string): Transfer {
   if (!text || text.length > maxLength) return problem("size");
   let input = parse(text);
@@ -61,8 +87,9 @@ export function readTransfer(text: string): Transfer {
       // local upgrade, but do not let the solver fill any other missing option.
       const options = input.version === 1 && record(input.options) && !Object.hasOwn(input.options, "cluePriority")
         ? { ...input.options, cluePriority: config.options.cluePriority } : input.options;
-      if (!retained(input, config) || !retained(config.options, options) ||
-          !retained(config.manual, input.manual)) return problem("loss");
+      const { manual, ...data } = input;
+      if (!retained(data, config) || !retained(config.options, options) ||
+          !sameAssignments(manual, config.manual)) return problem("loss");
       transfer = { operators: config.operators, config: portable(config) };
     } else {
       const operators = parseRoster(input);
@@ -72,13 +99,7 @@ export function readTransfer(text: string): Transfer {
   } catch (error) {
     return problem(error instanceof Error && error.message === "loss" ? "loss" : "format");
   }
-  for (const op of transfer.operators) {
-    const nodes = op.latestSpaceshipSkillNodes;
-    if (!nodes?.length) continue;
-    const tiers = skillTiersOf(op.name);
-    if (nodes.some(id => !tiers.some(skill => skill.nodeId === id)) ||
-        requiredElite(tiers, nodes, op.elite) !== op.elite) return problem("skills");
-  }
+  if (unsupportedSkills(transfer.operators)) return problem("skills");
   return transfer;
 }
 

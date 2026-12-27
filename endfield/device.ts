@@ -26,11 +26,17 @@ function backStaysInDocument() {
     nav.entries().some(item => item.index === index - 1 && item.sameDocument);
 }
 
-export function bindDevice(closeDetail: () => boolean, hasUnsaved: () => boolean) {
+export function bindDevice(closeDetail: () => boolean, hasUnsaved: () => boolean, canLeaveForUpdate?: () => boolean) {
   const root = document.documentElement;
   const device = {
     updates: connectUpdates,
     updateResult: reportResult,
+    // A UI-only update leaves this document. Never use back() as a probe:
+    // it may close an editor or navigate. Recovery views don't opt in.
+    canApplyUpdate() {
+      return !document.hidden && !lastVisible('dialog[open],[role="dialog"],[role="alertdialog"]') &&
+        canLeaveForUpdate?.() === true;
+    },
     keyboard(open: boolean) {
       root.toggleAttribute("data-ef-ime", open);
       if (open && document.activeElement?.matches("input,textarea,[contenteditable]")) {
@@ -52,6 +58,8 @@ export function bindDevice(closeDetail: () => boolean, hasUnsaved: () => boolean
       const filter = lastVisible('.rm-filter-button[aria-expanded="true"]');
       if (filter && (!modal || modal.contains(filter))) { filter.click(); return true; }
       if (modal) {
+        const enlarged = modal.querySelector<HTMLButtonElement>('.rm-image-area button[aria-pressed="true"]');
+        if (enlarged) { enlarged.click(); return true; }
         const close = cancel ?? modal.querySelector<HTMLButtonElement>('.ef-dialog-close,[data-slot="sheet-close"],[data-slot="dialog-close"],[data-sidebar="trigger"]');
         if (close && !close.disabled) close.click();
         else dismiss(modal);

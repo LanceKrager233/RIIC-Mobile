@@ -5,6 +5,7 @@ import { StepLog as Log, StepStats as Stats } from "@ef/components/StepPanels";
 import { formatClock, formatDuration } from "@ef/step/step-engine";
 import type { StepView } from "@ef/step/step-types";
 import { useCopy } from "./labels";
+import { nextReplaySeek, shiftReplayTime } from "./replay-seek.mjs";
 import "./replay.css";
 
 // Use the same simulated clock as the event log. A chart's hover time is
@@ -23,9 +24,26 @@ export function MoodCharts(props: ComponentProps<typeof Charts>) {
   const { view, onSeek } = props;
   const t = useCopy();
   const { time, elapsed, duration } = useCursor(view);
-  const start = view.tSec <= 0;
-  const end = view.tSec >= view.maxTSec;
+  const [target, setTarget] = useState<number | null>(null);
+  const sent = useRef<{ view: StepView; seconds: number } | null>(null);
+  const start = (target ?? view.tSec) <= 0;
+  const end = (target ?? view.tSec) >= view.maxTSec;
   const root = useRef<HTMLDivElement>(null);
+
+  // The clock, charts and stats always show the same completed worker view.
+  // Cancelling, editing or leaving unmounts this queue with the charts.
+  useLayoutEffect(() => {
+    if (target === null) return;
+    const next = nextReplaySeek(sent.current, view, target);
+    if (next && next === sent.current) return;
+    sent.current = next;
+    if (next) onSeek(next.seconds);
+    else setTarget(null);
+  }, [target, view, onSeek]);
+
+  function shift(seconds: number) {
+    setTarget(previous => shiftReplayTime(view, previous, seconds));
+  }
 
   // The paired panel scrolls #moodCharts into view on completion. Reserve
   // space for the controls and the manual tabs, including wrapped labels.
@@ -58,19 +76,19 @@ export function MoodCharts(props: ComponentProps<typeof Charts>) {
   return <div className="rm-ef-replay" ref={root}>
     <div className="rm-replay-bar" role="group" aria-label={t("回放时间", "回放時間", "Replay time")}>
       <button type="button" aria-label={t("跳到开始", "跳至開始", "Jump to start")}
-        disabled={start} onClick={() => onSeek(0)}><SkipBack size={17} aria-hidden /></button>
+        disabled={start} onClick={() => setTarget(0)}><SkipBack size={17} aria-hidden /></button>
       <button type="button" aria-label={t("后退一小时", "後退一小時", "Back one hour")}
-        disabled={start} onClick={() => onSeek(Math.max(0, view.tSec - 3600))}>−1h</button>
-      <output aria-live="polite" aria-atomic="true">
+        disabled={start} onClick={() => shift(-3600)}>−1h</button>
+      <output aria-live="polite" aria-atomic="true" aria-busy={target !== null}>
         <strong>{time}</strong>
         <span><span className="sr-only">{t("已过", "已過", "Elapsed")} </span>{elapsed} / {duration}</span>
       </output>
       <button type="button" aria-label={t("前进一小时", "前進一小時", "Forward one hour")}
-        disabled={end} onClick={() => onSeek(Math.min(view.maxTSec, view.tSec + 3600))}>+1h</button>
+        disabled={end} onClick={() => shift(3600)}>+1h</button>
       <button type="button" aria-label={t("跳到结束", "跳至結束", "Jump to end")}
-        disabled={end} onClick={() => onSeek(view.maxTSec)}><SkipForward size={17} aria-hidden /></button>
+        disabled={end} onClick={() => setTarget(view.maxTSec)}><SkipForward size={17} aria-hidden /></button>
     </div>
-    <Charts {...props} />
+    <Charts {...props} onSeek={setTarget} />
   </div>;
 }
 

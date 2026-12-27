@@ -19,4 +19,8 @@
         android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="12dp"
         android:progressDrawable="@drawable/loading_track" android:indeterminate="true"
         android:max="100" android:progress="0"/>
+    <TextView android:id="@+id/apk_bytes" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:textSize="13sp" android:layout_marginTop="6dp"
+        android:fontFeatureSettings="tnum" android:textColor="?android:attr/textColorSecondary"
+        android:visibility="gone"/>
 </LinearLayout>

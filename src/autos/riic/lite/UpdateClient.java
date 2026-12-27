@@ -10,7 +10,7 @@ import java.util.concurrent.CancellationException;
 
 /** Checks a signed release and downloads its APK independently: either request can fail over. */
 final class UpdateClient {
-    enum Status { VERIFIED, MISSING, OFFLINE, INVALID }
+    enum Status { VERIFIED, BEHIND, MISSING, OFFLINE, INVALID }
 
     static final class Check {
         final UiStore.Release release;
@@ -43,6 +43,8 @@ final class UpdateClient {
 
     Check check(UiStore store, int current, UpdateSource first, boolean retryCached) {
         Status failure = Status.MISSING;
+        Check best = null;
+        int bestCode = 0;
         UpdateSource other = first == UpdateSource.GITHUB ? UpdateSource.SITE : UpdateSource.GITHUB;
         for (UpdateSource source : new UpdateSource[]{first, other}) {
             byte[] raw;
@@ -56,13 +58,22 @@ final class UpdateClient {
             try {
                 UiStore.Release verified = store.verified(raw);
                 boolean eligible = store.newer(verified, current) || (retryCached && verified.matchesCached(current));
-                return new Check(eligible ? verified : null,
-                        source, Status.VERIFIED, verified.ui.versionName);
+                if (eligible) return new Check(verified, source, Status.VERIFIED, verified.ui.versionName);
+                // A valid signature says nothing about mirror freshness. Try
+                // GitHub when the site has no update, or the other source when
+                // even the official release is older than the active client.
+                int code = verified.ui.versionCode;
+                if (code > bestCode) {
+                    bestCode = code;
+                    best = new Check(null, source, code < current ? Status.BEHIND : Status.VERIFIED,
+                            verified.ui.versionName);
+                }
+                if (source == UpdateSource.GITHUB && code >= current) return best;
             } catch (IOException | GeneralSecurityException | RuntimeException invalid) {
                 failure = Status.INVALID;
             }
         }
-        return new Check(null, null, failure, null);
+        return best != null ? best : new Check(null, null, failure, null);
     }
 
     /** The caller owns the returned private file. No partial or unverified file is published. */

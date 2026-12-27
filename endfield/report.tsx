@@ -1,10 +1,11 @@
-import { createContext, useContext, useEffect, useRef, useState, type ComponentProps } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type MouseEvent } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { Copy, Download, Image as ImageIcon, Maximize2, Minimize2 } from "lucide-react";
+import { Copy, Download, Image as ImageIcon, Maximize2, Minimize2, RotateCcw } from "lucide-react";
 import { useWorkspace } from "@ef/state";
 import { DialogFrame as Frame } from "@ef/components/DialogFrame";
 import { useCopy } from "./labels";
-import { makeSheet, sheetText, type Source } from "./shift-sheet";
+import { checklistText, groupShifts, makeSheet, sheetText, type Source } from "./shift-sheet";
+import { Handovers } from "./handovers";
 import { paintSheet } from "./paint-sheet";
 import "./report.css";
 
@@ -28,23 +29,66 @@ function save(blob: Blob) {
   try { a.click(); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
 
+function SheetImage({ src, title }: { src: string; title: string }) {
+  const t = useCopy();
+  const [large, setLarge] = useState(false);
+  const image = useRef<HTMLImageElement>(null);
+  const anchor = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  function resize(e: MouseEvent<HTMLButtonElement>) {
+    const img = image.current;
+    const clip = img?.closest(".ef-dialog-body");
+    if (img && clip) {
+      const rect = img.getBoundingClientRect(), bounds = clip.getBoundingClientRect();
+      // Keyboard and system Back have no pointer. Keep the visible center,
+      // not the center of a tall sheet that may be several screens away.
+      const left = e.detail ? e.clientX : (Math.max(rect.left, bounds.left) + Math.min(rect.right, bounds.right)) / 2;
+      const top = e.detail ? e.clientY : (Math.max(rect.top, bounds.top) + Math.min(rect.bottom, bounds.bottom)) / 2;
+      if (rect.width && rect.height) {
+        anchor.current = { left, top, x: (left - rect.left) / rect.width, y: (top - rect.top) / rect.height };
+      }
+    }
+    setLarge(value => !value);
+  }
+  useLayoutEffect(() => {
+    const img = image.current, point = anchor.current;
+    anchor.current = null;
+    const area = img?.closest<HTMLElement>(".rm-image-area");
+    const body = img?.closest<HTMLElement>(".ef-dialog-body");
+    if (!img || !point || !area || !body) return;
+    const rect = img.getBoundingClientRect();
+    area.scrollLeft += rect.left + point.x * rect.width - point.left;
+    body.scrollTop += rect.top + point.y * rect.height - point.top;
+  }, [large]);
+  const scale = large ? t("适应屏幕", "適應螢幕", "Fit to screen") : t("放大查看", "放大檢視", "Enlarge");
+  return <div className="rm-image-area">
+    <button type="button" aria-label={scale} aria-pressed={large} onClick={resize}>
+      <img src={src} ref={image} alt={title} draggable={false} />
+      <span>{large ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</span>
+    </button>
+  </div>;
+}
+
 function Preview({ source }: { source: Source }) {
   const t = useCopy();
   const shared = useWorkspace();
   const [snapshot] = useState(() => {
     try {
       const sheet = makeSheet(source, shared, t);
-      return { sheet, text: sheetText(sheet), dark: shared.colorMode === "dark" };
+      const groups = groupShifts(sheet, t("工休循环", "工休循環", "Work/rest cycles"));
+      return { sheet, groups, text: sheetText(sheet), dark: shared.colorMode === "dark" };
     } catch { return undefined; }
   });
   const [image, setImage] = useState<{ url: string; blob: Blob }>();
   const [failed, setFailed] = useState(false);
-  const [large, setLarge] = useState(false);
+  const [list, setList] = useState(false);
+  const [marked, setMarked] = useState<ReadonlySet<number>>(() => new Set());
+  const [cleared, setCleared] = useState<ReadonlySet<number>>();
+  const attempt = useRef(0);
   const [copied, setCopied] = useState<boolean>();
   const details = useRef<HTMLDetailsElement>(null);
   const text = useRef<HTMLTextAreaElement>(null);
   const preview = t("排班图预览", "排班圖預覽", "Schedule preview");
-  const scale = large ? t("适应屏幕", "適應螢幕", "Fit to screen") : t("放大查看", "放大檢視", "Enlarge");
+  const content = snapshot && (list ? checklistText(snapshot.sheet, snapshot.groups.sections, marked) : snapshot.text);
   useEffect(() => {
     if (!snapshot) return;
     const controller = new AbortController();
@@ -55,16 +99,19 @@ function Preview({ source }: { source: Source }) {
       setImage({ url, blob });
     }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => {
+      attempt.current++;
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
   }, [snapshot]);
   async function copy() {
-    if (!snapshot) return;
+    if (!content) return;
+    const request = ++attempt.current;
     try {
-      await navigator.clipboard.writeText(snapshot.text);
-      setCopied(true);
+      await navigator.clipboard.writeText(content);
+      if (attempt.current === request) setCopied(true);
     } catch {
+      if (attempt.current !== request) return;
       setCopied(false);
       if (!details.current) return;
       details.current.open = true;
@@ -72,6 +119,31 @@ function Preview({ source }: { source: Source }) {
       text.current?.select();
       text.current?.scrollIntoView({ block: "nearest" });
     }
+  }
+  function clearCopyStatus() {
+    attempt.current++;
+    setCopied(undefined);
+  }
+  function selectView(next: boolean) {
+    if (list === next) return;
+    clearCopyStatus();
+    const body = details.current?.closest(".ef-dialog-body");
+    if (body) body.scrollTop = 0;
+    setList(next);
+  }
+  function mark(id: number) {
+    clearCopyStatus();
+    setCleared(undefined);
+    setMarked(previous => {
+      const next = new Set(previous);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+  function clearOrRestore() {
+    clearCopyStatus();
+    setCleared(cleared ? undefined : marked);
+    setMarked(cleared ?? new Set());
   }
   if (!snapshot) return <Frame title={preview} className="rm-picture" closeLabel={t("关闭", "關閉", "Close")}
     footer={<Dialog.Close data-rm-cancel>{t("返回报告", "返回報告", "Back to report")}</Dialog.Close>}>
@@ -82,24 +154,35 @@ function Preview({ source }: { source: Source }) {
   return <Frame title={preview} className="rm-picture" closeLabel={t("关闭", "關閉", "Close")}
     description={t("只展示本次排班，不含账号信息。", "僅顯示本次排班，不含帳號資訊。", "Shows this schedule without account details.")}
     footer={<>
-      <button type="button" onClick={copy} data-rm-copy>
-        <Copy aria-hidden size={17} />{copied ? t("已复制", "已複製", "Copied") : t("复制文字", "複製文字", "Copy text")}
+      <button type="button" onClick={copy} data-rm-copy data-rm-copy-list={list || undefined}>
+        <Copy aria-hidden size={17} />{copied ? t("已复制", "已複製", "Copied") :
+          list ? t("复制清单", "複製清單", "Copy list") : t("复制文字", "複製文字", "Copy text")}
       </button>
-      <button type="button" data-rm-png disabled={!image} onClick={() => image && save(image.blob)}>
+      {list ? <button type="button" data-rm-uncheck disabled={!marked.size && !cleared} onClick={clearOrRestore}>
+        <RotateCcw aria-hidden size={17} />{cleared ? t("撤销清除", "復原清除", "Undo clear") : t("清除勾选", "清除勾選", "Uncheck all")}
+      </button> : <button type="button" data-rm-png disabled={!image} onClick={() => image && save(image.blob)}>
         <Download aria-hidden size={17} />{t("保存图片", "儲存圖片", "Save image")}
-      </button>
+      </button>}
     </>}>
-    {image ? <div className="rm-image-area">
-      <button type="button" aria-label={scale} aria-pressed={large} onClick={() => setLarge(value => !value)}>
-        <img src={image.url} alt={snapshot.sheet.title} draggable={false} />
-        <span>{large ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</span>
+    <div className="rm-sheet-view" role="group" aria-label={t("查看方式", "檢視方式", "View")}>
+      <button type="button" data-rm-sheet aria-pressed={!list} onClick={() => selectView(false)}>
+        {t("按设施", "依設施", "Facilities")}
       </button>
-    </div> : <p role="status">{failed ? t("无法生成排班图，可以复制下方文字。", "無法產生排班圖，可以複製下方文字。", "Could not generate the image. Copy the text below.")
+      <button type="button" data-rm-checklist aria-pressed={list} onClick={() => selectView(true)}>
+        {t("换班清单", "換班清單", "Shift checklist")}
+      </button>
+    </div>
+    {list ? <>
+      <div className="rm-list-caption">{snapshot.sheet.mode} · {snapshot.sheet.caption}</div>
+      {snapshot.sheet.warning && <p className="rm-list-warning">{snapshot.sheet.warning}</p>}
+      <Handovers groups={snapshot.groups} done={marked} toggle={mark} />
+    </> : image ? <SheetImage src={image.url} title={snapshot.sheet.title} /> :
+      <p role="status">{failed ? t("无法生成排班图，可以复制下方文字。", "無法產生排班圖，可以複製下方文字。", "Could not generate the image. Copy the text below.")
       : t("正在生成排班图…", "正在產生排班圖…", "Preparing image…")}</p>}
-    <details ref={details} open={failed || copied === false || undefined}>
+    <details key={list ? "list" : "sheet"} ref={details} open={(!list && failed) || copied === false || undefined}>
       <summary>{t("排班文字", "排班文字", "Schedule text")}</summary>
       {copied === false && <p role="alert">{t("请长按文字复制。", "請長按文字複製。", "Touch and hold the text to copy.")}</p>}
-      <textarea readOnly ref={text} value={snapshot.text} aria-label={t("排班文字", "排班文字", "Schedule text")} />
+      <textarea readOnly ref={text} value={content} aria-label={t("排班文字", "排班文字", "Schedule text")} />
     </details>
   </Frame>;
 }

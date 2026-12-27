@@ -37,7 +37,7 @@ final class MobileUpdates {
     private boolean validatingCache, cacheTested, verifyingMount;
     private UiStore.Release trial;
     private UpdateClient.Check offer;
-    private boolean checking, manual, foreground, closed, manualOffer;
+    private boolean checking, manual, foreground, closed, manualOffer, waitingForNetwork;
     private AlertDialog prompt;
 
     MobileUpdates(MainActivity app) {
@@ -77,6 +77,7 @@ final class MobileUpdates {
     boolean applying() { return trial != null; }
     boolean verifyingMount() { return verifyingMount; }
     boolean hasPrompt() { return prompt != null || download.busy(); }
+    boolean waitingForNetwork() { return waitingForNetwork; }
     void restoreState(Bundle state) { download.restoreState(state); }
     void saveState(Bundle out) { download.saveState(out); }
     void result(int request, Intent data) { download.result(request, data); }
@@ -120,7 +121,12 @@ final class MobileUpdates {
             prefs.edit().putString("preferredSource", preferred == UpdateSource.SITE ? "site" :
                     preferred == UpdateSource.GITHUB ? "github" : "auto").apply();
         }
-        if (requested && offer != null && !manualOffer) offer = null;
+        // A fresh explicit check, possibly with a different source, replaces
+        // an offer that never reached the screen. Visible dialogs stay put.
+        if (requested && offer != null) {
+            offer = null;
+            manualOffer = false;
+        }
         if (testing() || hasPrompt() || offer != null || (requested && checking)) {
             if (requested) app.reportCheck(null, R.string.update_busy);
             return;
@@ -130,6 +136,15 @@ final class MobileUpdates {
         if (checking) return;
         long until = prefs.getLong("nextCheck", 0) - System.currentTimeMillis();
         if (!requested && until > 0 && until <= INTERVAL) return;
+        // Do not consume the 30-minute retry interval while the device has
+        // no network. A reconnect may resume only an automatic read.
+        if (app.offline()) {
+            if (!requested) waitingForNetwork = true;
+            if (manual) app.reportCheck(null, R.string.update_no_network);
+            manual = false;
+            return;
+        }
+        waitingForNetwork = false;
         if (store == null) {
             if (manual) app.reportCheck(null, R.string.update_invalid);
             manual = false;
@@ -144,6 +159,7 @@ final class MobileUpdates {
             UpdateClient.Check result = client.check(store, current, first, retryCached);
             switch (result.status) {
                 case VERIFIED: finishCheck(result, R.string.update_current); break;
+                case BEHIND: finishCheck(result, R.string.update_behind); break;
                 case MISSING: finishCheck(result, R.string.update_missing); break;
                 case INVALID: finishCheck(result, R.string.update_invalid); break;
                 default: finishCheck(result, R.string.update_offline);
@@ -151,14 +167,22 @@ final class MobileUpdates {
         });
     }
 
-    private void finishCheck(UpdateClient.Check found, int status) {
+    private void finishCheck(UpdateClient.Check found, int initialStatus) {
         app.runOnUiThread(() -> {
             if (closed) return;
+            int status = initialStatus;
             checking = false;
             boolean showStatus = manual;
             manual = false;
-            long delay = found.status == UpdateClient.Status.VERIFIED ? INTERVAL : 30 * 60 * 1000L;
-            prefs.edit().putLong("nextCheck", System.currentTimeMillis() + delay).apply();
+            if (found.status == UpdateClient.Status.OFFLINE && app.offline()) {
+                // The network vanished in flight. Only an automatic read
+                // may be resumed, never the user's install or apply action.
+                waitingForNetwork = !showStatus;
+                status = R.string.update_no_network;
+            } else {
+                long delay = found.status == UpdateClient.Status.VERIFIED ? INTERVAL : 30 * 60 * 1000L;
+                prefs.edit().putLong("nextCheck", System.currentTimeMillis() + delay).apply();
+            }
             if (showStatus && found.release == null && status == R.string.update_current &&
                     prefs.getInt("failedCache", 0) > (active == null ? installed : active.versionCode)) {
                 app.reportCheck(found, R.string.update_rollback);
@@ -197,19 +221,30 @@ final class MobileUpdates {
                         switchGame ? R.string.update_switch_detail : R.string.update_ui_detail)
                 .setNegativeButton(R.string.update_later, null)
                 .setPositiveButton(apk ? R.string.update_apk : R.string.update_apply, (dialog, which) -> {
-                    if (apk) {
+                    if (app.offline()) {
+                        app.reportCheck(null, R.string.update_no_network);
+                    } else if (apk) {
                         download.start(found);
                     } else if (testing() || !app.canPresentUpdate() || app.onEndfield() != switchGame) {
                         // A navigation during the native prompt invalidates the
                         // original consent to reload (or switch games).
                         toast(R.string.update_screen_changed);
+                    } else if (switchGame) {
+                        app.confirmUpdateSwitch(() -> {
+                            if (!closed && !testing() && !checking && !download.busy()) applyInterface(release);
+                            else toast(R.string.update_busy);
+                        });
                     } else {
-                        trial = release;
-                        app.reloadInterface();
+                        applyInterface(release);
                     }
                 })
                 .setOnDismissListener(dialog -> prompt = null)
                 .show();
+    }
+
+    private void applyInterface(UiStore.Release release) {
+        trial = release;
+        app.reloadInterface();
     }
 
     void trialFinished(boolean ready) {

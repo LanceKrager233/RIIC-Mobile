@@ -4,15 +4,16 @@ export const mobileCopy = {
   "Game.operatorLayout": ["2干员", "2幹員", "2 op EXP"],
   "Game.weaponLayout": ["2武器", "2武器", "2 wpn EXP"],
   "AppShell.openSidebar": ["打开菜单", "開啟選單", "Open menu"],
+  "StepSettings.startHour": ["起点（时）", "起點（時）", "Start hour"],
   "MoodSimulationPanel.assignOperatorsThenChooseShowResults": [
-    "安排干员后，点上方播放按钮查看曲线。中途离开可在本次使用中继续回放，重置后从头计算。",
-    "安排幹員後，點選上方播放按鈕檢視曲線。中途離開可在本次使用中繼續回放，重設後從頭計算。",
-    "Assign operators, then tap Play to see the charts. You can resume a replay during this session. Reset clears your place."
+    "安排干员后点「展示模拟结果」。本次使用中可「继续回放」，重置后进度清除。",
+    "安排幹員後點選「展示模擬結果」。本次使用中可「繼續回放」，重置後進度清除。",
+    "Assign operators, then tap Show results. You can tap Resume until you reset or end this session."
   ],
   "MoodSimulationPanel.simulationFailed": [
-    "模拟未能完成，请点上方播放按钮重试。",
-    "模擬未能完成，請點選上方播放按鈕重試。",
-    "Simulation failed. Tap Play to try again."
+    "模拟未能完成，请点「展示模拟结果」或「继续回放」重试。",
+    "模擬未能完成，請點選「展示模擬結果」或「繼續回放」重試。",
+    "Simulation failed. Tap Show results or Resume to try again."
   ],
   "charts.theHorizontalAxisShowsElapsedHoursProductionIsA": [
     "横轴为已过小时数。产率按基础产率的百分比显示，中枢显示恢复加成。图下的积分和均值按模拟全程计算。",
@@ -35,9 +36,9 @@ export const mobileCopy = {
     "Skland sync updates facility levels. You can also adjust them on the Manual tab. On the Auto tab, open Production setup to choose production types, growth plots and central assistance. Drag the handles on the right to rank the four goals. Changes save automatically and apply to both modes. Tap Generate schedule when ready."
   ],
   "Docs.theFacilityOverviewShowsBothShiftsAndTheirTimes": [
-    "设施总览显示两班的干员头像和时间。A 班从 00:00 工作到换班时刻，B 班接续到 24:00。单班显示工作和休息时长。点「详细报告」查看心情闭环和逐日模拟。校验通过后，点「排班图」保存图片或复制文字。导出的结果 JSON 仅供查看。",
-    "設施總覽顯示兩班的幹員頭像與時間。A 班從 00:00 工作到換班時刻，B 班接續到 24:00。單班顯示工作與休息時長。點選「詳細報告」檢視心情閉環與逐日模擬。通過校驗後，點選「排班圖」儲存圖片或複製文字。匯出的結果 JSON 僅供檢視。",
-    "The facility overview shows operator portraits and times. Shift A runs from 00:00 to the changeover and B continues to 24:00. Single shifts show work and rest durations. Open Full report for morale cycles and daily simulations. After verification, tap Image to save a picture or copy text. Exported result JSON is for review only."
+    "设施总览显示干员头像和班次。A 班从 00:00 到换班时刻，B 班接续到 24:00。单班只列工休时长。「详细报告」可查看心情闭环和逐日模拟，曲线见「手动排班 → 模拟回放」。校验通过后，打开「详细报告 → 排班图 → 换班清单」，按时间逐项核对，复制时保留勾选。关闭预览会清空勾选。「排班图」也可保存图片或复制文字。导出的结果 JSON 仅供查看。",
+    "設施總覽顯示幹員頭像與班次。A 班從 00:00 到換班時刻，B 班接續到 24:00。單班只列工作與休息時長。「詳細報告」可檢視心情閉環與逐日模擬，曲線見「手動排班 → 模擬回放」。通過校驗後，開啟「詳細報告 → 排班圖 → 換班清單」，依時間逐項核對，複製時保留勾選。關閉預覽會清除勾選。「排班圖」也可儲存圖片或複製文字。匯出的結果 JSON 僅供檢視。",
+    "The overview shows operator portraits and shifts. A runs from 00:00 to changeover, B until 24:00. Single shifts show work and rest durations. Open Full report for morale cycles and daily simulations, or Manual → Simulation replay for charts. After verification, open Full report → Image → Shift checklist. Check shifts in time order and copy the list with your marks. Closing the preview clears the marks. Image also lets you save a picture or copy text. Exported result JSON is for review only."
   ],
   "Docs.outputIsExpressedAsEffectiveHoursPerDayNot": [
     "「全舰日均产出」展示最终日产出。详细报告中的等效小时 / 日不等于物品数量。校验通过表示人员、工位和产出重算结果一致，不保证全局最优。搜索达到预算上限时，结果只是已搜索范围内的候选方案。",

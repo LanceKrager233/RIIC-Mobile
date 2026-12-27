@@ -46,7 +46,7 @@ function loadModels() {
 }
 
 const {
-  needsReview, vacatedSlots, buildSklandSyncReport, assignmentCount, checkArchive, describeChange, maxLength, portable, projectImport, readTransfer, retained,
+  needsReview, vacatedSlots, buildSklandSyncReport, assignmentCount, checkArchive, describeChange, emptySetup, maxLength, portable, projectImport, readTransfer, retained, unsupportedSkills,
   catalog, DEFAULT_OPTIONS, manualTemplate, parseWorkspace, prepare, MAX_ELITE, MFG_LAYOUTS,
   skillTiersOf, reconcileSkillNodes, requiredElite, toggleSkillNode
 } = loadModels();
@@ -191,6 +191,48 @@ test('only the order of skill node IDs is insignificant in archive comparisons',
   for (const key of ['a', 'b', 'operators', 'priority', 'cluePriority']) {
     assert(!retained({ [key]: ids }, { [key]: reordered }), key);
   }
+});
+
+test('full manual shifts match by facility key without dropping slots or unsupported fields', () => {
+  const manual = manualTemplate(DEFAULT_OPTIONS);
+  assert(manual.length > 1);
+  manual[0].hour = 5;
+  manual[0].a = ['', roster[0].name];
+  manual[1].b = [roster[1].name];
+  const canonical = { ...setup(roster.slice(0, 2)), manual };
+  const reversed = { ...canonical, manual: [...manual].reverse() };
+  assert.deepEqual(parseWorkspace(JSON.stringify(reversed)), canonical);
+  assert.equal(checkArchive(JSON.stringify(reversed)), undefined);
+  for (const file of [reversed, { raw: JSON.stringify(reversed) }]) {
+    const imported = read(file);
+    assert.deepEqual(projectImport(setup([]), imported, 'restore'), canonical);
+    assert.equal(assignmentCount(imported.config), 2);
+  }
+  for (const alter of [
+    rows => rows.pop(),
+    rows => { rows[0].key = 'future-facility'; },
+    rows => { rows[0] = rows[1]; },
+    rows => { rows[0].extra = true; },
+    rows => { delete rows[0].slots; },
+    rows => { rows[0].slots++; }
+  ]) {
+    const changed = structuredClone(reversed);
+    alter(changed.manual);
+    assert.throws(() => read(changed), /^(Error: )?(format|loss)$/);
+  }
+});
+
+test('backup distinguishes an empty fallback and warns about unimportable skills without normalizing them', () => {
+  assert(emptySetup(setup([])));
+  assert(!emptySetup({ ...setup([]), manual: manualTemplate(DEFAULT_OPTIONS) }));
+  assert(!emptySetup(setup([], { ...DEFAULT_OPTIONS, assist: !DEFAULT_OPTIONS.assist })));
+  const op = { ...roster[0], latestSpaceshipSkillNodes: ['spaceship_skill_future_1_1'] };
+  const current = setup([op]);
+  assert.deepEqual(parseWorkspace(JSON.stringify(current)), current);
+  assert(unsupportedSkills(current.operators));
+  assert.deepEqual(portable(current), current);
+  assert.throws(() => read(portable(current)), { message: 'skills' });
+  assert(!unsupportedSkills(roster));
 });
 
 // Get capacity limits from the paired model. Invalid combinations cannot be

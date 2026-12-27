@@ -6,11 +6,13 @@ import { useWorkspace } from "@ef/state";
 import { useAccount } from "@ef/account";
 import { RESULT_STORAGE_KEY } from "@ef/result-cache";
 import { CACHE_STATUS } from "./workspace-storage";
+import { useArchiveStatus } from "./workspace";
 import { useCopy } from "./labels";
 import "./archive-notice.css";
 
 function LocalDataHelp() {
   const { workspace, storageError, locale } = useWorkspace();
+  const { blankFallback, original } = useArchiveStatus();
   const { session } = useAccount();
   const t = useCopy();
   const [host, attach] = useState<HTMLElement>();
@@ -32,12 +34,21 @@ function LocalDataHelp() {
   const sensitive = !!(workspace.rosterSource || workspace.sklandRoster || storageError);
   if (!host) return null;
   return createPortal(<span className="rm-setup-help">
-    {sensitive && <strong>{t("本页导出的完整存档可能包含角色标识或同步备份，请勿公开分享。",
+    {original ? <strong>{blankFallback ? t(
+      "原档未载入，已停用空白配置的导出和修复。请先导出原始存档，妥善保管。",
+      "原檔未載入，已停用空白設定的匯出和修復。請先匯出原始存檔，妥善保管。",
+      "The saved copy could not be read. Export and repair are disabled for the blank setup. Export the saved copy and keep it private."
+    ) : t(
+      "当前配置不含原档内容。修复将用当前配置替换原档，请先导出原始存档并妥善保管。",
+      "目前設定不含原檔內容。修復將用目前設定取代原檔，請先匯出原始存檔並妥善保管。",
+      "Repair will replace the unreadable archive with your current setup. Export the saved copy first and keep it private."
+    )}</strong> : sensitive && <strong>{t("本页导出的完整存档可能包含角色标识或同步备份，请勿公开分享。",
       "此頁匯出的完整存檔可能包含角色識別碼或同步備份，請勿公開分享。",
       "Full backups on this page may contain character IDs or synced data. Keep them private.")}</strong>}
     <Link to="/backup">
       <FolderSync aria-hidden size={17} />
-      {t("导入或导出不含账号标识的配置", "匯入或匯出不含帳號識別碼的設定", "Import or export a setup without account IDs")}
+      {original ? t("查看备份选项", "檢視備份選項", "View backup options")
+        : t("导入或导出不含账号标识的配置", "匯入或匯出不含帳號識別碼的設定", "Import or export a setup without account IDs")}
       <ArrowRight aria-hidden size={15} />
     </Link>
   </span>, host);

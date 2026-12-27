@@ -29,10 +29,9 @@ function Notes() {
   </section>;
 }
 
-function UpdateCenter() {
+function UpdateCenter({ choice, select }: { choice?: Source; select: (source: Source) => void }) {
   const t = useCopy();
   const check = useUpdates();
-  const [choice, select] = useState<Source>();
   const source = choice ?? check.source;
   const site = t("国内主站", "國內主站", "Main site");
   const status = !check.native ? t("请在安卓客户端检查更新", "請在 Android 用戶端檢查更新", "Check in the Android app")
@@ -69,7 +68,10 @@ function UpdateCenter() {
 
 export function MobileUpdates() {
   const notes = useRouterState({ select: state => state.location.search.notes === true });
+  // The changelog is a subview. Keep the unsent choice across both ways
+  // back, but don't save a preference until the user actually checks.
+  const [choice, select] = useState<Source>();
   return <div className="ef-page rm-ef-updates">
-    {notes ? <Notes /> : <UpdateCenter />}
+    {notes ? <Notes /> : <UpdateCenter choice={choice} select={select} />}
   </div>;
 }

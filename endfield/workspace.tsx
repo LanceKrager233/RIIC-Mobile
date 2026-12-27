@@ -1,12 +1,12 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { STORAGE_KEY } from "@riic/endfield-solver/model.mjs";
 import { downloadJson, useWorkspace, WorkspaceProvider, WEBSITE_SESSION_CHANGE_EVENT, WEBSITE_SIGN_OUT_EVENT } from "@ef/state";
-import { portable, type Portable } from "./backup-data";
+import { emptySetup, portable, type Portable } from "./backup-data";
 import { useCopy } from "./labels";
 import { checkArchive } from "./archive-check";
 import { bindDevice } from "./device";
 import { Recovery } from "./recovery";
-import { archiveIsCurrent, archivePending, planArchive, readArchive, STORAGE_CONFLICT } from "./workspace-storage";
+import { archiveIsCurrent, archivePending, planArchive, readArchive, STORAGE_CONFLICT, unreadableOriginal } from "./workspace-storage";
 
 // A failed session refresh is not a change of user. Only invalidate previews,
 // undo snapshots and filters when the shared account has actually changed.
@@ -24,9 +24,14 @@ export function useSessionEpoch() {
   return epoch;
 }
 
-const StorageCheck = createContext<() => boolean>(() => false);
-export function useStorageCheck() {
+const StorageCheck = createContext<{ verify: () => boolean; original?: string; blankFallback: boolean }>({
+  verify: () => false, blankFallback: false
+});
+export function useArchiveStatus() {
   return useContext(StorageCheck);
+}
+export function useStorageCheck() {
+  return useArchiveStatus().verify;
 }
 
 function StorageWatcher({ pause, children }: {
@@ -35,6 +40,10 @@ function StorageWatcher({ pause, children }: {
 }) {
   const { workspace, ready, storageError, repairStorage } = useWorkspace();
   const [loaded, setLoaded] = useState(false);
+  // Check before a conflict invalidates the original. A blank fallback
+  // isn't a backup of the unreadable archive, but real edits still count.
+  const original = useMemo(() => storageError ? unreadableOriginal() : undefined, [storageError]);
+  const blankFallback = !!original && emptySetup(workspace);
   useLayoutEffect(() => {
     // Android can stop a background WebView before its next timer or pagehide.
     // Ask the paired provider to save only an already-planned, valid change.
@@ -50,7 +59,7 @@ function StorageWatcher({ pause, children }: {
   // to export a copy during startup until we know this is the user's draft.
   useLayoutEffect(() => {
     if (ready) planArchive(JSON.stringify(workspace));
-    const conflict = () => pause(loaded ? portable(workspace) : null);
+    const conflict = () => pause(loaded && !blankFallback ? portable(workspace) : null);
     const changed = (event: StorageEvent) => {
       if (event.key === null || event.key === STORAGE_KEY) archiveIsCurrent();
     };
@@ -64,8 +73,10 @@ function StorageWatcher({ pause, children }: {
       window.removeEventListener(STORAGE_CONFLICT, conflict);
       window.removeEventListener("storage", changed);
     };
-  }, [workspace, ready, loaded, pause]);
-  return <StorageCheck.Provider value={() => loaded && archiveIsCurrent()}>{children}</StorageCheck.Provider>;
+  }, [workspace, ready, blankFallback, loaded, pause]);
+  return <StorageCheck.Provider value={{ verify: () => loaded && archiveIsCurrent(), original, blankFallback }}>
+    {children}
+  </StorageCheck.Provider>;
 }
 
 // If another Android window wrote the archive, unmount the stale provider so

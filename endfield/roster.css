@@ -160,6 +160,11 @@ html[data-ef-mobile] .ef-roster-grid--skills .ef-roster-identity { min-width:0; 
 html[data-ef-mobile] .ef-roster-grid--skills .ef-roster-identity h3 {
   font-size:16px; color:var(--rm-ink); white-space:normal; overflow-wrap:anywhere;
 }
+@media(max-width:370px) {
+  html[data-ef-mobile][data-ef-text=extra]:lang(en) .ef-roster-grid--skills .ef-roster-identity h3 {
+    font-size:13px; line-height:1.35;
+  }
+}
 html[data-ef-mobile] .ef-roster-grid--skills .ef-roster-identity p { display:flex; gap:6px; font-size:12px; color:var(--rm-muted); margin-top:2px; }
 html[data-ef-mobile] .ef-roster-grid--skills .ef-ship-skills { padding-top:8px; gap:10px; }
 html[data-ef-mobile] .ef-roster-grid--skills .ef-skill-group { display:block; min-width:0; }

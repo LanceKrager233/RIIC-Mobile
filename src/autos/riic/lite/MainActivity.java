@@ -142,7 +142,13 @@ public final class MainActivity extends Activity {
         findViewById(R.id.game_endfield).setOnClickListener(v -> chooseGame(END_HOME));
         findViewById(R.id.game_arknights).setOnClickListener(v -> chooseGame(START));
         findViewById(R.id.change_game).setOnClickListener(v -> {
-            if (!returnFromFailedSwitch()) showGameChoices();
+            if (!failed || returnFromFailedSwitch()) return;
+            // No previous page on a cold start. Open the other game directly
+            // and don't let Back bring the user into an error loop.
+            resetFailedHistory = true;
+            terminal = endfield(terminal) ? START : END_HOME;
+            retried = false;
+            startTerminal();
         });
         findViewById(R.id.browser).setOnClickListener(v ->
                 openOutside(Uri.parse(WorkspaceReturn.browserTarget(terminal))));
@@ -480,6 +486,10 @@ public final class MainActivity extends Activity {
         ((TextView) findViewById(R.id.message)).setText(endfield(terminal) ? R.string.loading_endfield :
                 retried ? R.string.retry_read : R.string.loading);
         web.removeCallbacks(timeout);
+        if (historyOffset == 0 && trusted(terminal) && web.getUrl() == null && device.offline()) {
+            showError(R.string.failed_offline);
+            return;
+        }
         web.postDelayed(timeout, 30000);
         if (historyOffset < 0) web.goBackOrForward(historyOffset);
         else web.loadUrl(terminal);
@@ -497,13 +507,13 @@ public final class MainActivity extends Activity {
         ((TextView) findViewById(R.id.failure)).setText(getString(message, arguments));
         TextView change = findViewById(R.id.change_game);
         String fallback = previous.fallback(endfield(terminal));
-        change.setText(fallback == null ? R.string.change_game :
+        change.setText(fallback == null ? (endfield(terminal) ? R.string.open_arknights : R.string.open_endfield_offline) :
                 endfield(fallback) ? R.string.back_endfield : R.string.back_arknights);
         change.setVisibility(mobileScript == null ? View.GONE : View.VISIBLE);
         findViewById(R.id.guide_open).setVisibility(mobileScript == null ? View.GONE : View.VISIBLE);
         showCover(true);
         retryEligible = !retried && !updates.applying() && (message == R.string.failed_timeout ||
-                message == R.string.failed_network || message == R.string.failed_service);
+                message == R.string.failed_network || message == R.string.failed_service || message == R.string.failed_offline);
         if (retryEligible) cover.postDelayed(reconnect, 3500);
         updates.pageUnavailable();
         // The native updater can still work while the workspace backend is unavailable.
@@ -519,6 +529,29 @@ public final class MainActivity extends Activity {
 
     boolean onEndfield() {
         return web != null && endfield(web.getUrl());
+    }
+
+    // Check the live draft after the user accepts the native dialog. A check
+    // made before the network request could miss a newer edit or a full disk.
+    void confirmUpdateSwitch(Runnable apply) {
+        final String url = web.getUrl();
+        final int page = navigation;
+        if (!pageReady || !endfield(url)) {
+            reportCheck(null, R.string.update_screen_changed);
+            return;
+        }
+        web.evaluateJavascript(ENDFIELD + "?.canApplyUpdate?.()", allowed -> {
+            if (!sameEndfieldPage(page, url) || !resumed || !canPresentUpdate()) {
+                checkToast(getString(R.string.update_screen_changed));
+            } else if (!"true".equals(allowed)) {
+                reportCheck(null, R.string.update_unsaved);
+            } else if (offline()) {
+                // A prompt can outlive the connection used for the check.
+                reportCheck(null, R.string.update_no_network);
+            } else {
+                apply.run();
+            }
+        });
     }
 
     void reloadInterface() {
@@ -728,13 +761,19 @@ public final class MainActivity extends Activity {
 
     void networkChanged() {
         if (isDestroyed() || isFinishing()) return;
-        if (retryEligible && failed && device.connected()) {
-            cover.removeCallbacks(reconnect);
-            cover.postDelayed(reconnect, 1200);
-        }
+        if (resumed && checkedThisLaunch && updates.waitingForNetwork() && device.connected()) updates.check(false);
+        scheduleReconnect();
         if (pageReady && !failed && web != null && trusted(web.getUrl()))
             web.evaluateJavascript(MOBILE + "?.network?.(" + device.wifi() + ")", null);
     }
+
+    private void scheduleReconnect() {
+        if (!retryEligible || !failed || !resumed || !device.connected() || isFinishing() || isDestroyed()) return;
+        cover.removeCallbacks(reconnect);
+        cover.postDelayed(reconnect, 1200);
+    }
+
+    boolean offline() { return device.offline(); }
 
     void cacheCleared() {
         if (pageReady && !failed && web != null && trusted(web.getUrl())) {
@@ -1016,7 +1055,13 @@ public final class MainActivity extends Activity {
         checkingEndfieldBack = true;
         web.evaluateJavascript(ENDFIELD + "?.back?.(" + local + ")", handled -> {
             checkingEndfieldBack = false;
-            if (!sameEndfieldPage(page, url) || "true".equals(handled)) return;
+            if (!sameEndfieldPage(page, url)) return;
+            if ("true".equals(handled)) {
+                // Closing an HTML layer doesn't change Android window focus.
+                // A manual check may have finished during this Back call.
+                updates.showOffer();
+                return;
+            }
             if ("\"unsaved\"".equals(handled)) {
                 unsavedDraft = newPrompt().setTitle(R.string.exit_draft_title)
                         .setMessage(R.string.exit_draft_detail)
@@ -1088,7 +1133,12 @@ public final class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (focused && updates != null) updates.showOffer();
+        if (focused && updates != null) {
+            updates.showOffer();
+            // A prompt may have blocked the sole network callback. The
+            // delayed runnable still checks all dialogs and retries once.
+            scheduleReconnect();
+        }
     }
 
     @Override protected void onResume() {

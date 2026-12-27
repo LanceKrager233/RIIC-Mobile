@@ -4,6 +4,7 @@ import { CalendarDays, SquarePen, BookOpen, UserRound, ArrowLeftRight, WifiOff }
 import { SidebarProvider, SidebarInset } from "@riic/ui-primitives/sidebar";
 import { TooltipProvider } from "@riic/ui-primitives/tooltip";
 import { useWorkspace } from "@ef/state";
+import { useAccount } from "@ef/account";
 import { pageLabels } from "@ef/page-labels";
 import { AccountDialogHost } from "@ef/components/AccountDialogHost";
 import { SiteFooter } from "@ef/components/SiteFooter";
@@ -37,9 +38,11 @@ function Connection({ showMark }: { showMark: boolean }) {
 }
 
 export function MobileFrame({ children }: { children: ReactNode }) {
-  const { locale, ready, workspace, storageError, repairStorage, t } = useWorkspace();
+  const { locale, ready, workspace, busy, storageError, repairStorage, t } = useWorkspace();
+  const account = useAccount();
   const current = useStorageCheck();
   const exitCheck = useRef<() => boolean>(() => false);
+  const updateCheck = useRef<() => boolean>(() => false);
   useLayoutEffect(() => {
     exitCheck.current = () => {
       if (!ready || !archivePending()) return false;
@@ -48,7 +51,9 @@ export function MobileFrame({ children }: { children: ReactNode }) {
       if (!storageError && current()) repairStorage();
       return archivePending();
     };
-  }, [ready, current, storageError, repairStorage]);
+    updateCheck.current = () => ready && !busy && !account.busy && !storageError && current() &&
+      !exitCheck.current();
+  }, [ready, busy, account.busy, current, storageError, repairStorage]);
   const path = useRouterState({ select: state => state.location.pathname });
   const router = useRouter();
   const main = useRef<HTMLElement>(null);
@@ -70,7 +75,7 @@ export function MobileFrame({ children }: { children: ReactNode }) {
     if (!main.current || !area.current) return;
     const translate = (cn: string, tw: string, en: string) => [cn,tw,en][lang - 1];
     const controls = schedule.current = installSchedule(main.current, area.current, translate, () => router.navigate({ to: "/backup" }));
-    const unbind = bindDevice(() => controls.back(), () => exitCheck.current());
+    const unbind = bindDevice(() => controls.back(), () => exitCheck.current(), () => updateCheck.current());
     return () => { unbind(); controls.destroy(); schedule.current = null; };
   }, [lang, router]);
   useLayoutEffect(() => { schedule.current?.refresh(); }, [path, ready, workspace.operators.length]);

@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.format.Formatter;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.ProgressBar;
@@ -124,9 +125,9 @@ final class ApkDownload {
         private final String name;
         private volatile boolean cancelled;
         private ProgressBar bar;
-        private TextView status, amount;
+        private TextView status, amount, transferred;
         private UpdateSource lastSource;
-        private int lastPercent = -2, outcome;
+        private int lastPercent = -2, lastBytes, outcome;
         private Path verified;
         private PendingApk pending;
         private boolean picking, saveFailed;
@@ -151,6 +152,7 @@ final class ApkDownload {
             bar = panel.findViewById(R.id.apk_bar);
             status = panel.findViewById(R.id.apk_status);
             amount = panel.findViewById(R.id.apk_amount);
+            transferred = panel.findViewById(R.id.apk_bytes);
             dialog = builder.setTitle(app.getString(R.string.update_downloading, offer.release.ui.versionName))
                     .setView(panel)
                     .setNegativeButton(android.R.string.cancel, (d, which) -> cancel())
@@ -180,8 +182,12 @@ final class ApkDownload {
         @Override public void report(UpdateSource source, int bytes, long total) {
             if (cancelled) throw new CancellationException();
             int percent = total > 0 ? (int) (bytes * 100L / total) : -1;
-            if (source == lastSource && percent == lastPercent) return;
+            // Content-Length can be missing. Show the first bytes and then
+            // every 128 KiB without posting once per network packet.
+            if (source == lastSource && percent == lastPercent &&
+                    (percent >= 0 || bytes == lastBytes || (lastBytes > 0 && bytes - lastBytes < 128 * 1024))) return;
             lastPercent = percent;
+            lastBytes = bytes;
             lastSource = source;
             app.runOnUiThread(() -> {
                 if (job != this) return;
@@ -189,6 +195,9 @@ final class ApkDownload {
                 bar.setIndeterminate(percent < 0);
                 if (percent >= 0) bar.setProgress(percent);
                 amount.setText(percent < 0 ? "" : percent + "%");
+                transferred.setVisibility(bytes > 0 ? View.VISIBLE : View.GONE);
+                String size = Formatter.formatShortFileSize(app, bytes);
+                transferred.setText(total > 0 ? size + " / " + Formatter.formatShortFileSize(app, total) : size);
             });
         }
 

@@ -1,4 +1,4 @@
-import { STORAGE_KEY } from "@riic/endfield-solver/model.mjs";
+import { parseWorkspace, STORAGE_KEY } from "@riic/endfield-solver/model.mjs";
 import { RESULT_STORAGE_KEY } from "@ef/result-cache";
 
 // Only the mobile build of the paired state module uses this adapter. It never
@@ -23,6 +23,18 @@ export function readArchive() {
   expected = undefined;
   expected = localStorage.getItem(STORAGE_KEY);
   return expected;
+}
+
+// The shared provider keeps a blank editable workspace when it cannot parse a
+// save. Only the exact original read by this WebView is an archival backup.
+export function unreadableOriginal() {
+  if (!expected) return;
+  try { parseWorkspace(expected); }
+  catch { return expected; }
+}
+
+export function matchesSavedCopy(raw: string) {
+  return archiveIsCurrent() && raw === expected;
 }
 
 // A page can be hidden before a storage event is delivered. Compare again

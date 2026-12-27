@@ -83,7 +83,8 @@ $entries = [int]($compare | python -X utf8 - "$apk" "$out/signed-test.apk")
 if ($entries -lt 200 -or (Get-FileHash -LiteralPath $apk).Hash -ne $sha) { throw 'Incomplete or changed candidate' }
 if (Test-DraftPackageInstalled) { throw 'The test device is busy.' }
 $report = [ordered]@{ type='android-draft-instrumentation'; candidate_sha=$sha; status='FAILED'; compared_entries=$entries; cases=@() }
-$required = @('launch','empty','back-closed-editor','draft-prompt','stay-kept-draft','back-cancelled-exit','explicit-leave')
+$required = @('launch','offline-switch','empty','offline-update','back-closed-editor','unsaved-update-blocked',
+    'draft-prompt','stay-kept-draft','back-cancelled-exit','explicit-leave')
 & $adb -s $Serial install -t "$out/signed-test.apk"
 try {
     $lines = & $adb -s $Serial shell am instrument -w -r "$testApp/.DraftInstrumentation" |

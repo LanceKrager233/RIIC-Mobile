@@ -12,6 +12,8 @@ function Invoke-UiTestProcess([string]$Program, [string[]]$Arguments) {
     $start.WorkingDirectory = $root
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
     $start.Environment['RIIC_LITE_KS_PASS'] = $testPassword
     if ($null -ne $start.ArgumentList) {
         foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
@@ -23,8 +25,14 @@ function Invoke-UiTestProcess([string]$Program, [string[]]$Arguments) {
     }
     $child = [System.Diagnostics.Process]::Start($start)
     try {
+        # Windows may not inherit a console in a headless build. Drain both
+        # streams concurrently so a failing assertion reaches the QA log.
+        $output = $child.StandardOutput.ReadToEndAsync()
+        $errors = $child.StandardError.ReadToEndAsync()
         $child.WaitForExit()
-        if ($child.ExitCode -ne 0) { throw "$Program failed with exit code $($child.ExitCode)" }
+        $log = ($output.GetAwaiter().GetResult() + $errors.GetAwaiter().GetResult()).Trim()
+        if ($child.ExitCode -ne 0) { throw "$Program failed with exit code $($child.ExitCode)`n$log" }
+        if ($Program -eq 'java' -and $log) { Write-Output $log }
     } finally {
         $child.Dispose()
     }

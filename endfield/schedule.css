@@ -404,6 +404,11 @@ html[data-ef-mobile] .ef-schedule-page .ef-result-operator > span:last-child {
   white-space:normal;
   overflow-wrap:anywhere;
 }
+@media(max-width:370px) {
+  html[data-ef-mobile][data-ef-text=extra]:lang(en) .ef-manual-operator .ef-manual-empty + span {
+    font-size:10px;
+  }
+}
 html[data-ef-mobile] .ef-schedule-page .ef-result-operator .ef-operator-portrait {
   width:var(--result-avatar) !important;
   height:auto !important;

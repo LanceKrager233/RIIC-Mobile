@@ -147,6 +147,93 @@ async function exercise(browser, files, run) {
   };
 
   const back = async () => assert.equal(await page.evaluate(() => window[Symbol.for("riic.endfield.ui")].back()), true);
+  async function exerciseChecklist(expected) {
+    const before = await stored(WORKSPACE), saved = await stored(RESULT);
+    const workerCount = workers.length;
+    await button("详细报告").click();
+    await button("排班图").click();
+    const preview = page.locator(".rm-picture");
+    const image = preview.locator(".rm-image-area img");
+    await image.waitFor();
+    await image.evaluate(node => node.decode());
+    const text = preview.locator("textarea");
+    const original = await text.inputValue();
+    const originalUrl = await image.getAttribute("src");
+    const point = await image.evaluate(img => {
+      const body = img.closest(".ef-dialog-body");
+      body.scrollTop = body.scrollHeight;
+      const r = img.getBoundingClientRect(), box = body.getBoundingClientRect();
+      const x = r.left + r.width * 0.72, y = Math.min(r.bottom - 45, box.top + box.height * 0.75);
+      return { x, y, relativeX: (x - r.left) / r.width, relativeY: (y - r.top) / r.height };
+    });
+    await page.touchscreen.tap(point.x, point.y);
+    await preview.locator('.rm-image-area button[aria-pressed="true"]').waitFor();
+    const drift = await image.evaluate((img, p) => {
+      const r = img.getBoundingClientRect();
+      return Math.hypot(r.left + p.relativeX * r.width - p.x, r.top + p.relativeY * r.height - p.y);
+    }, point);
+    assert(drift < 3, "Zoom moved the selected slot by " + drift + "px");
+    await back();
+    await preview.locator('.rm-image-area button[aria-pressed="false"]').waitFor();
+    await button("换班清单").click();
+    const groups = preview.locator(".rm-handovers section");
+    const times = [...new Set([0, ...expected.map(room => room.hour)])].sort((a, b) => a - b);
+    const labels = times.map(value => String(value).padStart(2, "0") + ":00");
+    assert.deepEqual(await groups.locator("h3").allTextContents(), labels);
+    for (const [index, hour] of times.entries()) {
+      const rows = await groups.nth(index).locator(".rm-handover").allTextContents();
+      const rooms = hour ? expected.filter(room => room.hour === hour) : expected;
+      assert.equal(rows.length, rooms.length);
+      for (const [i, room] of rooms.entries()) {
+        const shift = hour ? "b" : "a";
+        assert(rows[i].includes(shift.toUpperCase() + "　" + labels[index]));
+        for (const name of room[shift].filter(Boolean)) assert(rows[i].includes(name));
+      }
+    }
+    const checks = preview.getByRole("checkbox");
+    assert.equal(await checks.count(), expected.length * 2);
+    assert(await button("清除勾选").isDisabled());
+    await checks.first().check();
+    const marked = await text.inputValue();
+    assert.equal(marked.match(/^\[x\] /gm)?.length, 1);
+    assert.equal(marked.match(/^\[ \] /gm)?.length, expected.length * 2 - 1);
+    assert(!marked.includes("riic:") && !marked.includes("sklandRoster"));
+    await context.grantPermissions([], { origin: ORIGIN });
+    assert.equal(await page.evaluate(async () => (await navigator.permissions.query({name:"clipboard-write"})).state), "denied");
+    await button("复制清单").click();
+    await preview.getByRole("alert").waitFor();
+    assert(await text.isVisible());
+    assert.equal(await text.inputValue(), marked);
+    await button("按设施").click();
+    assert.equal(await image.getAttribute("src"), originalUrl);
+    assert.equal(await text.inputValue(), original);
+    await button("换班清单").click();
+    assert(await checks.first().isChecked());
+    await button("清除勾选").click();
+    assert.equal(await preview.getByRole("checkbox", { checked: true }).count(), 0);
+    await button("撤销清除").click();
+    assert.equal(await text.inputValue(), marked);
+    assert(await checks.first().isChecked());
+    await button("清除勾选").click();
+    await checks.last().check();
+    assert.equal(await button("撤销清除").count(), 0);
+    assert.equal(await preview.getByRole("checkbox", { checked: true }).count(), 1);
+    await back();
+    await preview.waitFor({ state: "hidden" });
+    await button("排班图").click();
+    await button("换班清单").click();
+    assert.equal(await checks.count(), expected.length * 2);
+    assert.equal(await preview.getByRole("checkbox", { checked: true }).count(), 0);
+    await back();
+    await preview.waitFor({ state: "hidden" });
+    await back();
+    await page.locator(".ef-report-body").waitFor({ state: "hidden" });
+    assert.equal(workers.length, workerCount);
+    assert.deepEqual(await stored(WORKSPACE), before);
+    assert.deepEqual(await stored(RESULT), saved);
+    return { shifts: expected.length * 2, time_groups: times.length, zoom_error_px: +drift.toFixed(2),
+      denied_copy_fallback: true, undo_clear: true, no_new_worker: true, session_marks_cleared: true };
+  }
   async function exercisePicture(mode, expected) {
     const automatic = mode === "自动排班";
     const before = await stored(WORKSPACE), saved = await stored(RESULT);
@@ -291,6 +378,7 @@ async function exercise(browser, files, run) {
     return { rejection: message.error, cache_preserved: true };
   });
   await run("auto-image", () => exercisePicture("自动排班", [auto.center, ...auto.rooms]));
+  await run("auto-checklist", () => exerciseChecklist([auto.center, ...auto.rooms]));
   await run("direct-image", async () => {
     const languages = ["zh-CN", "zh-TW", "en"];
     const before = await stored(WORKSPACE), saved = await stored(RESULT);
@@ -371,6 +459,7 @@ async function exercise(browser, files, run) {
     return { worker: path.basename(url), verified: true, cleared_slot: slot };
   });
   await run("manual-image", () => exercisePicture("手动排班", draft.manual));
+  await run("manual-checklist", () => exerciseChecklist(draft.manual));
   await run("persistence", async () => {
     await page.reload();
     await page.locator("[data-manual-slot]").first().waitFor();
@@ -462,6 +551,55 @@ async function exercise(browser, files, run) {
     await search.fill("");
     await cards.nth(count - 1).waitFor({ state: "attached" });
     return { operators: count };
+  });
+  await run("skills-reading", async () => {
+    const initial = page.viewportSize();
+    const cards = page.locator(".ef-roster-grid--skills article[data-operator-id]");
+    const target = cards.nth(19); // right-hand card when the grid is two columns
+    await target.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const key = await target.evaluate(node => {
+      const area = node.closest("[data-app-scroll-area]");
+      area.scrollTop += node.getBoundingClientRect().top - area.getBoundingClientRect().top - 8;
+      return node.dataset.operatorId;
+    });
+    const check = async () => {
+      await page.waitForFunction(id => {
+        const node = [...document.querySelectorAll(".ef-roster-grid--skills article")]
+          .find(n => n.dataset.operatorId === id && n.getClientRects().length);
+        if (!node) return false;
+        const top = node.closest("[data-app-scroll-area]").getBoundingClientRect().top;
+        return Math.abs(node.getBoundingClientRect().top - top - 8) < 3;
+      }, key);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const error = await target.evaluate(node => Math.abs(node.getBoundingClientRect().top -
+        node.closest("[data-app-scroll-area]").getBoundingClientRect().top - 8));
+      assert(error < 3, "The original Wiki card lost its reading position");
+      return +error.toFixed(2);
+    };
+    await check();
+    try {
+      await go("/manual");
+      await page.setViewportSize({ width: initial.height, height: initial.width });
+      await go("/skills");
+      const landscape = await check();
+      await page.setViewportSize(initial);
+      const portrait = await check();
+      await go("/manual");
+      await page.evaluate(() => {
+        document.documentElement.dataset.efText = "extra";
+        document.documentElement.style.setProperty("-webkit-text-size-adjust", "200%", "important");
+      });
+      await go("/skills");
+      const large = await check();
+      return { landscape_error_px: landscape, portrait_error_px: portrait, large_text_error_px: large };
+    } finally {
+      await page.setViewportSize(initial);
+      await page.evaluate(() => {
+        delete document.documentElement.dataset.efText;
+        document.documentElement.style.removeProperty("-webkit-text-size-adjust");
+      });
+    }
   });
   await run("navigation", async () => {
     await go("/skland");
@@ -593,18 +731,26 @@ async function exercise(browser, files, run) {
     assert.equal(await page.locator(".rm-notes").count(), 0);
     const position = await page.evaluate(() => history.state.__TSR_index);
     assert(Number.isInteger(position));
+    const source = page.locator("#rm-ef-source");
+    assert.equal(await source.inputValue(), "auto");
     for (let i = 0; i < 3; i++) {
+      const selected = ["github", "site", "auto"][i];
+      await source.selectOption(selected);
       await notes.click();
       await page.locator(".rm-notes details[open]").first().waitFor();
       assert.equal(new URL(page.url()).searchParams.get("notes"), "true");
-      await page.locator(".rm-update-back").click();
+      if (i === 1) await page.goBack();
+      else await page.locator(".rm-update-back").click();
       await notes.waitFor();
+      assert.equal(await source.inputValue(), selected);
+      assert.equal(await page.locator(".rm-check a").getAttribute("href"),
+        "riic-mobile://updates/check" + (selected === "auto" ? "" : "/" + selected));
       assert.equal(await page.evaluate(() => history.state.__TSR_index), position);
     }
     await page.goBack();
     await page.locator(".rm-transfer").waitFor();
     await verifyDraft();
-    return { manual_opens: 3, returned_to: new URL(page.url()).pathname };
+    return { manual_opens: 3, selected_sources_retained: 3, returned_to: new URL(page.url()).pathname };
   });
   await run("offline-switch", async () => {
     const url = page.url();

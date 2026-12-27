@@ -131,5 +131,7 @@ enum UpdateSource {
         }
         if (written == 0 || (size >= 0 && written != size))
             throw new IOException("Incomplete update");
+        // For chunked transfers the size becomes known only at EOF.
+        if (size < 0 && progress != null) progress.report(written, written);
     }
 }

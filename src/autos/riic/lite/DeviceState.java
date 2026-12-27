@@ -35,6 +35,12 @@ final class DeviceState {
         return c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
 
+    // Absence of validation alone does not mean a network is unusable.
+    boolean offline() {
+        try { return manager != null && manager.getActiveNetwork() == null; }
+        catch (RuntimeException unknown) { return false; }
+    }
+
     boolean wifi() {
         NetworkCapabilities c = capabilities();
         return c != null && c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)

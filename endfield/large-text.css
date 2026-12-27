@@ -126,6 +126,16 @@ html[data-ef-text] .ef-dialog-header .ef-dialog-title { flex-shrink:1; min-width
   }
   html[data-ef-text=extra]:lang(en) .ef-schedule-page .ef-title > .ef-actions { grid-template-columns:minmax(0,1fr); }
 }
+/* At 200% the sampling value (15 min) and its 44px picker need more than
+   half a phone width. Keep the duration and start hour aligned above it. */
+@media (max-width:440px) {
+  html[data-ef-text] #manual-simulation .ef-form-grid {
+    grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);
+    gap:10px;
+    align-items:end;
+  }
+  html[data-ef-text] #manual-simulation .ef-form-grid > .ef-field:last-child { grid-column:1/-1; }
+}
 /* At the largest system scale, a narrow column can separate the verb,
    the time and its unit. Keep each command together above the chart. */
 @media (max-width:390px) and (min-height:491px) {

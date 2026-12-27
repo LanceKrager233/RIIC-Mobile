@@ -1,21 +1,22 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { ArrowLeft, ChevronRight, Download, FileInput, RotateCcw, UserRound, Warehouse, CalendarDays } from "lucide-react";
+import { ArrowLeft, ChevronRight, Download, FileInput, RefreshCw, RotateCcw, UserRound, Warehouse, CalendarDays } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { Workspace } from "@riic/endfield-solver/model.mjs";
 import { STORAGE_KEY } from "@riic/endfield-solver/model.mjs";
 import { useWorkspace, downloadJson } from "@ef/state";
-import { useSessionEpoch, useStorageCheck } from "./workspace";
+import { useArchiveStatus, useSessionEpoch } from "./workspace";
+import { archivePending } from "./workspace-storage";
 import { operatorName } from "@ef/i18n/game-data";
 import { withMessages } from "@ef/i18n/features-client";
 import { DialogFrame } from "@ef/components/DialogFrame";
 import { useCopy } from "./labels";
 import { SchedulePicture } from "./report";
-import { assignmentCount, describeChange, maxLength, portable, projectImport, readTransfer, type Transfer, type ImportMode, type ImportProblem } from "./backup-data";
+import { assignmentCount, describeChange, maxLength, portable, projectImport, readTransfer, unsupportedSkills, type Transfer, type ImportMode, type ImportProblem } from "./backup-data";
 import "./backup.css";
 
 type Pending = { data: Transfer; before: Workspace; file: string };
-type Receipt = { before: Workspace; after: Workspace; undone?: boolean };
+type Receipt = { before: Workspace; after: Workspace; undone?: boolean; retry?: boolean };
 
 function count(workspace: Workspace, t: ReturnType<typeof useCopy>) {
   const n = workspace.operators.length, slots = assignmentCount(workspace);
@@ -87,10 +88,10 @@ export const BackupPage = withMessages(function BackupPage() {
 }, "apps/endfield/src/routes/index.tsx");
 
 function Files() {
-  const { ready, workspace, busy, result, storageError, update } = useWorkspace();
+  const { ready, workspace, busy, result, storageError, repairStorage, update } = useWorkspace();
   const t = useCopy();
   const input = useRef<HTMLInputElement>(null);
-  const verifyStorage = useStorageCheck();
+  const { verify: verifyStorage, original, blankFallback } = useArchiveStatus();
   const [reading, setReading] = useState(false);
   const [pending, setPending] = useState<Pending>();
   const [receipt, setReceipt] = useState<Receipt>();
@@ -139,6 +140,15 @@ function Files() {
   }
   const current = receipt && JSON.stringify(workspace) === JSON.stringify(receipt.after);
   const [written, setWritten] = useState<boolean | undefined>();
+  const acknowledged = useRef<Receipt | undefined>(undefined);
+  useEffect(() => {
+    // Undo after a full-disk failure can return to the exact bytes still
+    // stored. Clear the provider's stale error only for that unchanged copy.
+    if (!receipt?.undone || receipt.retry || !current || !storageError || acknowledged.current === receipt ||
+        archivePending() || !verifyStorage()) return;
+    acknowledged.current = receipt;
+    repairStorage();
+  }, [receipt, current, storageError, repairStorage, verifyStorage]);
   useEffect(() => {
     setWritten(undefined);
     if (!receipt || !current || storageError) return;
@@ -158,23 +168,47 @@ function Files() {
     return () => { window.clearInterval(timer); window.clearTimeout(guard); };
   }, [receipt, current, workspace, storageError]);
   const notSaved = !!storageError || written === false;
+  const exportSetup = () => downloadJson("endfield-workspace.json", portable(workspace));
+  const settings = <Link to="/settings">{t("前往设置", "前往設定", "Open settings")}</Link>;
   return <div className="ef-page rm-backup">
     <h1>{t("备份与导入", "備份與匯入", "Backup and import")}</h1>
-    <p>{count(workspace,t)}</p>
-    {storageError && <p role="alert">{storageError} <Link to="/settings">{t("前往设置", "前往設定", "Open settings")}</Link></p>}
-    {current && <aside role="status" className="rm-import-result">
+    {!blankFallback && <p>{count(workspace,t)}</p>}
+    {original ? <section className="rm-original-copy">
+      <p role="alert">{t("本机存档无法读取。请先保留原始存档，当前草稿不包含原档内容。",
+        "本機存檔無法讀取。請先保留原始存檔，目前草稿不含原檔內容。",
+        "The saved setup could not be read. Export the original first. The current draft does not contain it.")}</p>
+      <p>{t("原档可能含角色标识，请勿公开分享。", "原檔可能含角色識別碼，請勿公開分享。",
+        "The original may contain character IDs. Keep it private.")}</p>
+      <button type="button" onClick={() => {
+        if (verifyStorage()) downloadJson("endfield-storage-backup.json", { raw: original });
+      }}><Download size={17} aria-hidden />{t("导出原始存档", "匯出原始存檔", "Export original archive")}</button>
+      {settings}
+    </section> : storageError && !current && <p role="alert">{storageError} {settings}</p>}
+    {current && <aside role="status" className="rm-import-result" data-unsaved={notSaved || undefined}>
       <strong>{notSaved ? t("更改仅在当前页面生效", "變更僅在目前頁面生效", "Changes are in memory only") :
         !written ? t("正在保存到本机…", "正在儲存到本機…", "Saving to device…") :
         receipt.undone ? t("已撤销导入 · 已保存到本机", "已復原匯入 · 已儲存到本機", "Import undone · Saved on device") :
         t("已应用配置 · 已保存到本机", "已套用設定 · 已儲存到本機", "Setup applied · Saved on device")}</strong>
-      {notSaved ? <p role="alert">{t("无法确认保存结果，请先导出排班配置。重启后可能仍会读取旧配置。", "無法確認儲存結果，請先匯出排班設定。重新啟動後可能仍會讀取舊設定。", "Export the setup before leaving. The previous copy may load after restarting.")}</p> :
+      {notSaved ? <p role="alert">{receipt.retry && storageError
+        ? t("仍无法保存。请先导出草稿，再腾出空间或检查存储权限。", "仍無法儲存。請先匯出草稿，再騰出空間或檢查儲存權限。",
+          "Still unable to save. Export your draft, then check storage space and permissions.")
+        : t("请在离开前导出草稿，重启后可能仍会读取旧配置。", "請在離開前匯出草稿，重新啟動後可能仍會讀取舊設定。",
+          "Export the draft before leaving. The previous setup may load after restarting.")} {settings}</p> :
       <p>{receipt.undone ? t("已恢复导入前的设置，请重新生成排班。", "已還原匯入前的設定，請重新產生排班。", "Previous settings restored. Generate a new schedule.")
         : t("请重新生成排班。再次导入或离开本页后不能撤销。", "請重新產生排班。再次匯入或離開本頁後無法復原。", "Regenerate the schedule. Undo is available until you import again or leave.")}</p>}
+      {notSaved && !original && <div>
+        <button type="button" onClick={exportSetup}><Download size={16} aria-hidden />{t("导出草稿", "匯出草稿", "Export draft")}</button>
+        <button className="rm-retry-save" type="button" disabled={busy || !ready || reading} onClick={() => {
+          if (busy || !ready || reading || !verifyStorage()) return;
+          setReceipt({ ...receipt, retry:true });
+          repairStorage();
+        }}><RefreshCw size={16} aria-hidden />{t("重试保存", "重試儲存", "Retry save")}</button>
+      </div>}
       <div>{!receipt.undone && <button type="button" disabled={busy || !ready} onClick={() => {
         if (busy || !ready || !verifyStorage()) return;
         setWritten(undefined);
         update(receipt.before);
-        setReceipt({ ...receipt, after: receipt.before, undone:true });
+        setReceipt({ before: receipt.before, after: receipt.before, undone:true });
       }}><RotateCcw size={16} aria-hidden />{t("撤销导入", "復原匯入", "Undo import")}</button>}
       <Link to="/">{t("去排班", "前往排班", "Schedule")}<ChevronRight size={15} aria-hidden /></Link></div>
     </aside>}
@@ -188,10 +222,15 @@ function Files() {
       {problem && <p role="alert">{messages[problem]}</p>}
     </div>
     <h2>{t("导出到本机", "匯出至本機", "Export to device")}</h2>
+    {unsupportedSkills(workspace.operators) && <p role="alert">{t(
+      "部分技能节点与当前版本或练度不匹配。导出会保留原值，当前版本无法重新导入。请在名单中核对。",
+      "部分技能節點與目前版本或練度不符。匯出會保留原值，目前版本無法重新匯入。請在名單中核對。",
+      "Some skills do not match this version or training level. Exports keep them, but this version cannot re-import them. Check your roster.")}</p>}
     <div className="rm-transfer-list">
-      <button type="button" disabled={!ready} onClick={() => downloadJson("endfield-workspace.json", portable(workspace))}>
+      <button type="button" disabled={!ready || blankFallback} onClick={exportSetup}>
         <Warehouse aria-hidden /><span>{t("排班配置", "排班設定", "Scheduling setup")}
-          <small>{t("名单、设施和手动排班，不含账号标识", "名單、設施和手動排班，不含帳號識別碼", "Roster, facilities and manual shifts without account IDs")}</small>
+          <small>{blankFallback ? t("原档未载入，请先导出原始存档", "原檔未載入，請先匯出原始存檔", "Original not loaded. Export the original archive first.")
+            : t("名单、设施和手动排班，不含账号标识", "名單、設施和手動排班，不含帳號識別碼", "Roster, facilities and manual shifts without account IDs")}</small>
         </span><Download aria-hidden />
       </button>
       <button type="button" disabled={!ready || !workspace.operators.length} onClick={() => downloadJson("endfield-roster.json", {operators: workspace.operators})}>

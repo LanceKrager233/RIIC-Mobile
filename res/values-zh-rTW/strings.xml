@@ -10,6 +10,7 @@
     <string name="loading">正在連線…</string>
     <string name="opening">正在載入…</string>
     <string name="failed">暫時無法開啟終端，請檢查網路後重試。</string>
+    <string name="failed_offline">明日方舟需要網路連線。連線恢復後會自動重試，也可先離線使用終末地。</string>
     <string name="failed_network">無法連線至網站，請檢查網路後重試。</string>
     <string name="failed_timeout">連線逾時，請檢查網路後重試。</string>
     <string name="failed_secure">無法建立安全連線，請檢查系統時間與網路。</string>
@@ -43,11 +44,14 @@
     <string name="oversize">檔案超過 8 MB，請用瀏覽器匯出</string>
     <string name="queue_full">待儲存檔案較多，請先完成儲存後再匯出</string>
     <string name="update_checking">正在檢查更新…</string>
-    <string name="update_current">目前已是最新版本</string>
+    <string name="update_current">此來源與目前版本一致</string>
+    <string name="update_behind">更新來源版本較舊，已保留目前版本</string>
     <string name="update_missing">暫未找到已發布的更新套件</string>
+    <string name="update_no_network">目前離線，連線後可檢查更新</string>
     <string name="update_offline">無法連線至更新服務，請稍後重試</string>
     <string name="update_invalid">更新驗證失敗，已保留目前版本</string>
     <string name="update_ui_title">發現介面更新 v%1$s</string>
+    <string name="update_unsaved">請先儲存或匯出終末地草稿，等目前操作完成後再更新。</string>
     <string name="update_screen_changed">目前頁面已變更，請重新檢查更新。</string>
     <string name="update_switch_detail">本次僅更新明日方舟介面。確認後將切至明日方舟並重新整理，請先儲存排班。</string>
     <string name="update_waiting_site">網站尚未就緒，已保留原介面。稍後可重新檢查。</string>
@@ -55,7 +59,7 @@
     <string name="update_apk_title">發現 Android 新版 v%1$s</string>
     <string name="update_apk_detail">請先儲存排班，再下載安裝檔。\n直接覆蓋安裝，保留舊版資料。</string>
     <string name="update_downloading">下載新版 v%1$s</string>
-    <string name="update_primary">正在下載安裝檔…</string>
+    <string name="update_primary">正在從 GitHub 下載…</string>
     <string name="update_site">正在從主站下載…</string>
     <string name="update_verifying">正在驗證安裝檔…</string>
     <string name="update_saving">正在儲存…</string>
@@ -97,6 +101,8 @@
     <string name="game_hint">下次直接進入最近使用的遊戲</string>
     <string name="back_endfield">返回終末地</string>
     <string name="back_arknights">返回明日方舟</string>
+    <string name="open_endfield_offline">離線開啟終末地</string>
+    <string name="open_arknights">開啟明日方舟</string>
     <string name="change_game">切換遊戲</string>
     <string name="loading_endfield">正在開啟終末地…</string>
     <string name="failed_endfield">終末地工作台未能載入。請重試或檢查系統 WebView。</string>

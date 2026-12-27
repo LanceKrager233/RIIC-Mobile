@@ -25,6 +25,9 @@ export function endfieldResolution(client, src) {
       return { file: mobile + 'workspace-storage.ts' };
     if (id === '../account' && from === web + 'components/SettingsPage.tsx')
       return { file: mobile + 'account-controls.ts' };
+    if ((id === '../state' || id === '@riic/endfield-ui' || id === './ConfirmAction') &&
+        from === web + 'components/SettingsPage.tsx')
+      return { file: mobile + 'settings-data.tsx' };
     if ((id === './RestoreAccountButton' && from === web + 'components/FacilitySettings.tsx') ||
         (id === '../state' && from === web + 'components/RestoreAccountButton.tsx'))
       return { file: mobile + 'restore-account.tsx' };

@@ -125,6 +125,7 @@ async function clearWhileHidden(page) {
 // entry may bypass the native prompt. The prompt itself needs a device test.
 const back = page => page.evaluate(() => window[Symbol.for("riic.endfield.ui")].back());
 const backToGame = page => page.evaluate(() => window[Symbol.for("riic.endfield.ui")].back(true));
+const canApplyUpdate = page => page.evaluate(() => window[Symbol.for("riic.endfield.ui")].canApplyUpdate());
 
 async function checkDraftBack(page, conflict) {
   if (conflict) {
@@ -132,6 +133,7 @@ async function checkDraftBack(page, conflict) {
     const review = page.getByRole("dialog", { name: "放弃本页草稿？" });
     await reload.tap();
     await review.waitFor();
+    assert.equal(await canApplyUpdate(page), false, "An update must not discard a draft under review");
     assert.equal(await back(page), true, "Back must cancel the reload, not discard the draft");
     await review.waitFor({ state: "hidden" });
     await reload.tap();
@@ -142,9 +144,11 @@ async function checkDraftBack(page, conflict) {
     const dialog = page.locator(".rm-switch");
     await dialog.waitFor();
     assert.match(await dialog.innerText(), /未保存/);
+    assert.equal(await canApplyUpdate(page), false, "An update must not close the switch dialog");
     assert.equal(await back(page), true, "Close the dialog before considering an exit");
     await dialog.waitFor({ state: "hidden" });
   }
+  assert.equal(await canApplyUpdate(page), false, "An update would discard the unsaved draft");
   assert.equal(await back(page), "unsaved", "Leaving would discard the in-memory draft");
   assert.equal(await backToGame(page), "unsaved", "Game identity alone cannot prove document continuity");
   if (!conflict) {
@@ -158,6 +162,89 @@ async function checkDraftBack(page, conflict) {
   }
 }
 
+async function chooseRestore(page, data) {
+  await page.locator('.rm-transfer input[type="file"]').setInputFiles({
+    name: "fixture.json", mimeType: "application/json", buffer: Buffer.from(data)
+  });
+  await page.locator('input[value="restore"]').check();
+  await page.locator("[data-rm-import]").click();
+  await page.locator(".rm-import-result strong").waitFor();
+}
+
+async function exported(page, button, filename) {
+  const [file] = await Promise.all([page.waitForEvent("download"), button.click()]);
+  assert.equal(file.suggestedFilename(), filename);
+  return JSON.parse(fs.readFileSync(await file.path(), "utf8"));
+}
+
+async function reloadConfirmed(page) {
+  await page.getByRole("button", { name: "重新读取本机配置" }).tap();
+  await Promise.all([page.waitForNavigation(),
+    page.getByRole("button", { name: "放弃草稿并重新读取" }).tap()]);
+  await page.locator(".rm-transfer").waitFor();
+}
+
+async function unsavedImport(page, read, original, incoming) {
+  await fillStorage(page);
+  await chooseRestore(page, incoming);
+  // Let the real debounced write fail without a visibility or Back notification.
+  await page.locator(".rm-import-result strong").filter({ hasText: "当前页面生效" }).waitFor();
+  assert.equal(await read(), original);
+  assert.equal(await canApplyUpdate(page), false);
+}
+
+async function failedImport(page, read, original, incoming, undo) {
+  const button = name => page.getByRole("button", { name, exact: true });
+  const receipt = page.locator(".rm-import-result strong");
+  await unsavedImport(page, read, original, incoming);
+  assert.deepEqual(await exported(page, button("导出草稿"), "endfield-workspace.json"), JSON.parse(incoming));
+  if (undo) {
+    await button("撤销导入").tap();
+    await receipt.filter({ hasText: "已撤销导入 · 已保存到本机" }).waitFor();
+  } else {
+    const retry = button("重试保存");
+    await retry.tap();
+    await page.locator(".rm-import-result [role=alert]").filter({ hasText: "仍无法保存" }).waitFor();
+    assert.equal(await read(), original);
+    assert.equal(await canApplyUpdate(page), false);
+    await page.evaluate(key => localStorage.removeItem(key), filler);
+    await retry.tap();
+    await receipt.filter({ hasText: "已应用配置 · 已保存到本机" }).waitFor();
+  }
+  const expected = undo ? original : incoming;
+  assert.equal(await read(), expected);
+  assert.equal(await canApplyUpdate(page), true);
+  assert(await page.locator(".rm-transfer button").isEnabled());
+  assert.deepEqual(await exported(page, page.locator(".rm-transfer-list button").first(), "endfield-workspace.json"), JSON.parse(expected));
+  await page.reload();
+  await page.locator(".rm-transfer").waitFor();
+  assert.equal(await read(), expected);
+  assert.equal(await read(unrelated), "keep");
+}
+
+// The other page uses its real provider and an actual storage event. Unlike
+// the synchronous race probes, neither client writes the other client's data.
+async function peerImport(page, read, original, incoming, other) {
+  await unsavedImport(page, read, original, incoming);
+  await page.evaluate(key => localStorage.removeItem(key), filler);
+  const latest = JSON.parse(other);
+  const second = await page.context().newPage();
+  await second.goto(ORIGIN + "/backup");
+  await chooseRestore(second, JSON.stringify({ ...latest, manual: [...latest.manual].reverse() }));
+  await second.locator(".rm-import-result strong").filter({ hasText: "已应用配置 · 已保存到本机" }).waitFor();
+  await page.bringToFront();
+  const exportDraft = page.locator("#rm-ef-conflict").getByRole("button", { name: "导出本页草稿" });
+  await exportDraft.waitFor();
+  assert.equal(await canApplyUpdate(page), false);
+  assert.equal(await back(page), "unsaved");
+  assert.deepEqual(await exported(page, exportDraft, "endfield-workspace.json"), JSON.parse(incoming));
+  await reloadConfirmed(page);
+  const { rosterSource, sklandRoster } = JSON.parse(original);
+  assert.deepEqual(JSON.parse(await read()), { ...latest, rosterSource, sklandRoster });
+  await second.bringToFront();
+  assert.deepEqual(await exported(second, second.locator(".rm-transfer-list button").first(), "endfield-workspace.json"), latest);
+}
+
 async function exercise(browser, input, model, id) {
   const switching = id.startsWith("switch-"), quota = id.includes("quota"), conflict = id.endsWith("conflict");
   const clear = id === "clear-while-hidden", removed = id === "visibility-removed";
@@ -169,7 +256,12 @@ async function exercise(browser, input, model, id) {
     assert.deepEqual(model.parseWorkspace(JSON.stringify(value)), value);
     return JSON.stringify(value);
   };
-  const original = setup(3), incoming = setup(model.catalog.length), other = setup(8);
+  const unreadable = id === "backup-unreadable", concurrent = id === "import-peer-conflict";
+  const seed = JSON.parse(setup(3));
+  if (unreadable) Object.assign(seed, { version: 2, future: ["kept"] });
+  if (concurrent) Object.assign(seed, { rosterSource: "fixture-only", sklandRoster: seed.operators.slice(0, 1) });
+  const original = JSON.stringify(seed);
+  const incoming = setup(model.catalog.length), other = setup(8);
   assert(incoming.length > other.length && other.length > original.length);
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 }, locale: "zh-CN", isMobile: true, hasTouch: true,
@@ -193,9 +285,9 @@ async function exercise(browser, input, model, id) {
     });
     await context.addInitScript(legacyJs);
     if (switching) await context.addInitScript(() => Object.defineProperty(navigator, "onLine", { value: true }));
+    context.setDefaultTimeout(8000);
+    context.on("page", tab => tab.on("pageerror", () => failures++));
     const page = await context.newPage();
-    page.setDefaultTimeout(8000);
-    page.on("pageerror", () => failures++);
     const q = css => page.locator(css);
     const read = (key = WORKSPACE) => page.evaluate(k => localStorage.getItem(k), key);
     // A full page load and a later in-app tap both lead to Endfield settings.
@@ -207,19 +299,55 @@ async function exercise(browser, input, model, id) {
     await page.goto(ORIGIN + (clear ? "/settings" : "/backup"));
     await q('body[data-app-hydrated="true"] #rm-ef-nav').waitFor();
     assert.equal(await read(), original);
-    if (returning) assert.equal(await back(page), false, "A saved setup must not block Back");
+    if (returning) {
+      assert.equal(await back(page), false, "A saved setup must not block Back");
+      assert.equal(await canApplyUpdate(page), true, "A saved setup must allow an update");
+    }
     if (clear) {
       await clearWhileHidden(page);
+    } else if (unreadable) {
+      const button = page.getByRole("button", { name: "导出原始存档", exact: true });
+      await button.waitFor();
+      assert.equal(await canApplyUpdate(page), false);
+      assert(await q(".rm-transfer-list button").first().isDisabled(), "Do not export a blank fallback");
+      assert(await q(".rm-transfer button").isDisabled());
+      assert.deepEqual(await exported(page, button, "endfield-storage-backup.json"), { raw: original });
+      await page.reload();
+      await button.waitFor();
+      assert.equal(await read(), original);
+      assert.equal(await read(unrelated), "keep");
+      // Settings may repair genuine edits, never its initial empty placeholder.
+      const repair = await context.newPage();
+      await repair.goto(ORIGIN + "/settings");
+      const full = repair.getByRole("button", { name: "导出完整配置", exact: true });
+      const fix = repair.getByRole("button", { name: "修复本地存档", exact: true });
+      const saved = repair.getByRole("button", { name: "导出原始存档", exact: true });
+      await saved.waitFor();
+      assert(await full.isDisabled() && await fix.isDisabled());
+      assert.deepEqual(await exported(repair, saved, "endfield-storage-backup.json"), { raw: original });
+      await repair.locator("#ef-search-time").tap();
+      await repair.getByRole("option", { name: "15s", exact: true }).tap();
+      const edited = { version: 1, operators: [], options: { ...model.DEFAULT_OPTIONS, time: 15000 } };
+      assert(await full.isEnabled() && await fix.isEnabled());
+      assert.deepEqual(await exported(repair, full, "endfield-workspace.json"), edited);
+      await fix.tap();
+      assert.equal(await read(), original, "Opening repair must not replace the original");
+      await repair.getByRole("button", { name: "确认修复", exact: true }).tap();
+      // The first window must not export an empty setup as its original data.
+      await page.bringToFront();
+      await q("#rm-ef-conflict").waitFor();
+      assert.equal(await page.getByRole("button", { name: "导出本页草稿" }).count(), 0);
+      assert.deepEqual(JSON.parse(await read()), edited);
+      assert.equal(await read(unrelated), "keep");
+    } else if (concurrent) {
+      await peerImport(page, read, original, incoming, other);
+    } else if (id === "import-quota-undo" || id === "import-quota-retry") {
+      await failedImport(page, read, original, incoming, id === "import-quota-undo");
     } else {
       const probe = { switching, returning, conflict, removed, quota, key: WORKSPACE, cache: RESULT, original, incoming, other };
       if (quota) await fillStorage(page);
       if (switching) await page.evaluate(armProbe, probe);
-      await q('.rm-transfer input[type="file"]').setInputFiles({
-        name: "fixture.json", mimeType: "application/json", buffer: Buffer.from(incoming)
-      });
-      await q('input[value="restore"]').check();
-      await q("[data-rm-import]").click();
-      await q(".rm-import-result strong").waitFor();
+      await chooseRestore(page, incoming);
       if (switching) await q('#rm-ef-head a[href^="https://riic.autos/"]').tap();
       else await page.evaluate(armProbe, probe);
       if (id === "switch-save") {
@@ -242,19 +370,14 @@ async function exercise(browser, input, model, id) {
           await exportButton.waitFor();
           await checkDraftBack(page, conflict);
         }
-        const [file] = await Promise.all([page.waitForEvent("download"), exportButton.click()]);
-        assert.equal(file.suggestedFilename(), "endfield-workspace.json");
-        assert.deepEqual(JSON.parse(fs.readFileSync(await file.path(), "utf8")), JSON.parse(incoming));
+        assert.deepEqual(await exported(page, exportButton, "endfield-workspace.json"), JSON.parse(incoming));
         // Let the original debounce elapse and exercise its pagehide fallback.
         await page.waitForTimeout(330);
         await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
         assert.equal(await read(), conflict ? other : removed ? null : original);
         assert.equal(await read(RESULT), conflict ? "peer-result" : null);
         if (id === "back-conflict") {
-          await page.getByRole("button", { name: "重新读取本机配置" }).tap();
-          await Promise.all([page.waitForNavigation(),
-            page.getByRole("button", { name: "放弃草稿并重新读取" }).tap()]);
-          await q(".rm-transfer").waitFor();
+          await reloadConfirmed(page);
           assert.deepEqual(JSON.parse(await read()), JSON.parse(other), "Reload must keep the newer archive");
         }
         if (id === "visibility-quota-repair") {

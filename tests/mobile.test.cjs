@@ -572,7 +572,13 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
       dispatch(windowObj, { type: "riic-user-settings-change" });
     },
     popstate() { dispatch(windowObj, { type: "popstate" }); },
-    click(target) { dispatch(documentObj, { type: "click", target, isTrusted: true }); },
+    click(target, type = "click") {
+      const event = { type, target, isTrusted: true,
+        preventDefault() { this.defaultPrevented = true; },
+        stopImmediatePropagation() { this.stopped = true; } };
+      dispatch(documentObj, event);
+      return event;
+    },
     preloadError() { dispatch(windowObj, { type: "vite:preloadError" }); },
     resizeWithFocus(field) {
       documentObj.activeElement = field;
@@ -1047,6 +1053,115 @@ test("partially visible shift labels reveal only the selected tab and preserve t
   }
 });
 
+test("reflow and explicit mode returns preserve the visible facility without fighting user scroll", async t => {
+  const req = require("../tools/stage-mobile-css.mjs").webRequire();
+  const { chromium } = req(process.env.RIIC_PLAYWRIGHT || "playwright");
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ isMobile: true, hasTouch: true, viewport: { width:390, height:844 } });
+  const rooms = ["control","manufacture","dormitory","recycle"].map(group =>
+    '<section data-list-room-group="' + group + '"><div><button aria-expanded="true"><h3>' + group + '</h3></button></div>' +
+    (group === "recycle" ? [1] : [1,2,3,4]).map(i => '<div data-schedule-room="' + group + i + '">' + group + i + '</div>').join("") + '</section>').join("");
+  const body = '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<div data-workbench-shell data-workbench-hydrated="true"><div data-app-scroll-area="calculator">' +
+    '<header data-app-topbar><div class="app-content-track"></div></header>' +
+    '<button hidden data-primary-navigation-page="manual"></button><button hidden data-primary-navigation-page="calculator"></button>' +
+    '<div data-manual-editor-board data-board-mode="edit"><div data-schedule-toolbar><div data-schedule-view-controls>' +
+    '<div data-slot="tabs"><div data-shift-tabs><button role="tab">1</button><button role="tab">2</button></div></div>' +
+    '</div></div><div data-plan-board>' + rooms + '</div></div></div></div>';
+  await page.route("**/*", route => route.request().isNavigationRequest() && route.request().url() === "https://riic.autos/"
+    ? route.fulfill({ contentType: "text/html", body }) : route.abort());
+  await page.goto("https://riic.autos/");
+  await page.evaluate(() => {
+    const area = document.querySelector("[data-app-scroll-area]");
+    for (const link of area.querySelectorAll("[data-primary-navigation-page]")) {
+      link.onclick = () => {
+        area.dataset.appScrollArea = link.dataset.primaryNavigationPage;
+        area.scrollTop = 0;
+      };
+    }
+  });
+  await page.addScriptTag({ content: "(" + mobileSource + ")(" +
+    JSON.stringify(readFileSync(join(__dirname, "../assets/mobile.css"), "utf8")) +
+    ',false,"test","test","off","on",false,true,false)' });
+  await page.addStyleTag({ content:
+    "body{margin:0}[data-app-scroll-area]{height:100vh!important;overflow:auto!important;overflow-anchor:none}" +
+    "[data-app-topbar]{height:57px;position:sticky;top:0}[data-schedule-room]{height:226px!important}" +
+    "@media(min-width:768px){[data-app-topbar]{display:none!important}[data-schedule-room]{height:121px!important}}" });
+  const area = page.locator("[data-app-scroll-area]");
+  const read = () => page.locator('[data-schedule-room="dormitory2"]').evaluate(n => n.getBoundingClientRect().top);
+  const settle = () => page.evaluate(() => new Promise(done =>
+    requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done())))));
+  await page.locator(".rm-room-jump select").waitFor();
+  await area.evaluate(n => { n.scrollTop += n.querySelector('[data-schedule-room="dormitory2"]').getBoundingClientRect().top - 132; });
+  await settle();
+  assert.ok(Math.abs(await read() - 132) < 2);
+  await area.evaluate(n => {
+    n.style.setProperty("overflow-anchor", "auto", "important");
+    window.addEventListener("resize", () => {
+      n.dataset.anchorDuringResize = getComputedStyle(n).overflowAnchor;
+    }, { once: true });
+  });
+  await page.setViewportSize({width:844,height:390});
+  await settle();
+  assert.equal(await area.getAttribute("data-anchor-during-resize"), "none");
+  const landscape = await read();
+  assert.ok(landscape >= 0 && landscape < 70, "room was lost in landscape at " + landscape);
+  await page.setViewportSize({width:390,height:844});
+  await settle();
+  assert.ok(Math.abs(await read() - 132) < 2);
+  await page.locator("#rm-mode [data-mode=manual]").tap();
+  await settle();
+  assert.equal(await area.evaluate(n => n.scrollTop), 0);
+  await page.locator("#rm-mode [data-mode=calculator]").tap();
+  await settle();
+  assert.ok(Math.abs(await read() - 132) < 2);
+  // A short landscape card can clamp the visible portion of a tall room.
+  // Turning back without touching the page should recover the original offset.
+  await area.evaluate(n => {
+    n.dispatchEvent(new WheelEvent("wheel", {bubbles:true}));
+    n.scrollTop += n.querySelector('[data-schedule-room="dormitory2"]').getBoundingClientRect().top + 39;
+  });
+  await settle();
+  await page.setViewportSize({width:844,height:390});
+  await settle();
+  await page.setViewportSize({width:390,height:844});
+  await settle();
+  assert.ok(Math.abs(await read() + 39) < 2);
+  await area.evaluate(n => { n.dispatchEvent(new WheelEvent("wheel", {bubbles:true})); n.scrollTop = 0; });
+  await page.waitForTimeout(400);
+  assert.equal(await area.evaluate(n => n.scrollTop), 0);
+  assert.deepEqual(await area.evaluate(n => [n.style.overflowAnchor, n.style.getPropertyPriority("overflow-anchor")]),
+    ["auto", "important"]);
+  // At the bottom the selected group cannot be aligned below the sticky tabs.
+  const select = page.locator(".rm-room-jump select");
+  const caption = page.locator(".rm-room-jump span");
+  const textNode = await caption.evaluateHandle(n => n.firstChild);
+  await select.selectOption("recycle");
+  await settle();
+  assert.equal(await caption.innerText(), "recycle");
+  // Replacing a node makes the site's scrollbars measure the complete board.
+  assert.ok(await caption.evaluate((n, original) => n.firstChild === original, textNode));
+  assert.match(await select.getAttribute("aria-label"), /recycle/);
+  await area.evaluate(n => { n.dispatchEvent(new WheelEvent("wheel", {bubbles:true})); n.scrollTop -= 160; });
+  await settle();
+  assert.doesNotMatch(await select.getAttribute("aria-label"), /recycle/);
+  // A search result or accessibility action can scroll without a wheel,
+  // keydown or pointer event, including during the resize itself.
+  await page.evaluate(() => window.addEventListener("resize", () => {
+    document.querySelector('[data-schedule-room="manufacture2"]').scrollIntoView({ block: "center", behavior: "instant" });
+  }, { once: true }));
+  await page.setViewportSize({width:844,height:390});
+  await page.waitForTimeout(400);
+  const result = page.locator('[data-schedule-room="manufacture2"]');
+  const shown = await result.boundingBox();
+  assert.ok(shown.y >= 0 && shown.y + shown.height <= 390, "a requested jump was overridden");
+  await page.setViewportSize({width:390,height:844});
+  await settle();
+  const resumed = await result.boundingBox();
+  assert.ok(resumed.y < 844 && resumed.y + resumed.height > 0, "a stale offset returned");
+});
+
 test("image export locks shifts, facilities and board until completion and releases only its own controls", t => {
   const h = createDomHarness(t, { workbenchArea: "calculator", arrange({area}) {
     area.insertAdjacentHTML("beforeend", '<div data-schedule-toolbar><div data-schedule-view-controls>' +
@@ -1095,6 +1210,49 @@ test("image export locks shifts, facilities and board until completion and relea
   assert.equal(next.hasAttribute("inert"), false);
   assert.equal(roomJump.disabled || board.hasAttribute("inert"), false);
   assert.equal(h.api.back(), false);
+});
+
+test("export protects the live board from navigation and clears only its own feedback", t => {
+  const h = createDomHarness(t, { workbenchArea: "calculator", arrange({area}) {
+    area.insertAdjacentHTML("beforeend", '<button data-skland-account-control><span></span></button>' +
+      '<div data-schedule-toolbar><div data-calculator-export-actions="mobile"><button></button></div></div>' +
+      '<div data-plan-board></div>');
+  } });
+  const toolbar = h.body.querySelector("[data-schedule-toolbar]");
+  const watch = h.observers.find(obs => obs.target === toolbar);
+  const exporting = busy => {
+    toolbar.querySelector("button").setAttribute("aria-busy", String(busy));
+    watch.cb([]);
+  };
+  exporting(true);
+  // A drawer can mount after the export starts. Links nested inside it must
+  // not unmount the board or switch games while its images are still loading.
+  h.body.insertAdjacentHTML("beforeend", '<a data-primary-navigation-page="manual"><span></span></a>' +
+    '<button data-game-switcher></button><a data-docs-link></a><button data-sidebar-account-trigger></button>');
+  const targets = ["#rm-me b", "#rm-mode [data-mode=manual]", "[data-skland-account-control] span",
+    "[data-primary-navigation-page] span", "[data-game-switcher]", "[data-docs-link]", "[data-sidebar-account-trigger]"]
+    .map(selector => h.body.querySelector(selector));
+  for (const node of targets) {
+    assert.ok(node);
+    const event = h.click(node);
+    assert.ok(event.defaultPrevented && event.stopped);
+  }
+  // Base UI opens the game switcher on pointerdown, before a click can cancel navigation.
+  assert.ok(h.click(h.body.querySelector("[data-game-switcher]"), "pointerdown").stopped);
+  assert.equal(h.body.querySelector("#rm-me").getAttribute("aria-disabled"), "true");
+  assert.equal(targets[1].getAttribute("aria-disabled"), "true");
+  assert.ok(!h.click(h.body.querySelector("#rm-plan")).defaultPrevented);
+  assert.match(h.body.querySelector("#rm-feedback").textContent, /正在导出/);
+  exporting(false);
+  assert.equal(h.body.querySelector("#rm-feedback"), null);
+  assert.ok(!targets[1].hasAttribute("aria-disabled"));
+  for (const node of targets) assert.ok(!h.click(node).defaultPrevented);
+  assert.ok(!h.click(h.body.querySelector("[data-game-switcher]"), "pointerdown").defaultPrevented);
+  exporting(true);
+  h.api.back();
+  h.network(false, false);
+  exporting(false);
+  assert.match(h.body.querySelector("#rm-feedback").textContent, /网络已断开/);
 });
 
 test("export prepares offscreen portraits on the active board only and respects data preferences", t => {
@@ -1453,6 +1611,47 @@ test("icon preloader stays inactive when showImages is false, saveData is true, 
   assert.equal(h.storageData.get("riic-mobile-icon-preload"), "on");
   await h.flushTimers(300);
   assert.ok(h.loadedImages.length > 0);
+});
+
+test("tapping preload while operator images are off cannot change the saved preference", t => {
+  for (const preloadPref of [null, "off"]) {
+    const h = createDomHarness(t, { workbenchArea: "calculator", preloadPref });
+    h.body.querySelector("#rm-me").click();
+    const toggle = h.body.querySelector("#rm-preload-switch");
+    h.siteImages(false);
+    const before = [...h.storageData];
+    toggle.click();
+    assert.deepEqual([...h.storageData], before);
+    assert.equal(toggle.getAttribute("aria-disabled"), "true");
+    assert.equal(toggle.getAttribute("aria-checked"), "false");
+    assert.match(h.body.querySelector("#rm-feedback").textContent, /加载干员图片/);
+    h.siteImages(true);
+    assert.equal(toggle.getAttribute("aria-disabled"), "false");
+    assert.equal(toggle.getAttribute("aria-checked"), String(preloadPref !== "off"));
+  }
+});
+
+test("unwritable preferences stay active for this page and warn on each switch", t => {
+  for (const id of ["#rm-dark-switch", "#rm-preload-switch", "#rm-haptic"]) {
+    const h = createDomHarness(t, { workbenchArea: "calculator", storageReadOnly: true });
+    h.body.querySelector("#rm-me").click();
+    const toggle = h.body.querySelector(id);
+    const enabled = toggle.getAttribute("aria-checked") === "true";
+    const before = [...h.storageData];
+    toggle.click();
+    assert.equal(toggle.getAttribute("aria-checked"), String(!enabled));
+    assert.match(h.body.querySelector("#rm-feedback")?.textContent || "", /仅本次生效/);
+    assert.deepEqual([...h.storageData], before);
+  }
+});
+
+test("a versioned core icon stays in the first batch even behind the last 48 items", async t => {
+  const savedIcons = { "/icon.png": "/icon.png?v=known" };
+  for (let i = 0; i < 50; i++) savedIcons["/images/items/" + i + ".png"] = "/images/items/" + i + ".png?v=item";
+  const h = createDomHarness(t, { workbenchArea: "calculator", savedIcons });
+  await h.flushTimers(650);
+  assert.equal(h.loadedImages[0]?.url, savedIcons["/icon.png"]);
+  assert.equal(h.loadedImages.filter(img => img.url.startsWith("/icon.png")).length, 1);
 });
 
 test("failed and status-less resource entries cannot warm icons on older WebViews", async t => {

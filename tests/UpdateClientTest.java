@@ -94,6 +94,7 @@ public final class UpdateClientTest {
         done(cache);
 
         expect(BACKUP, 200, raw);
+        expect(PRIMARY, -1, null);
         UpdateClient.Check same = client.check(store, 23, UpdateSource.SITE);
         if (same.source != UpdateSource.SITE || same.release != null || !VERSION.equals(same.latest))
             throw new AssertionError("Site-first version display");
@@ -129,6 +130,13 @@ public final class UpdateClientTest {
         done(cache);
 
         // A good GitHub check must not tie the APK to GitHub.
+        pending.add(new Response(APK, 200, DATA, -1));
+        java.util.List<String> progress = new java.util.ArrayList<>();
+        Files.delete(client.download(direct, cache, VERIFY, (source, bytes, total) ->
+                progress.add(source + " " + bytes + "/" + total)));
+        if (!progress.equals(Arrays.asList("GITHUB 0/-1", "GITHUB 4/-1", "GITHUB 4/4")))
+            throw new AssertionError("Chunked transfer did not finish at its actual size: " + progress);
+        done(cache);
         for (long invalidSize : new long[] {0, 3, 5, UpdateSource.MAX_APK_BYTES + 1L}) {
             pending.add(new Response(APK, 200, DATA, invalidSize));
             pending.add(new Response(COPY, 200, DATA, -1));
@@ -166,6 +174,30 @@ public final class UpdateClientTest {
         PackUi.main(new String[] {fixture.toString(), "fixture", "24", "22", "1.5.3",
                 dir.toString(), bundle.toString()});
         byte[] update = Files.readAllBytes(bundle);
+        // The mirror can still contain the previous signed build after GitHub
+        // has been updated. Neither equal nor lower mirror versions can hide it.
+        for (int mirrorCode : new int[]{22, 23}) {
+            PackUi.main(new String[] {fixture.toString(), "fixture", String.valueOf(mirrorCode), "22",
+                    mirrorCode == 22 ? "1.5.1" : VERSION, dir.toString(), bundle.toString()});
+            byte[] mirror = Files.readAllBytes(bundle);
+            expect(BACKUP, 200, mirror);
+            expect(PRIMARY, 200, update);
+            UpdateClient.Check refreshed = client.check(store, 23, UpdateSource.SITE);
+            if (refreshed.release == null || refreshed.release.ui.versionCode != 24 ||
+                    refreshed.source != UpdateSource.GITHUB || !"1.5.3".equals(refreshed.latest))
+                throw new AssertionError("Mirror hid a newer official release");
+            done(cache);
+            if (mirrorCode == 22) {
+                expect(PRIMARY, 200, mirror);
+                expect(BACKUP, 200, raw);
+                UpdateClient.Check best = client.check(store, 25, UpdateSource.GITHUB);
+                if (best.release != null || best.source != UpdateSource.SITE ||
+                        !VERSION.equals(best.latest) || best.status == UpdateClient.Status.VERIFIED)
+                    throw new AssertionError("Outdated sources claimed this client was current");
+                done(cache);
+            }
+        }
+        if (store.load() != null) throw new AssertionError("Checking a mirror changed the active UI");
         byte[] modified = update.clone();
         modified[modified.length - 1] ^= 1;
         expect(PRIMARY, 200, modified);
@@ -188,6 +220,7 @@ public final class UpdateClientTest {
         if (retry.release == null || retry.release.needsApk || !retry.release.matchesCached(24))
             throw new AssertionError("An explicit retry of the exact rejected UI is allowed");
         expect(PRIMARY, 200, update);
+        expect(BACKUP, 404, null);
         if (client.check(store, 25, UpdateSource.GITHUB, true).release != null)
             throw new AssertionError("Retry cannot downgrade a newer cache");
         expect(PRIMARY, 200, raw);
