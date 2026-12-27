@@ -1539,6 +1539,47 @@ test("room and dorm filters collapse on Back before their dialogs close on old W
   }
 });
 
+test("dark schedule PNG keeps the last facility inside the original board bounds", async t => {
+  const req = require("../tools/stage-mobile-css.mjs").webRequire();
+  const { chromium } = req(process.env.RIIC_PLAYWRIGHT || "playwright");
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ isMobile: true, viewport: {width:390, height:844} });
+  await page.route("**/*", route => route.abort());
+  const groups = ["control","meeting","manufacture","trading","power","hire","dormitory","processing","training","recycle"];
+  // Match the website's list header, portrait grid and decorative room background.
+  await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<style>*{box-sizing:border-box}body{margin:0}.infra-room-surface{position:relative}' +
+    '.dark .infra-room-surface::before{content:"";position:absolute;inset:0}' +
+    '.room-title,.slots{padding:12px;line-height:20px}.slots{background:#ff00cc}</style>' +
+    '<div data-plan-board><div data-schedule-view="list">' + groups.map(group =>
+      '<section data-list-room-group="' + group + '"><div data-schedule-room="' + group +
+      '" class="infra-room-surface"><div><div class="relative room-title">' + group +
+      '</div></div><div class="slots">1</div></div></section>').join("") + '</div></div>');
+  await page.addStyleTag({ content: readFileSync(join(__dirname, "../assets/mobile.css"), "utf8") });
+  await page.addScriptTag({ path: join(req.resolve("html2canvas-pro"), "../html2canvas-pro.min.js") });
+  for (const dark of [true,false]) {
+    const result = await page.evaluate(async dark => {
+      const root = document.documentElement;
+      root.dataset.rmPage = "calculator";
+      root.classList.toggle("dark",dark);
+      const board = document.querySelector("[data-plan-board]");
+      const heights = node => Array.from(node.querySelectorAll("[data-schedule-room]"), room => room.offsetHeight);
+      const live = heights(board);
+      let cloned;
+      const canvas = await window.html2canvas(board, {
+        logging:false, width:board.scrollWidth, height:board.scrollHeight, scale:1,
+        onclone: (_, copy) => { cloned = heights(copy); }
+      });
+      const last = Array.from(canvas.getContext("2d").getImageData(20, canvas.height - 6, 1, 1).data);
+      return { live, cloned, last };
+    }, dark);
+    assert.equal(result.live.length, groups.length);
+    assert.deepEqual(result.cloned, result.live);
+    assert.deepEqual(result.last, [255,0,204,255]);
+  }
+});
+
 test("Android text zoom keeps each picker name and assignment inside its own cell", async t => {
   const { webRequire } = require("../tools/stage-mobile-css.mjs");
   const { chromium } = webRequire()(process.env.RIIC_PLAYWRIGHT || "playwright");

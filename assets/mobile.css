@@ -1080,61 +1080,62 @@ html[data-rm-page="manual"] [data-manual-schedule-empty] {
   [data-list-room-group] [data-schedule-room] {
     border-radius: 14px; box-shadow: 0 3px 8px #10151b19;
   }
+  /* html2canvas inserts a pseudo-element before the header in dark rooms. Count only divs to keep the captured height stable. */
   /* Fade the emblem before the card switches from header strip to portrait grid
      so vertical mobile cards do not show a hard horizontal pattern cut. */
-  [data-list-room-group] [data-schedule-room] > div:first-child > .infra-room-emblem {
+  [data-list-room-group] [data-schedule-room] > div:first-of-type > .infra-room-emblem {
     opacity: .12;
     -webkit-mask-image: linear-gradient(180deg, rgb(0 0 0 / .92) 0%, rgb(0 0 0 / .45) 54%, transparent 100%);
     mask-image: linear-gradient(180deg, rgb(0 0 0 / .92) 0%, rgb(0 0 0 / .45) 54%, transparent 100%);
   }
-  [data-list-room-group] [data-schedule-room] > div:first-child > .relative {
+  [data-list-room-group] [data-schedule-room] > div:first-of-type > .relative {
     padding: 9px 11px; gap: 8px;
   }
-  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child {
+  [data-list-room-group] [data-schedule-room] > div:first-of-type > .relative > div:first-child {
     flex-flow: row wrap; align-items: center; gap: 6px;
   }
-  [data-list-room-group] [data-schedule-room]:has(> span.absolute) > div:first-child > .relative > div:first-child {
+  [data-list-room-group] [data-schedule-room]:has(> span.absolute) > div:first-of-type > .relative > div:first-child {
     padding-right: 46px; min-height: 36px;
   }
-  [data-list-room-group] [data-schedule-room]:has(> span.absolute ~ span.absolute) > div:first-child > .relative > div:first-child {
+  [data-list-room-group] [data-schedule-room]:has(> span.absolute ~ span.absolute) > div:first-of-type > .relative > div:first-child {
     padding-right: 88px;
   }
-  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child,
-  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex {
+  [data-list-room-group] [data-schedule-room] > div:first-of-type > .relative > div:first-child > div:first-child,
+  [data-list-room-group] [data-schedule-room] > div:first-of-type > .relative > div:first-child > div:first-child > .flex {
     display: contents;
   }
-  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex > div:first-child {
+  [data-list-room-group] [data-schedule-room] > div:first-of-type > .relative > div:first-child > div:first-child > .flex > div:first-child {
     order: 1; min-width: 0; font-size: 1rem;
   }
-  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex > span {
+  [data-list-room-group] [data-schedule-room] > div:first-of-type > .relative > div:first-child > div:first-child > .flex > span {
     order: 2;
   }
-  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:has([data-room-primary-efficiency]) {
+  [data-list-room-group] [data-schedule-room] > div:first-of-type > .relative > div:first-child > div:has([data-room-primary-efficiency]) {
     order: 3; margin-left: auto; max-width: 100%;
   }
-  [data-list-room-group] [data-schedule-room] > div:first-child [data-room-primary-efficiency] {
+  [data-list-room-group] [data-schedule-room] > div:first-of-type [data-room-primary-efficiency] {
     font-size: .9375rem; font-weight: 700; letter-spacing: .01em;
   }
-  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex > button {
+  [data-list-room-group] [data-schedule-room] > div:first-of-type > .relative > div:first-child > div:first-child > .flex > button {
     position: relative; order: 4; margin-left: 0; height: 36px; min-height: 36px; border-radius: 9px;
   }
-  html.dark [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex > button:not([aria-pressed="true"]) {
+  html.dark [data-list-room-group] [data-schedule-room] > div:first-of-type > .relative > div:first-child > div:first-child > .flex > button:not([aria-pressed="true"]) {
     background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .14);
   }
-  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child:not(:has([data-room-primary-efficiency])) > div:first-child > .flex > button:first-of-type {
+  [data-list-room-group] [data-schedule-room] > div:first-of-type > .relative > div:first-child:not(:has([data-room-primary-efficiency])) > div:first-child > .flex > button:first-of-type {
     margin-left: auto;
   }
-  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex > button:has(> svg:only-child) {
+  [data-list-room-group] [data-schedule-room] > div:first-of-type > .relative > div:first-child > div:first-child > .flex > button:has(> svg:only-child) {
     width: 36px; min-width: 36px; padding: 0;
   }
-  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex > button:not(:has(> svg:only-child)) {
+  [data-list-room-group] [data-schedule-room] > div:first-of-type > .relative > div:first-child > div:first-child > .flex > button:not(:has(> svg:only-child)) {
     width: auto; min-width: 0; padding-inline: 10px;
   }
-  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex > button::after,
+  [data-list-room-group] [data-schedule-room] > div:first-of-type > .relative > div:first-child > div:first-child > .flex > button::after,
   [data-list-room-group] [data-schedule-room] > span.absolute > button::after {
     content: ""; position: absolute; inset: -4px;
   }
-  [data-list-room-group] [data-schedule-room] > div:first-child div:has(> [data-slot="toggle-group"]) {
+  [data-list-room-group] [data-schedule-room] > div:first-of-type div:has(> [data-slot="toggle-group"]) {
     width: 100%; max-width: none;
   }
   [data-list-room-group] [data-slot="toggle-group"] {
@@ -1149,8 +1150,8 @@ html[data-rm-page="manual"] [data-manual-schedule-empty] {
   [data-list-room-group] [data-slot="toggle-group"] > button {
     width: 100%; max-width: none; min-height: 40px; min-width: 0; border-radius: 10px;
   }
-  [data-list-room-group] [data-schedule-room] > div:first-child .font-technical { color: #c1c5c8; }
-  [data-list-room-group] [data-schedule-room] > div:nth-child(2) { padding: 2px 11px 12px; gap: 6px; }
+  [data-list-room-group] [data-schedule-room] > div:first-of-type .font-technical { color: #c1c5c8; }
+  [data-list-room-group] [data-schedule-room] > div:nth-of-type(2) { padding: 2px 11px 12px; gap: 6px; }
   [data-list-room-group] .infra-list-operator-grid + div:empty { display: none; }
   [data-list-room-group] .infra-list-operator-grid {
     width: 100%; max-width: none; column-gap: 6px; padding-block: 0;
@@ -1173,7 +1174,7 @@ html[data-rm-page="manual"] [data-manual-schedule-empty] {
   }
   [data-manual-editor-board][data-board-mode="edit"] [data-schedule-room] > span.absolute > button > .lucide-trash-2 + span { display: none; }
   [data-manual-editor-board] [data-schedule-room] input { height: 44px; font-size: 1rem; }
-  [data-list-room-group="dormitory"] [data-schedule-room] > div:first-child > .relative > button[aria-pressed] { min-height: 44px; }
+  [data-list-room-group="dormitory"] [data-schedule-room] > div:first-of-type > .relative > button[aria-pressed] { min-height: 44px; }
   [data-manual-editor-board] [data-schedule-room] .infra-list-operator-grid + div > label { margin-top: 0; }
 
   /* Keep search, horizontal filters and the picker grid in one scroll area. */
@@ -1252,7 +1253,7 @@ html[data-rm-page="manual"] [data-manual-schedule-empty] {
   white-space: normal; overflow-wrap: anywhere; text-overflow: clip;
 }
 @media (min-width: 768px) {
-  [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child > div:first-child > .flex {
+  [data-list-room-group] [data-schedule-room] > div:first-of-type > .relative > div:first-child > div:first-child > .flex {
     flex-wrap: wrap; gap: 6px;
   }
   [data-list-room-group] [data-slot="toggle-group"] > .infra-room-control:nth-child(3):last-child {
@@ -1329,11 +1330,11 @@ html[data-rm-page]:not(.dark) [data-schedule-room] .infra-operator-slot span[cla
 @supports not selector(:has(*)) {
   @media (max-width: 819px) {
     [data-list-room-group] [data-schedule-room],
-    [data-list-room-group] [data-schedule-room] > div:nth-child(2) {
+    [data-list-room-group] [data-schedule-room] > div:nth-of-type(2) {
       height: auto; flex-direction: column; align-items: stretch;
     }
-    [data-list-room-group] [data-schedule-room] > div:first-child { width: 100%; }
-    html[data-rm-text] [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child {
+    [data-list-room-group] [data-schedule-room] > div:first-of-type { width: 100%; }
+    html[data-rm-text] [data-list-room-group] [data-schedule-room] > div:first-of-type > .relative > div:first-child {
       padding-right: 46px; min-height: 36px;
     }
     html[data-rm-text] [data-manual-editor-board] .aspect-square > span.pointer-events-none.z-20 {
