@@ -122,6 +122,18 @@ npm run verify:candidate -- $apk --candidate-sha $sha --web-root $web
 
 验收包括构建资源、APK 和界面包签名、站点文件一致性、类型、单元测试、Java 测试及从 APK 加载的浏览器场景。账号测试在离线浏览器中使用合成身份，存储测试使用独立浏览器上下文和真实存储配额。它们不代表生产登录、支付、更新发布或真机验证。
 
+### 模拟器检查未保存草稿
+
+可用单独的 Android 模拟器测试 WebView 存储已满后按系统返回。使用 PowerShell 7.4 或更新版本，将模拟器切至飞行模式并关闭 Wi-Fi。选择无其他活动网络的实例。保持上面的 `$apk`、`$sha` 变量，传入 `adb devices` 列出的模拟器序列号。
+
+```powershell
+.\tests\test-draft-android.ps1 -Apk $apk -CandidateSha $sha -Serial $serial
+```
+
+脚本为测试副本分配独立包名、追加测试程序并用一次性测试密钥签名。安装前比对候选包中的应用 DEX 与每个资源文件。测试只在独立副本中填充配额，验证返回先关闭名单、提示留存、取消不丢草稿、明确放弃后退出。脚本会移除自己安装的测试副本，保留 `draft.json` 和运行记录。正式 APK 的安装、签名与升级另行验收。
+
+### 局部调试
+
 局部调试可运行 `npm test`、`npm run check:endfield`、`npm run test:transfer` 和 `.\tests\test-ui.ps1`。对单个 APK 可以分别运行 `npm run test:endfield -- $apk`、`npm run test:session -- $apk` 和 `npm run test:storage -- $apk`。
 
 签名材料单独保存在 `%LOCALAPPDATA%\RIIC-Mobile\signing`。密码由当前 Windows 账号的 DPAPI 保护。请保留这两份文件，避免丢失覆盖安装能力。源码压缩包不含签名材料，其他环境首次构建将生成不同签名。
@@ -145,6 +157,8 @@ npm run verify:candidate -- $apk --candidate-sha $sha --web-root $web
 手机布局仅在应用内对正式站明日方舟工作台和指定站内公开页面生效。页面完成初始化后加载 `assets/mobile.js` 和 `assets/mobile.css`。站点继续负责排班、账号登录、侧栏路由与权限检查。个人信息经网站同源会话接口读取，切页时清除显示内容。若上游调整页面 DOM 标记或会话接口，请重新验证这些入口。
 
 ## 验证范围
+
+1.5.8 使用 Android 16 模拟器离线验证终末地冷启动、名单、排班、回放、导入导出和大字号。使用 Android 12 的 MuMu 测试实例验证切换游戏、明日方舟访客排班、切班与保存图片。网站账号切换、角色归属与同步确认使用隔离测试身份。未用真实账号验证生产登录、云同步、支付或在线升级，未测实体手机。
 
 1.5.1 使用 Android 16 模拟器检查正式站访客排班的日夜切换、手动制造站和宿舍。另用同一模拟器加载本地排班组件，在 320 dp 宽、系统字号 150% 和 200% 时检查配方换行和床位标识。用简体、繁体和英文样例验证五个床位锁的触点与序号。未在实体手机上测试。
 
