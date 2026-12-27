@@ -1767,6 +1767,55 @@ test("room and dorm filters collapse on Back before their dialogs close on old W
   }
 });
 
+test("late room filters join the open picker without losing search, selection or the rarity row", t => {
+  const h = createDomHarness(t, { workbenchArea: "manual", arrange({body}) {
+    body.insertAdjacentHTML("beforeend", '<div data-slot="dialog-content"><div data-slot="scroll-area-viewport">' +
+      '<div data-slot="dialog-body" data-manual-operator-picker><div><label data-search-control><input></label></div>' +
+      '<div id="delayed"></div><div><div data-skill-filter-row><div role="tablist"><button role="tab" aria-selected="true">全部</button></div></div></div>' +
+      '<div><div data-manual-operator-choice>陈</div></div></div></div></div>');
+  } });
+  const picker = h.body.querySelector("[data-manual-operator-picker]");
+  const toggle = picker.querySelector(".rm-roster-toggle");
+  const input = picker.querySelector("input");
+  input.value = "陈";
+  const original = toggle.getAttribute("aria-controls");
+  assert.ok(original);
+  toggle.click();
+  const group = picker.querySelector("#delayed");
+  const notify = (target, addedNodes, removedNodes = []) => {
+    for (const obs of h.observers) {
+      if (obs.target === picker && obs.options.childList) obs.cb([{type:"childList", target, addedNodes, removedNodes}]);
+    }
+  };
+  group.innerHTML = '<div class="flex"><div><div data-skill-filter-row><div role="tablist">' +
+    '<button role="tab">全部</button><button role="tab" aria-selected="true">控制中枢</button></div></div></div>' +
+    '<div><button>清空</button></div></div><div data-skill-filter-row id="skill-tag"></div>';
+  notify(group, [...group.children]);
+  const rows = picker.querySelectorAll("[data-skill-filter-row]");
+  assert.equal(rows.length, 3);
+  const ids = rows.map(row => row.id);
+  assert.ok(ids.every(Boolean));
+  assert.equal(new Set(ids).size, 3);
+  assert.equal(ids[1], "skill-tag");
+  assert.equal(ids[2], original);
+  assert.equal(toggle.getAttribute("aria-controls"), ids.join(" "));
+  assert.equal(toggle.getAttribute("aria-expanded"), "true");
+  assert.equal(picker.querySelector(".rm-room-filter .rm-pick-summary").textContent, "控制中枢");
+  rows[1].innerHTML = '<div role="tablist"><button role="tab">全部</button><button role="tab" aria-selected="true">效率</button></div>';
+  notify(rows[1], [...rows[1].children]);
+  assert.equal(picker.querySelector(".rm-pick-summary").textContent, "控制中枢 · 效率");
+  assert.equal(picker.querySelectorAll(".rm-roster-toggle").length, 1);
+  assert.equal(input.value, "陈");
+  const removed = [...group.children];
+  group.replaceChildren();
+  notify(group, [], removed);
+  assert.equal(toggle.getAttribute("aria-controls"), original);
+  assert.equal(picker.querySelectorAll(".rm-pick-summary").length, 1);
+  assert.equal(picker.querySelector(".rm-pick-summary").textContent, "");
+  assert.equal(h.api.back(), true);
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+});
+
 test("schedule PNG keeps room heights and the last facility with or without feedback controls", async t => {
   const req = require("../tools/stage-mobile-css.mjs").webRequire();
   const { chromium } = req(process.env.RIIC_PLAYWRIGHT || "playwright");

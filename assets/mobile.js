@@ -329,6 +329,7 @@
         ["修复","终末地回放连续点按前进或后退会累计跳转。小屏大字可看全采样间隔，英文提示与按钮名称一致。"],
         ["修复","终末地读档异常时，拦住空白配置导出和覆盖。存储空间不足或其他页面修改了存档时，保留当前草稿，方便导出或重试。"],
         ["优化","明日方舟长排班滚动更顺畅，横竖屏切换和返回自动、手动排班时保留阅读位置。"],
+        ["修复","明日方舟手动选人时，房间和技能筛选加载较慢也会显示已选条件，清空按钮保留完整点按区域。"],
         ["修复","明日方舟导出时切页可能保存白图，长图底部也可能留白过多。关闭干员图片时保留预加载偏好，设置保存失败会提示。"],
         ["优化","明日方舟断网启动时可直接切到终末地。恢复联网后重试连接，下载更新时显示已接收的文件大小。"],
         ["修复","优先使用主站且没找到新版时会再查 GitHub。更新源版本落后时给出提示。从终末地应用界面更新前先检查网络和草稿。"]
@@ -3425,7 +3426,7 @@
   // Only the setup wizard has a disabled Next button while editing the Box.
   // Forward a deliberate footer tap to the site's own apply button. Never
   // interpret stages, submit the form, or bypass its disabled state.
-  const schedulePicker = '[data-manual-operator-picker],[data-dorm-operator-grid],[data-manual-operbox-picker]';
+  const schedulePicker = '[data-manual-operator-picker],[data-dorm-operator-grid],[data-manual-operbox-picker],[data-skill-filter-row]';
   let boxFooter;
   function syncBoxFooter(box) {
     const apply = box && find('[data-manual-operbox-apply]', box);
@@ -3478,8 +3479,9 @@
     const search = find('[data-search-control]', body);
     const scroller = body.closest('[data-slot="scroll-area-viewport"]');
     const actions = box && find('[data-manual-operbox-actions]', body);
-    const rows = [...body.querySelectorAll(box
-      ? '[data-manual-operbox-rarity-filter],[data-manual-operbox-profession-filter]' : '[data-skill-filter-row]')];
+    const rowSelector = box
+      ? '[data-manual-operbox-rarity-filter],[data-manual-operbox-profession-filter]' : '[data-skill-filter-row]';
+    let rows = [...body.querySelectorAll(rowSelector)];
     if (!search || !scroller || !rows.length || (box && (!actions || actions.children.length !== 4))) return;
     body.dataset.rmPick = kind;
     // Keep the same picker layout and disclosure state without CSS :has().
@@ -3502,8 +3504,22 @@
       reset();
     });
     search.after(toggle);
-    rows.forEach((row,i) => { if (!row.id) row.id = 'rm-' + kind + '-row-' + i; });
-    toggle.setAttribute('aria-controls', rows.map(row => row.id).join(' '));
+    let rowSerial = 0;
+    function linkRows() {
+      for (const row of rows) {
+        if (row.id) continue;
+        let id;
+        do { id = 'rm-' + kind + '-row-' + rowSerial++; } while (find('#' + id));
+        row.id = id;
+      }
+      if (rows.length) toggle.setAttribute('aria-controls', rows.map(row => row.id).join(' '));
+      else toggle.removeAttribute('aria-controls');
+      if (box) return;
+      const room = kind === 'room' && find('.flex > div > [data-skill-filter-row]', body)?.parentElement?.parentElement;
+      if (room) { room.classList.add('rm-room-filter'); room.prepend(summary); }
+      else body.firstElementChild.after(summary);
+    }
+    linkRows();
     let bulk;
     if (box) {
       const edits = [...actions.children].slice(1);
@@ -3517,10 +3533,6 @@
       bulk.setAttribute('aria-controls', edits.map(b => b.id).join(' '));
       actions.firstElementChild.after(bulk);
       actions.after(summary);
-    } else {
-      const room = kind === 'room' && find('.flex > div > [data-skill-filter-row]', body)?.parentElement?.parentElement;
-      if (room) { room.classList.add('rm-room-filter'); room.prepend(summary); }
-      else body.firstElementChild.after(summary);
     }
     function update() {
       const active = rows.flatMap(selectedFilters);
@@ -3539,8 +3551,23 @@
         scroller.scrollTop += top - 6;
       } else scroller.scrollTop = 0;
     }
-    const changes = new MutationObserver(update);
-    for (const row of rows) changes.observe(row, {subtree:true,childList:true,attributeFilter:['aria-selected']});
+    // Room and skill rows can arrive after the rarity row. Keep the search and
+    // toggle in place and ignore our own summary, button and result-grid writes.
+    const includesRow = node => node.matches(rowSelector) || (node.childElementCount && node.querySelector(rowSelector));
+    const changes = new MutationObserver(records => {
+      if (kind === 'room') {
+        if (!body.contains(toggle)) { changes.disconnect(); return; }
+        if (records.some(r => r.type === 'childList' &&
+          (hasMatch(r.addedNodes, includesRow) || hasMatch(r.removedNodes, includesRow)))) {
+          rows = [...body.querySelectorAll(rowSelector)];
+          linkRows();
+        } else if (!records.some(r => r.target.closest?.(rowSelector))) return;
+      }
+      update();
+    });
+    const options = {subtree:true,childList:true,attributeFilter:['aria-selected']};
+    if (kind === 'room') changes.observe(body, options);
+    else for (const row of rows) changes.observe(row, options);
     update();
     search.addEventListener('input', reset);
     search.addEventListener('click', e => { if (e.target.closest('button')) reset(); });
