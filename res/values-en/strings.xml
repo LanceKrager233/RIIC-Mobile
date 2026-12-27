@@ -30,6 +30,7 @@
     <string name="saved">File saved.</string>
     <string name="image_destination">Save image</string>
     <string name="shift_image_name">Shift %1$s schedule</string>
+    <string name="endfield_image_name">Endfield schedule</string>
     <string name="gacha_image_name">Pull history</string>
     <string name="album_name">RIIC</string>
     <string name="album_hint">%1$s album</string>
@@ -94,6 +95,8 @@
     <string name="game_endfield">Arknights: Endfield</string>
     <string name="game_arknights">Arknights</string>
     <string name="game_hint">Next time, open the last game you used.</string>
+    <string name="back_endfield">Back to Endfield</string>
+    <string name="back_arknights">Back to Arknights</string>
     <string name="change_game">Switch game</string>
     <string name="loading_endfield">Opening Endfield…</string>
     <string name="failed_endfield">Could not open Endfield. Retry or check Android System WebView.</string>

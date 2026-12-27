@@ -30,6 +30,7 @@
     <string name="saved">文件已保存</string>
     <string name="image_destination">保存图片</string>
     <string name="shift_image_name">第 %1$s 班排班图</string>
+    <string name="endfield_image_name">终末地排班图</string>
     <string name="gacha_image_name">抽卡记录</string>
     <string name="album_name">基建排班</string>
     <string name="album_hint">「%1$s」相册</string>
@@ -94,6 +95,8 @@
     <string name="game_endfield">明日方舟：终末地</string>
     <string name="game_arknights">明日方舟</string>
     <string name="game_hint">下次直接进入最近使用的游戏</string>
+    <string name="back_endfield">返回终末地</string>
+    <string name="back_arknights">返回明日方舟</string>
     <string name="change_game">切换游戏</string>
     <string name="loading_endfield">正在打开终末地…</string>
     <string name="failed_endfield">终末地工作台未能加载。请重试或检查系统 WebView。</string>

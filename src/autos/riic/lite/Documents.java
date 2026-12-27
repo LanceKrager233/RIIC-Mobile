@@ -260,7 +260,9 @@ final class Documents {
     private void chooseImageDestination(Export file) {
         AlertDialog.Builder builder = activity.newPrompt();
         View panel = LayoutInflater.from(builder.getContext()).inflate(R.layout.image_destination, null);
-        ((TextView) panel.findViewById(R.id.image_name)).setText(ExportNames.caption(file.ready.name));
+        String caption = "endfield-schedule.png".equals(file.ready.name)
+                ? activity.getString(R.string.endfield_image_name) : ExportNames.caption(file.ready.name);
+        ((TextView) panel.findViewById(R.id.image_name)).setText(caption);
         ((TextView) panel.findViewById(R.id.image_hint)).setText(
                 activity.getString(R.string.album_hint, activity.getString(R.string.album_name)));
         if (file.albumFailed) {

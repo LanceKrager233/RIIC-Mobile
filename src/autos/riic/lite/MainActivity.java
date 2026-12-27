@@ -39,6 +39,8 @@ public final class MainActivity extends Activity {
     private static final String GAME_PREF = "last_workspace";
     private static final String END_HOME = EndfieldRoutes.ORIGIN + "/";
     private String terminal = START;
+    private final WorkspaceReturn previous = new WorkspaceReturn();
+    private boolean resetFailedHistory;
     private boolean choosingGame;
     private WebView web;
     private DeviceState device;
@@ -138,8 +140,11 @@ public final class MainActivity extends Activity {
         });
         findViewById(R.id.game_endfield).setOnClickListener(v -> chooseGame(END_HOME));
         findViewById(R.id.game_arknights).setOnClickListener(v -> chooseGame(START));
-        findViewById(R.id.change_game).setOnClickListener(v -> showGameChoices());
-        findViewById(R.id.browser).setOnClickListener(v -> openOutside(Uri.parse(terminal)));
+        findViewById(R.id.change_game).setOnClickListener(v -> {
+            if (!returnFromFailedSwitch()) showGameChoices();
+        });
+        findViewById(R.id.browser).setOnClickListener(v ->
+                openOutside(Uri.parse(WorkspaceReturn.browserTarget(terminal))));
         findViewById(R.id.guide_open).setOnClickListener(v -> openGuide());
         findViewById(R.id.connection_help).setOnClickListener(v -> showConnectionHelp(null));
         files = new Documents(this);
@@ -424,7 +429,35 @@ public final class MainActivity extends Activity {
         else startTerminal();
     }
 
+    private boolean returnFromFailedSwitch() {
+        if (!failed || web == null) return false;
+        String destination = previous.fallback(endfield(terminal));
+        if (destination == null) return false;
+        WebBackForwardList history = web.copyBackForwardList();
+        int current = history.getCurrentIndex();
+        for (int i = current - 1; i >= 0; --i) {
+            WebHistoryItem item = history.getItemAtIndex(i);
+            if (item != null && previous.matches(item.getUrl()) &&
+                    previous.matches(item.getOriginalUrl()) && web.canGoBackOrForward(i - current)) {
+                terminal = destination;
+                loadTerminal(i - current);
+                return true;
+            }
+        }
+        // No replayable entry (e.g. a non-public search parameter). Reload
+        // only a sanitized path, then remove the failed branch from history.
+        terminal = destination;
+        resetFailedHistory = true;
+        startTerminal();
+        return true;
+    }
+
     private void startTerminal() {
+        loadTerminal(0);
+    }
+
+    private void loadTerminal(int historyOffset) {
+        choosingGame = false;
         retryEligible = false;
         cover.removeCallbacks(reconnect);
         closeGuide();
@@ -441,7 +474,8 @@ public final class MainActivity extends Activity {
                 retried ? R.string.retry_read : R.string.loading);
         web.removeCallbacks(timeout);
         web.postDelayed(timeout, 30000);
-        web.loadUrl(terminal);
+        if (historyOffset < 0) web.goBackOrForward(historyOffset);
+        else web.loadUrl(terminal);
     }
 
     private void showError(int message, Object... arguments) {
@@ -454,7 +488,11 @@ public final class MainActivity extends Activity {
         web.stopLoading();
         applyBarTheme(coverDark);
         ((TextView) findViewById(R.id.failure)).setText(getString(message, arguments));
-        findViewById(R.id.change_game).setVisibility(mobileScript == null ? View.GONE : View.VISIBLE);
+        TextView change = findViewById(R.id.change_game);
+        String fallback = previous.fallback(endfield(terminal));
+        change.setText(fallback == null ? R.string.change_game :
+                endfield(fallback) ? R.string.back_endfield : R.string.back_arknights);
+        change.setVisibility(mobileScript == null ? View.GONE : View.VISIBLE);
         findViewById(R.id.guide_open).setVisibility(mobileScript == null ? View.GONE : View.VISIBLE);
         showCover(true);
         retryEligible = !retried && !updates.applying() && (message == R.string.failed_timeout ||
@@ -463,6 +501,12 @@ public final class MainActivity extends Activity {
         updates.pageUnavailable();
         // The native updater can still work while the workspace backend is unavailable.
         if (startupPending == 0) checkForUpdatesOnce();
+        updates.showOffer();
+    }
+
+    boolean canPresentUpdate() {
+        return !choosingGame && (pageReady || failed) && guide == null &&
+                connectionHelp == null && !isDestroyed();
     }
 
     boolean onEndfield() {
@@ -536,7 +580,8 @@ public final class MainActivity extends Activity {
 
     private void checkEndfield(int page, int remaining) {
         if (failed || isDestroyed() || page != navigation || !endfield(web.getUrl())) return;
-        web.evaluateJavascript("document.body?.dataset.appHydrated === 'true' && !!document.getElementById('rm-ef-nav')",
+        web.evaluateJavascript("document.body?.dataset.appHydrated === 'true' && " +
+                "!!document.querySelector('#rm-ef-nav, #rm-ef-recovery, #rm-ef-conflict')",
                 ready -> {
                     if (failed || isDestroyed() || page != navigation || !endfield(web.getUrl())) return;
                     if ("true".equals(ready)) interfaceReady();
@@ -549,6 +594,11 @@ public final class MainActivity extends Activity {
         web.removeCallbacks(timeout);
         pageReady = true;
         boolean ef = endfield(web.getUrl());
+        if (resetFailedHistory) {
+            web.clearHistory();
+            resetFailedHistory = false;
+        }
+        previous.mounted(ef ? EndfieldAssets.resumeUrl(web.getUrl()) : WorkspaceReturn.ARK_MINE);
         getPreferences(MODE_PRIVATE).edit().putString(GAME_PREF, ef ? "endfield" : "arknights").apply();
         reflectOfflineIcons();
         retried = false;
@@ -718,6 +768,10 @@ public final class MainActivity extends Activity {
             web = (WebView) getLayoutInflater().inflate(R.layout.terminal, parent, false);
             parent.addView(web, 0);
             configureBrowser();
+            if (choosingGame) {
+                showGameChoices();
+                return true;
+            }
             if (updates.verifyingMount()) {
                 // A renderer crash after injection is a failed trial, including
                 // a cached UI. Do not relaunch that UI on the recovery page.
@@ -789,7 +843,10 @@ public final class MainActivity extends Activity {
                 terminal = EndfieldAssets.resumeUrl(url);
                 updates.pageUnavailable();
             } else if (trusted(url)) {
-                terminal = START;
+                // A retry from the game switch must return to Mine, without
+                // reconstructing a sign-in or retaining arbitrary parameters.
+                terminal = WorkspaceReturn.ARK_MINE.equals(url) || WorkspaceReturn.ARK_MINE.equals(terminal)
+                        ? WorkspaceReturn.ARK_MINE : START;
                 updates.pageStarting();
             }
             web.removeCallbacks(timeout);
@@ -804,7 +861,10 @@ public final class MainActivity extends Activity {
         }
 
         @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
-            if (view == web && !failed && endfield(url)) terminal = EndfieldAssets.resumeUrl(url);
+            if (view == web && !failed && endfield(url)) {
+                terminal = EndfieldAssets.resumeUrl(url);
+                if (pageReady) previous.mounted(terminal);
+            }
         }
 
         @Override public void onPageFinished(WebView view, String url) {
@@ -932,6 +992,7 @@ public final class MainActivity extends Activity {
             return;
         }
         if (choosingGame) { finish(); return; }
+        if (returnFromFailedSwitch()) return;
         if (web != null && !failed && endfield(web.getUrl())) {
             int page = navigation;
             web.evaluateJavascript(ENDFIELD + "?.back?.()", handled -> {
@@ -943,8 +1004,9 @@ public final class MainActivity extends Activity {
         }
         if (web == null || failed || !trusted(web.getUrl())) { finish(); return; }
         // Close only the active UI layer. Escape can cancel a running schedule.
+        int page = navigation;
         web.evaluateJavascript(MOBILE + "?.back()", handled -> {
-            if (isDestroyed() || isFinishing() || "true".equals(handled)) return;
+            if (page != navigation || isDestroyed() || isFinishing() || "true".equals(handled)) return;
             if (web.canGoBack()) web.goBack();
             else finish();
         });

@@ -180,7 +180,7 @@ final class MobileUpdates {
     // Keep the offer until the activity regains focus instead of stacking dialogs.
     void showOffer() {
         if (closed || !foreground || offer == null || testing() || hasPrompt() || app.isFinishing() ||
-                !app.hasWindowFocus()) return;
+                !app.hasWindowFocus() || !app.canPresentUpdate()) return;
         UpdateClient.Check found = offer;
         UiStore.Release release = found.release;
         boolean apk = release.needsApk;
@@ -196,7 +196,7 @@ final class MobileUpdates {
                 .setPositiveButton(apk ? R.string.update_apk : R.string.update_apply, (dialog, which) -> {
                     if (apk) {
                         download.start(found);
-                    } else if (testing() || app.onEndfield() != switchGame) {
+                    } else if (testing() || !app.canPresentUpdate() || app.onEndfield() != switchGame) {
                         // A navigation during the native prompt invalidates the
                         // original consent to reload (or switch games).
                         toast(R.string.update_screen_changed);
