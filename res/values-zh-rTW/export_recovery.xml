@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_prepare_error">無法準備檔案，請檢查可用空間後重新匯出。</string>
+    <string name="export_interrupted">無法復原待儲存的檔案，請重新匯出。</string>
+    <string name="export_check_previous">請檢查上次儲存的檔案，若遺失或不完整請重新匯出。</string>
+</resources>

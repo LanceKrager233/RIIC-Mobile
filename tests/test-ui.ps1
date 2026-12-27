@@ -33,7 +33,7 @@ function Invoke-UiTestProcess([string]$Program, [string[]]$Arguments) {
 New-Item -ItemType Directory -Path $dir | Out-Null
 try {
     $tests = @('UiBundle')
-    if (-not $BundleOnly) { $tests += 'UpdateSource', 'UiStore', 'UpdateClient', 'OfflineIcons', 'ExportNames' }
+    if (-not $BundleOnly) { $tests += 'UpdateSource', 'UiStore', 'UpdateClient', 'OfflineIcons', 'ExportNames', 'PendingExport' }
     $sources = @('tools/PackUi.java')
     foreach ($test in $tests) {
         if ($test -eq 'OfflineIcons') {
