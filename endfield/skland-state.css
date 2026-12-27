@@ -18,3 +18,18 @@ html[data-ef-mobile] .rm-sync-mask { z-index:79; }
 .rm-sync-review details[open] { padding-bottom:10px; }
 .rm-sync-review details[open] summary { padding-bottom:4px; }
 .rm-skland-local[hidden] { display:none; }
+
+/* A WebView resume can mean a different website account. Keep requests and
+   scroll position alive, but withhold the old profile until verified. */
+.rm-session-content { display:contents; }
+.rm-session-content[aria-busy=true] > * { visibility:hidden; pointer-events:none; }
+.rm-session-wait {
+  position:sticky; top:0; z-index:2; padding:14px; margin:0;
+  color:var(--rm-muted); background:var(--rm-paper); font-size:14px; line-height:1.55;
+}
+html[data-ef-mobile] [data-slot=combobox-content][data-rm-verifying],
+html[data-ef-mobile] .ef-dialog[data-rm-verifying] .ef-dialog-body > :not(.rm-session-wait),
+html[data-ef-mobile] .ef-dialog[data-rm-verifying]:not(.rm-sync-review) .ef-dialog-footer {
+  display:none;
+}
+html[data-ef-mobile] .ef-dialog[data-rm-verifying] .ef-dialog-body { overflow:hidden; }

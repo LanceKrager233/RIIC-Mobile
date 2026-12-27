@@ -6,7 +6,7 @@ import { ArrowLeftRight, BookOpenCheck, ChevronRight, CircleHelp, FileClock, Fol
 import { SidebarAccountMenu } from "@riic/shell/SidebarAccountMenu";
 import { requestAccountSignIn } from "@riic/shell/account-sign-in";
 import { useEndfieldLanguage } from "@ef/i18n/client";
-import { useAccount } from "@ef/account";
+import { useAccount } from "./account-controls";
 import { useWorkspace } from "@ef/state";
 import { useRosterDialog } from "@ef/components/RosterDialog";
 import { useCopy } from "./labels";
@@ -17,7 +17,7 @@ function AccountMenu({ close, signIn }: {close: () => void; signIn: () => void})
   const language = useEndfieldLanguage();
   const { session, pending, failed, busy, run } = useAccount();
   const settings = useRouterState({ select: state => state.location.pathname === "/settings" });
-  return <SidebarAccountMenu user={session?.user} pending={pending} busy={busy !== null} unavailable={failed}
+  return <SidebarAccountMenu key={session ? "account-" + session.user.id : "guest"} user={session?.user} pending={pending} busy={pending || busy !== null} unavailable={failed}
     language={language} currentPage={settings ? "settings" : undefined}
     links={{ changelog: <Link to="/changelog" />, docs: <Link to="/docs" data-docs-link />, settings: <Link to="/settings" /> }}
     onNavigate={close} onSignIn={signIn} onSignOut={async () => {

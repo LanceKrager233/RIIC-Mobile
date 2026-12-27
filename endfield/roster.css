@@ -82,7 +82,8 @@ html[data-ef-mobile] .ef-roster-upgrade-item { min-height:50px; }
 html[data-ef-mobile] .ef-roster-dialog .ef-dialog-footer { display:flex; flex-wrap:nowrap; align-items:stretch; gap:6px; padding:8px; }
 html[data-ef-mobile] .ef-roster-dialog .ef-dialog-footer>.ef-action { flex:1 1 auto; padding:5px 7px; }
 html[data-ef-mobile] .ef-roster-dialog .ef-dialog-footer>.ef-action:disabled { display:none; }
-html[data-ef-mobile] .ef-roster-dialog .ef-dialog-footer>.ef-action--yellow { flex-grow:1.6; }
+html[data-ef-mobile] .ef-roster-dialog .ef-dialog-footer>.ef-action--yellow { flex-grow:1.6; min-width:62px; }
+html[data-ef-mobile]:lang(en) .ef-roster-dialog .ef-dialog-footer>.ef-action--yellow .ef-action-label { white-space:nowrap; }
 html[data-ef-mobile] .ef-manual-picker-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(78px,1fr)); gap:8px; }
 html[data-ef-mobile] .ef-manual-choice { background:var(--rm-card); border:1px solid var(--rm-line); padding:6px; }
 html[data-ef-mobile] .ef-manual-choice-name { font-size:12px; }
@@ -155,7 +156,10 @@ html[data-ef-mobile] .ef-roster-grid--skills .ef-roster-card>header {
   border-bottom:1px solid var(--rm-line); text-align:left;
 }
 html[data-ef-mobile] .ef-roster-grid--skills .ef-operator-portrait { width:48px !important; height:48px !important; }
-html[data-ef-mobile] .ef-roster-grid--skills .ef-roster-identity h3 { font-size:16px; color:var(--rm-ink); }
+html[data-ef-mobile] .ef-roster-grid--skills .ef-roster-identity { min-width:0; flex:1; width:auto; }
+html[data-ef-mobile] .ef-roster-grid--skills .ef-roster-identity h3 {
+  font-size:16px; color:var(--rm-ink); white-space:normal; overflow-wrap:anywhere;
+}
 html[data-ef-mobile] .ef-roster-grid--skills .ef-roster-identity p { display:flex; gap:6px; font-size:12px; color:var(--rm-muted); margin-top:2px; }
 html[data-ef-mobile] .ef-roster-grid--skills .ef-ship-skills { padding-top:8px; gap:10px; }
 html[data-ef-mobile] .ef-roster-grid--skills .ef-skill-group { display:block; min-width:0; }

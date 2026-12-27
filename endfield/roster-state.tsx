@@ -8,6 +8,7 @@ import { restoreSklandRoster } from "@ef/skland-workspace";
 import { useAccount } from "@ef/account";
 import { useCopy } from "./labels";
 import { useStorageCheck } from "./workspace";
+import { useSessionCheck } from "./access";
 
 export { downloadJson } from "@ef/state";
 
@@ -39,11 +40,13 @@ export function RosterChanges({ children }: { children: ReactNode }) {
   const { workspace, update, locale, busy } = useSharedWorkspace();
   const { session } = useAccount();
   const verifyStorage = useStorageCheck();
+  const checking = useSessionCheck();
   const [change, request] = useState<Change>();
   const cancel = useRef<HTMLButtonElement>(null);
   const close = () => request(undefined);
   const t = useCopy();
   const current = change && workspace === change.before && session?.user.id === change.owner;
+  const locked = busy || !current || (change.restore && checking);
   return <ChangeRequest.Provider value={request}>
     {children}
     {change && <Dialog.Root open onOpenChange={visible => { if (!visible) close(); }}>
@@ -57,11 +60,18 @@ export function RosterChanges({ children }: { children: ReactNode }) {
             t("移除后，对应手动工位会留空。", "移除後，對應手動工位會留空。", "Their manual slots will be left empty.")}
           footer={<>
             <button type="button" data-rm-cancel onClick={close} ref={cancel}>{t("取消", "取消", "Cancel")}</button>
-            <button type="button" data-rm-import disabled={!current || busy}
-              onClick={() => { if (current && !busy && verifyStorage()) { close(); update(change.after); } }}>
+            <button type="button" data-rm-import disabled={locked}
+              onClick={() => { if (!locked && verifyStorage()) { close(); update(change.after); } }}>
               {change.restore ? t("确认恢复", "確認還原", "Restore") : t("确认移除", "確認移除", "Remove")}
             </button>
           </>}>
+          {current && change.restore && <p>
+            {t("上次用于排班的同步名单", "上次用於排班的同步名單", "Last synced roster used for scheduling")}
+            {" · "}{change.before.operators.length} → {change.after.operators.length}
+          </p>}
+          {current && change.restore && checking && <p role="status">
+            {t("正在核对 RIIC 登录状态…", "正在核對 RIIC 登入狀態…", "Checking your RIIC session…")}
+          </p>}
           {current && change.names.length > 0 && <p className="rm-transfer-warning">
             {t("将空出工位", "將空出工位", "Vacated slots")}　{change.names.map(name => operatorName(name, locale)).join(locale === "en" ? ", " : "、")}
           </p>}

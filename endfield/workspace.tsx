@@ -5,7 +5,7 @@ import { portable, type Portable } from "./backup-data";
 import { useCopy } from "./labels";
 import { checkArchive } from "./archive-check";
 import { Recovery } from "./recovery";
-import { archiveIsCurrent, planArchive, readArchive, STORAGE_CONFLICT } from "./workspace-storage";
+import { archiveIsCurrent, archivePending, planArchive, readArchive, STORAGE_CONFLICT } from "./workspace-storage";
 
 // A failed session refresh is not a change of user. Only invalidate previews,
 // undo snapshots and filters when the shared account has actually changed.
@@ -32,10 +32,21 @@ function StorageWatcher({ pause, children }: {
   pause: (before: Portable | null) => void;
   children: ReactNode;
 }) {
-  const { workspace, ready } = useWorkspace();
+  const { workspace, ready, storageError, repairStorage } = useWorkspace();
+  const [loaded, setLoaded] = useState(false);
+  useLayoutEffect(() => {
+    // Android can stop a background WebView before its next timer or pagehide.
+    // Ask the paired provider to save only an already-planned, valid change.
+    const background = () => {
+      if (document.hidden && ready && loaded && !storageError && archivePending() && archiveIsCurrent()) {
+        repairStorage();
+      }
+    };
+    document.addEventListener("visibilitychange", background);
+    return () => document.removeEventListener("visibilitychange", background);
+  }, [ready, loaded, storageError, repairStorage]);
   // The initial read and the provider's own restore are separate. Don't offer
   // to export a copy during startup until we know this is the user's draft.
-  const [loaded, setLoaded] = useState(false);
   useLayoutEffect(() => {
     if (ready) planArchive(JSON.stringify(workspace));
     const conflict = () => pause(loaded ? portable(workspace) : null);

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, FolderSync, RotateCcw, X } from "lucide-react";
 import { useWorkspace } from "@ef/state";
+import { useAccount } from "@ef/account";
 import { RESULT_STORAGE_KEY } from "@ef/result-cache";
 import { CACHE_STATUS } from "./workspace-storage";
 import { useCopy } from "./labels";
@@ -10,6 +11,7 @@ import "./archive-notice.css";
 
 function LocalDataHelp() {
   const { workspace, storageError, locale } = useWorkspace();
+  const { session } = useAccount();
   const t = useCopy();
   const [host, attach] = useState<HTMLElement>();
   useLayoutEffect(() => {
@@ -26,7 +28,7 @@ function LocalDataHelp() {
     observer.observe(page, { childList:true, subtree:true });
     find();
     return () => observer.disconnect();
-  }, [locale]);
+  }, [locale, session?.user.id]);
   const sensitive = !!(workspace.rosterSource || workspace.sklandRoster || storageError);
   if (!host) return null;
   return createPortal(<span className="rm-setup-help">

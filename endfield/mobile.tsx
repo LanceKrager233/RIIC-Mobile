@@ -17,7 +17,7 @@ import { SwitchGame } from "./game-switch";
 import { ArchiveNotice } from "./archive-notice";
 import { useCopy } from "./labels";
 import { RosterChanges } from "./roster-state";
-import { useOnline } from "./access";
+import { AccountView, useOnline } from "./access";
 
 const tabs = [
   ["/", "自动排班", "自動排班", "Auto", CalendarDays],
@@ -84,7 +84,7 @@ export function MobileFrame({ children }: { children: ReactNode }) {
       </SidebarInset>
       <WorkspaceLiveActivity />
       <SklandSyncDetails />
-      <AccountDialogHost />
+      <AccountView><AccountDialogHost /></AccountView>
     </RosterDialogProvider></RosterChanges>
   </SidebarProvider></TooltipProvider>;
 }

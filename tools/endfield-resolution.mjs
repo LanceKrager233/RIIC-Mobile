@@ -23,11 +23,20 @@ export function endfieldResolution(client, src) {
     const from = slash(importer);
     if (id === 'riic-mobile-workspace-storage' && from === web + 'state.tsx')
       return { file: mobile + 'workspace-storage.ts' };
+    if (id === '../account' && from === web + 'components/SettingsPage.tsx')
+      return { file: mobile + 'account-controls.ts' };
+    if ((id === './RestoreAccountButton' && from === web + 'components/FacilitySettings.tsx') ||
+        (id === '../state' && from === web + 'components/RestoreAccountButton.tsx'))
+      return { file: mobile + 'restore-account.tsx' };
     if (id === '../skland-client' && (from === web + 'components/SklandPage.tsx' ||
+                                      from === web + 'components/RestoreAccountButton.tsx' ||
                                       from === web + 'components/SklandLoginPanel.tsx'))
       return { file: mobile + 'skland-client.ts' };
     if (id === '../state' && from === web + 'components/SklandPage.tsx')
       return { file: mobile + 'skland-state.tsx' };
+    if (id === './DialogFrame' && (from === web + 'components/SklandPage.tsx' ||
+                                    from === web + 'components/SklandSyncDetails.tsx'))
+      return { file: mobile + 'skland-actions.tsx' };
     if (id === '@riic/endfield-ui' && from === web + 'components/SklandPage.tsx')
       return { file: mobile + 'skland-actions.tsx' };
     if (id === '../state' && (from === roster || from === dialog))

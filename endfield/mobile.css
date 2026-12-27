@@ -116,6 +116,8 @@ html[data-ef-mobile] .ef-dialog-body { padding:12px; max-height:none; min-height
 html[data-ef-mobile] .ef-dialog-footer { background:var(--rm-paper); border-top:1px solid var(--rm-line); padding:9px 12px; gap:8px; }
 html[data-ef-mobile] .ef-dialog-backdrop { background:#0d111a70; backdrop-filter:none; }
 html[data-ef-ime] #rm-ef-nav { display:none; }
+html[data-ef-mobile] .ef-footer-details a { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+html[data-ef-mobile] .ef-footer-details a span { min-width:0; white-space:normal; overflow-wrap:anywhere; }
 html[data-ef-mobile] .ef-site-footer { padding:18px 14px; color:var(--rm-muted); border-top:1px solid var(--rm-line); font-size:12px; }
 @media(max-height:490px) {
   html[data-ef-mobile] .ef-dialog { max-height:calc(100vh - 8px); max-height:calc(100dvh - 8px); }

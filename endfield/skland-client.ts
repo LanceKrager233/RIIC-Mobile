@@ -1,7 +1,11 @@
+import { sklandErrorKey } from "@ef/skland-feedback";
 import { sklandApi as request, SklandRequestError } from "@ef/skland-client";
 
 export { SklandRequestError };
 export const CHECK_WEBSITE_SESSION = "riic:endfield:check-website-session";
+export const SKLAND_DISCOVERY = "riic:endfield:skland-discovery";
+let listOwner: string | undefined;
+export function forgetSklandOwner() { listOwner = undefined; }
 
 // The website and Skland both refresh on foreground. Hold responses (never
 // requests or credentials) until the paired account provider has identified
@@ -34,13 +38,31 @@ export const sklandApi: typeof request = async <T>(action: string, signal: Abort
     const read = action === "accounts" || action === "roles" || action === "sync";
     const limit = read ? AbortSignal.any([signal, AbortSignal.timeout(action === "sync" ? 30000 : 15000)]) : signal;
     const value = await request<T>(action, limit, body);
-    if (foreground) await verifyOwner(signal);
+    if (foreground || signal.aborted) await verifyOwner(signal);
+    if (action === "accounts") {
+      // The server's ownerKey is opaque and differs from a website user ID.
+      // A recovery request can discover a changed cookie without a focus
+      // event. Never show or apply that list under the previous identity.
+      const next = (value as { ownerKey?: unknown } | null)?.ownerKey;
+      if (typeof next !== "string" || !next) throw new Error("Missing account owner");
+      if (listOwner && listOwner !== next) {
+        window.dispatchEvent(new Event(CHECK_WEBSITE_SESSION));
+        throw new DOMException("Session changed", "AbortError");
+      }
+      listOwner = next;
+      window.dispatchEvent(new CustomEvent(SKLAND_DISCOVERY, { detail: null }));
+    }
     return value;
   }
   catch (error) {
     if (!signal.aborted && error instanceof SklandRequestError &&
         error.status === 401 && error.code === "AIC-AUTH-2008") {
       window.dispatchEvent(new Event(CHECK_WEBSITE_SESSION));
+    } else if (action === "accounts" && !signal.aborted &&
+        !(error instanceof DOMException && error.name === "AbortError")) {
+      window.dispatchEvent(new CustomEvent(SKLAND_DISCOVERY, {
+        detail: sklandErrorKey(error, "SklandErrors.unavailable")
+      }));
     }
     throw error;
   }

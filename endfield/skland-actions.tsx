@@ -1,14 +1,29 @@
-import { isValidElement, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentProps, isValidElement, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { LogOut, RefreshCw } from "lucide-react";
 import { Action as SharedAction, type ActionProps } from "@riic/endfield-ui";
 import { useAccount } from "@ef/account";
-import { DialogFrame } from "@ef/components/DialogFrame";
+import { DialogFrame as Frame } from "@ef/components/DialogFrame";
 import { WEBSITE_SESSION_CHANGE_EVENT, WEBSITE_SIGN_OUT_EVENT } from "@ef/state";
+import { useSessionCheck } from "./access";
 import { useRefreshGuard } from "./skland-state";
 import { useCopy } from "./labels";
 
 export { ActionContent, actionClassName, Notice } from "@riic/endfield-ui";
+
+// Account connection and sync details are portalled outside the page.
+// Preserve the underlying form and QR controller, hiding all its content
+// and controls until the shared website identity has been verified.
+export function DialogFrame(props: ComponentProps<typeof Frame>) {
+  const checking = useSessionCheck();
+  const t = useCopy();
+  return <Frame {...props} data-rm-verifying={checking ? "" : undefined}>
+    {checking && <p className="rm-session-wait" role="status">
+      {t("正在核对 RIIC 登录状态…", "正在核對 RIIC 登入狀態…", "Checking your RIIC session…")}
+    </p>}
+    {props.children}
+  </Frame>;
+}
 
 // SklandPage also uses a red action to cancel a running sync. Only the
 // account control has the LogOut icon. The page still owns the request.
@@ -40,7 +55,8 @@ function Disconnect({ onClick, disabled, ...props }: ActionProps) {
   const cancel = useRef<HTMLButtonElement>(null);
   const [review, setReview] = useState<Review>();
   const active = useRef<Review | null>(null);
-  const blocked = disabled || !onClick || !session || pending || failed || !!busy;
+  const verifying = useSessionCheck();
+  const blocked = verifying || disabled || !onClick || !session || pending || failed || !!busy;
   const close = useCallback(() => {
     active.current = null;
     setReview(undefined);
@@ -71,7 +87,7 @@ function Disconnect({ onClick, disabled, ...props }: ActionProps) {
     {review && current && <Dialog.Root open onOpenChange={open => { if (!open) close(); }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="ef-dialog-backdrop" />
-        <DialogFrame className="rm-review rm-skland-disconnect" initialFocus={cancel}
+        <Frame className="rm-review rm-skland-disconnect" initialFocus={cancel}
           finalFocus={() => review.trigger.isConnected && !review.trigger.disabled ? review.trigger : false}
           title={t("退出森空岛账号？", "登出森空島帳號？", "Sign out of Skland?")}
           closeLabel={t("关闭", "關閉", "Close")}
@@ -94,7 +110,7 @@ function Disconnect({ onClick, disabled, ...props }: ActionProps) {
             <button type="button" data-rm-cancel ref={cancel} onClick={close}>{t("取消", "取消", "Cancel")}</button>
           </>}>
           {review.label && <p><strong><bdi>{review.label}</bdi></strong></p>}
-        </DialogFrame>
+        </Frame>
       </Dialog.Portal>
     </Dialog.Root>}
   </>;

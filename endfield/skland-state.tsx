@@ -1,12 +1,15 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { Download } from "lucide-react";
+import { Download, RefreshCw } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { useAccount } from "@ef/account";
 import { downloadJson, useWorkspace as useSharedWorkspace } from "@ef/state";
 import { DialogFrame } from "@ef/components/DialogFrame";
 import { operatorName } from "@ef/i18n/game-data";
 import type { SklandSyncReport } from "@ef/skland-sync-report";
 import type { Workspace } from "@riic/endfield-solver/model.mjs";
+import { sklandFeedbackText, type SklandFeedbackKey } from "@ef/skland-feedback-text";
+import { SKLAND_DISCOVERY } from "./skland-client";
 import { needsReview, vacatedSlots } from "./sync-review";
 import { assignmentCount, portable } from "./backup-data";
 import { useStorageCheck } from "./workspace";
@@ -95,11 +98,39 @@ export function useWorkspace() {
 }
 
 export function SyncDecisions({ children, waiting }: { children: ReactNode; waiting: boolean }) {
-  const { workspace, update, busy, locale, storageError } = useSharedWorkspace();
+  const { workspace, update, busy, locale, storageError, t: translate } = useSharedWorkspace();
   const account = useAccount();
   const verify = useStorageCheck();
   const t = useCopy();
   const [refreshing, setRefreshing] = useState(false);
+  const [failure, setFailure] = useState<SklandFeedbackKey>();
+  const [retrying, setRetrying] = useState(false);
+  useLayoutEffect(() => {
+    // Only replace the first discovery, never an already loaded profile
+    // after a transient foreground failure.
+    let initialized = false;
+    function discovery(event: Event) {
+      const reason = (event as CustomEvent<SklandFeedbackKey | null>).detail;
+      if (!reason) initialized = true;
+      else if (!initialized) setFailure(reason);
+    }
+    window.addEventListener(SKLAND_DISCOVERY, discovery);
+    return () => window.removeEventListener(SKLAND_DISCOVERY, discovery);
+  }, []);
+  useLayoutEffect(() => {
+    if (!waiting) return;
+    // The account/role picker portal is a sibling of the shell. Only hide
+    // selectors owned by this page, leaving unrelated roster filters alone.
+    const popups = new Set<HTMLElement>();
+    for (const name of ["skland-account", "skland-role"]) {
+      const controls = document.getElementById(name)?.getAttribute("aria-controls")?.split(/\s+/) ?? [];
+      for (const id of controls) {
+        const popup = document.getElementById(id)?.closest<HTMLElement>('[data-slot="combobox-content"]');
+        if (popup) { popups.add(popup); popup.setAttribute("data-rm-verifying", ""); }
+      }
+    }
+    return () => { for (const popup of popups) popup.removeAttribute("data-rm-verifying"); };
+  }, [waiting]);
   const reopen = useRef<HTMLButtonElement>(null);
   const [pending, setPending] = useState<Sync>();
   const live = useRef<Sync | undefined>(undefined);
@@ -108,7 +139,9 @@ export function SyncDecisions({ children, waiting }: { children: ReactNode; wait
   function review(next?: Sync) {
     live.current = next;
     setPending(next);
-    show(!!next);
+    // A delayed response may arrive while a drawer or roster confirmation
+    // is open. Leave the review available without stealing its focus.
+    show(!!next && !document.querySelector('[role="dialog"],[role="alertdialog"],dialog[open]'));
   }
   const current = pending && pending.before === workspace;
   const locked = !current || waiting || refreshing || busy || !!storageError || !account.session || account.pending || account.failed || !!account.busy;
@@ -125,17 +158,41 @@ export function SyncDecisions({ children, waiting }: { children: ReactNode; wait
   const count = pending && assignmentCount(pending.before);
   const cleared = pending?.before.manual && !pending.after.manual;
   const lost = pending?.lost;
+  if (failure) return <section className="ef-page rm-access rm-sync-unavailable" data-rm-discovery-error="">
+    <h1>{t("暂时无法读取森空岛账号", "暫時無法讀取森空島帳號", "Could not load Skland accounts")}</h1>
+    <p role="alert">{sklandFeedbackText(failure, translate)}</p>
+    <p>{t("本机名单和排班仍可用。暂时无需重新绑定。", "本機名單與排班仍可使用。暫時無需重新綁定。",
+      "Your local roster and schedules are available. You don’t need to reconnect your account.")}</p>
+    <div className="rm-access-local">
+      <button type="button" aria-busy={retrying || waiting} disabled={retrying || waiting || !!account.busy}
+        onClick={async () => {
+          if (retrying || waiting || account.busy) return;
+          setRetrying(true);
+          try { if (await account.refresh()) setFailure(undefined); }
+          finally { setRetrying(false); }
+        }}>
+        <RefreshCw aria-hidden size={16} />{t("重试读取账号", "重試讀取帳號", "Retry accounts")}
+      </button>
+      <Link to="/">{t("去排班", "前往排班", "Schedule")}</Link>
+    </div>
+  </section>;
   return <Review.Provider value={review}><Refreshing.Provider value={setRefreshing}>
-    {pending && <aside hidden={open} className="rm-skland-local" role="status">
+    {waiting && !open && <p className="rm-session-wait" role="status">
+      {t("正在核对 RIIC 登录状态…", "正在核對 RIIC 登入狀態…", "Checking your RIIC session…")}
+    </p>}
+    {pending && !waiting && <aside hidden={open} className="rm-skland-local" role="status">
       <span>{current ? t("仅查看角色数据，已保留本机排班。", "僅檢視角色資料，已保留本機排班。",
         "Viewing character data only. Local setup kept.") : t("配置已变化，请重新同步。", "設定已變更，請重新同步。", "Setup changed. Sync again.")}</span>
       {current && <button ref={reopen} disabled={waiting || refreshing} onClick={() => show(true)}>{t("核对变更", "核對變更", "Review changes")}</button>}
     </aside>}
-    {children}
+    <div className="rm-session-content" aria-busy={waiting}>
+      {children}
+    </div>
     {pending && report && open && <Dialog.Root open onOpenChange={show}>
       <Dialog.Portal>
         <Dialog.Backdrop forceRender className="ef-dialog-backdrop rm-sync-mask" />
         <DialogFrame className="rm-review rm-sync-review" initialFocus={cancel}
+          data-rm-verifying={waiting ? "" : undefined}
           finalFocus={() => reopen.current ?? false} closeLabel={t("关闭", "關閉", "Close")}
           title={t("更新本机排班配置？", "更新本機排班設定？", "Update local setup?")}
           description={t("已读取森空岛角色数据。保留本机配置仍可查看角色和仓库。",
@@ -147,7 +204,7 @@ export function SyncDecisions({ children, waiting }: { children: ReactNode; wait
             <button type="button" data-rm-import disabled={locked} onClick={apply}>
               {t("应用同步", "套用同步", "Apply sync")}</button>
           </>}>
-          {pending.character && <p className="rm-sync-character"><bdi>{pending.character}</bdi></p>}
+          {!waiting && pending.character && <p className="rm-sync-character"><bdi>{pending.character}</bdi></p>}
           {cleared ? <p className="rm-transfer-warning">{t("应用后将清空手动排班，当前已排 " + count + " 个工位。",
             "套用後將清空手動排班，目前已排 " + count + " 個工位。",
             "Applying clears the manual draft (" + count + (count === 1 ? " staffed slot)." : " staffed slots)."))}</p> :
@@ -173,7 +230,7 @@ export function SyncDecisions({ children, waiting }: { children: ReactNode; wait
               op.before.elite === op.after.elite ? t("技能节点变更", "技能節點變更", "Skill nodes changed") :
                 "E" + op.before.elite + " → E" + op.after.elite}</p>)}
           </details>}
-          {waiting && <p role="status">{t("正在核对 RIIC 登录状态…", "正在核對 RIIC 登入狀態…", "Checking your RIIC session…")}</p>}
+          {waiting && <p className="rm-session-wait" role="status">{t("正在核对 RIIC 登录状态…", "正在核對 RIIC 登入狀態…", "Checking your RIIC session…")}</p>}
           {current && !waiting && <button className="rm-sync-backup" type="button"
             onClick={() => downloadJson("endfield-workspace.json", portable(pending.before))}>
             <Download aria-hidden size={16}/>{t("导出本机配置", "匯出本機設定", "Export local setup")}</button>}

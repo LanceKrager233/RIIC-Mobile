@@ -13,13 +13,7 @@ const { parseArgs } = require("node:util");
 
 const ORIGIN = "https://dj.riic.autos";
 const WORKSPACE = "riic:endfield:workspace:v1", RESULT = "riic:endfield:result:v1";
-const REQUIRED = [
-  "empty-roster", "roster", "auto-worker", "invalid-worker-input", "auto-image", "direct-image", "failed-save-preserves-result", "manual-worker", "manual-image",
-  "persistence", "simulation-worker", "skills", "navigation", "locales",
-  "offline-access", "roster-vacancy", "transfer-export", "transfer-rejection", "transfer-restore",
-  "mobile-history", "offline-switch", "stale-cache", "archive-recovery", "archive-conflict",
-  "offline-isolation"
-];
+const { schedule: REQUIRED } = require("./mobile-cases.cjs");
 const sha256 = data => createHash("sha256").update(data).digest("hex");
 
 function candidate(file) {

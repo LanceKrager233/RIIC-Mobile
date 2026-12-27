@@ -1,11 +1,11 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ArrowRight, CloudOff, LogIn, RefreshCw, UsersRound } from "lucide-react";
 import { requestAccountSignIn } from "@riic/shell/account-sign-in";
 import { useAccount } from "@ef/account";
 import { useWorkspace } from "@ef/state";
 import { useRosterDialog } from "@ef/components/RosterDialog";
-import { CHECK_WEBSITE_SESSION, holdSklandResponses } from "./skland-client";
+import { CHECK_WEBSITE_SESSION, holdSklandResponses, forgetSklandOwner } from "./skland-client";
 import { SyncDecisions } from "./skland-state";
 import { useSessionEpoch } from "./workspace";
 import { useCopy } from "./labels";
@@ -30,10 +30,22 @@ type AccessState = {
   waiting: boolean;
   paused: boolean;
   checking: boolean;
-  resume: () => void;
+  retry: () => void;
   direct: boolean;
 };
 const Guard = createContext<AccessState | null>(null);
+export function useSessionCheck() {
+  const guard = useContext(Guard);
+  if (!guard) throw new Error("Missing session guard");
+  return guard.waiting || guard.checking;
+}
+
+// Settings contain temporary password, reveal and confirmation states.
+// Recreate those local controls on identity changes, never the workspace.
+export function AccountView({ children }: { children: ReactNode }) {
+  const { session } = useAccount();
+  return <Fragment key={session ? "account-" + session.user.id : "guest"}>{children}</Fragment>;
+}
 
 // Keep foreground checks and rejected requests alive across route changes.
 // The matched page still owns the role selection and review dialog.
@@ -43,7 +55,7 @@ export function AccountAccess({ children }: { children: ReactNode }) {
   const t = useCopy();
   const epoch = useSessionEpoch();
   if (!guard) throw new Error("Missing Skland session guard");
-  const { waiting, paused, checking, resume, direct } = guard;
+  const { waiting, paused, direct } = guard;
   // A direct launch already checked the website session. A later visit
   // must not use a stale bootstrap after a cookie change in another page.
   const [entry, setEntry] = useState(() => !session || paused ? "ready" :
@@ -51,12 +63,13 @@ export function AccountAccess({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     if (entry === "foreground" && !waiting) setEntry("ready");
     if (entry !== "refresh") return;
+    if (waiting) { setEntry("foreground"); return; }
     let current = true;
     void refresh().finally(() => { if (current) setEntry("ready"); });
     return () => { current = false; };
   }, [refresh, entry, waiting]);
   if (!session) return <SklandEntry />;
-  if (paused) return <SklandEntry verifying={checking || waiting || !!busy} resume={resume} />;
+  if (paused) return <SklandEntry resume />;
   if (entry !== "ready" || busy) return <p className="ef-page ef-muted" role="status" data-rm-session-check="">
     {t("正在核对 RIIC 登录状态…", "正在核對 RIIC 登入狀態…", "Checking your RIIC session…")}
   </p>;
@@ -64,15 +77,15 @@ export function AccountAccess({ children }: { children: ReactNode }) {
 }
 
 function useForegroundSession() {
-  const { session, busy } = useAccount();
-  const active = useRef<{ owner: typeof session; finish: ReturnType<typeof holdSklandResponses> } | null>(null);
+  const { session, refresh, busy } = useAccount();
+  const active = useRef<{ owner: typeof session; deferred: boolean; finish: ReturnType<typeof holdSklandResponses> } | null>(null);
   const [waiting, setWaiting] = useState(false);
   useLayoutEffect(() => {
     const hold = (event: Event) => {
       if (event.target !== window && event.type === "focus") return;
       if (event.type === "pageshow" && !(event as PageTransitionEvent).persisted) return;
-      if (!session || busy || active.current) return;
-      active.current = { owner: session, finish: holdSklandResponses() };
+      if (!session || active.current) return;
+      active.current = { owner: session, deferred: !!busy, finish: holdSklandResponses() };
       setWaiting(true);
     };
     // Capture before the paired page starts its foreground requests.
@@ -87,11 +100,21 @@ function useForegroundSession() {
     const previous = active.current;
     // The paired account provider parses a fresh object on each successful
     // check. A changed owner remounts the session boundary instead.
-    if (!previous || (session === previous.owner && !busy)) return;
-    previous.finish(!!session && !busy && previous.owner?.user.id === session.user.id);
+    if (!previous) return;
+    // The shared account provider deliberately ignores refresh while a
+    // mutation runs. Coalesce such foreground events into one read after it.
+    if (busy) { previous.deferred = true; return; }
+    if (previous.deferred && session) {
+      previous.deferred = false;
+      previous.owner = session;
+      void refresh();
+      return;
+    }
+    if (session === previous.owner) return;
+    previous.finish(!!session && previous.owner?.user.id === session.user.id);
     active.current = null;
     setWaiting(false);
-  }, [session, busy]);
+  }, [session, busy, refresh]);
   useLayoutEffect(() => () => {
     active.current?.finish(false);
     active.current = null;
@@ -99,11 +122,12 @@ function useForegroundSession() {
   return waiting;
 }
 
-export function SklandGuard({ children }: { children: ReactNode }) {
+export function SessionGuard({ children }: { children: ReactNode }) {
   const { session, refresh, busy } = useAccount();
   const onSkland = useRouterState({ select: state => state.location.pathname === "/skland" });
   const [direct, setDirect] = useState(onSkland);
   useLayoutEffect(() => { if (!onSkland) setDirect(false); }, [onSkland]);
+  useLayoutEffect(() => { forgetSklandOwner(); }, [session?.user.id]);
   const waiting = useForegroundSession();
   const [paused, setPaused] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -124,28 +148,31 @@ export function SklandGuard({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(CHECK_WEBSITE_SESSION, expired);
   }, [paused, refresh, busy]);
   useLayoutEffect(() => { if (!session) setPaused(false); }, [session]);
-  return <Guard.Provider value={{ waiting, paused, checking, direct, resume: () => setPaused(false) }}>
+  async function retry() {
+    if (waiting || busy || checkingNow.current) return;
+    checkingNow.current = true;
+    setChecking(true);
+    try { if (await refresh()) setPaused(false); }
+    finally { checkingNow.current = false; setChecking(false); }
+  }
+  return <Guard.Provider value={{ waiting, paused, checking, direct, retry }}>
     {children}
   </Guard.Provider>;
 }
 
-function SklandEntry({ verifying, resume }: { verifying?: boolean; resume?: () => void }) {
-  const { pending, failed, refresh } = useAccount();
+function SklandEntry({ resume }: { resume?: boolean }) {
+  const { pending, failed, busy: accountBusy } = useAccount();
+  const guard = useContext(Guard);
   const { workspace, ready, busy } = useWorkspace();
   const { openRoster } = useRosterDialog();
   const t = useCopy();
   const online = useOnline();
-  const [retrying, setRetrying] = useState(false);
+  if (!guard) throw new Error("Missing Skland session guard");
   useLayoutEffect(() => {
     // Inventory can be scrolled far below the sign-in prompt on a short screen.
     document.querySelector("[data-app-scroll-area]")?.scrollTo(0, 0);
   }, []);
-  async function retry() {
-    if (retrying || pending || verifying || !online) return;
-    setRetrying(true);
-    try { if (await refresh()) resume?.(); } finally { setRetrying(false); }
-  }
-  const checking = pending || retrying || !!verifying;
+  const checking = pending || guard.checking || guard.waiting || !!accountBusy;
   const count = workspace.operators.length;
   return <section className="ef-page rm-access" data-rm-skland-access="">
     <h1>{t("登录森空岛", "登入森空島", "Sign in to Skland")}</h1>
@@ -169,7 +196,7 @@ function SklandEntry({ verifying, resume }: { verifying?: boolean; resume?: () =
             onClick={event => requestAccountSignIn(event.currentTarget)}>
             <LogIn aria-hidden size={16} />{t("登录 / 注册", "登入 / 註冊", "Sign in / Register")}
           </button>}
-          <button type="button" disabled={checking} aria-busy={checking} onClick={retry}>
+          <button type="button" disabled={checking} aria-busy={checking} onClick={guard.retry}>
             <RefreshCw size={15} aria-hidden />{checking ? t("检查中", "檢查中", "Checking") : t("刷新状态", "重新整理", "Refresh")}
           </button>
         </div>

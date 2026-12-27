@@ -292,6 +292,7 @@ export default function installSchedule(main, area, t, openBackup) {
   function dismissConfirmation() {
     if (!confirmation) return false;
     window.removeEventListener('keydown', escapeConfirmation, true);
+    window.removeEventListener('riic:endfield:cancel-account-restore', dismissConfirmation);
     confirmation.close();
     confirmation.remove();
     confirmation = null;
@@ -349,6 +350,7 @@ export default function installSchedule(main, area, t, openBackup) {
     const host = copy ? document.body : source.closest('.ef-production-dialog');
     host.append(modal);
     confirmation = modal;
+    if (!copy) window.addEventListener('riic:endfield:cancel-account-restore', dismissConfirmation);
     window.addEventListener('keydown', escapeConfirmation, true);
     modal.showModal();
   }

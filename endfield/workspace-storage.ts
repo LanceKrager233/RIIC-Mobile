@@ -13,6 +13,10 @@ export function planArchive(workspace: string) {
   planned = workspace;
   if (queued && queued.workspace !== planned) queued = undefined;
 }
+export function archivePending() {
+  // Cleared archives have no plan and must never be recreated by a switch.
+  return planned !== undefined && planned !== expected;
+}
 export function readArchive() {
   planned = undefined;
   queued = undefined;
@@ -43,7 +47,7 @@ function check(key: string) {
 // changed roster after a debounce. Keep the previous valid pair intact until
 // the new draft is on disk, including if Android kills the page or storage fills.
 function cache(value: string | null) {
-  if (planned !== undefined && planned !== expected) {
+  if (planned !== undefined && archivePending()) {
     queued = { workspace: planned, result: value };
     return;
   }

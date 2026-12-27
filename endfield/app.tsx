@@ -21,7 +21,7 @@ import { parseLocale } from "@riic/contracts/locale";
 import { MobileFrame } from "./mobile";
 import { MobileUpdates } from "./updates";
 import { BackupPage } from "./backup";
-import { AccountAccess, SklandGuard } from "./access";
+import { AccountAccess, AccountView, SessionGuard } from "./access";
 import "@ef/styles.css";
 import "overlayscrollbars/overlayscrollbars.css";
 import "@fontsource/barlow-condensed/latin-500.css";
@@ -55,7 +55,7 @@ async function start() {
   const root = mobileRoot(() =>
     <EndfieldLanguageProvider initialLocale={locale} initialMessages={messages}>
       <MobileWorkspace><AccountProvider initialSession={session}>
-        <SklandGuard><MobileFrame><SkillReader /><Outlet /></MobileFrame></SklandGuard>
+        <SessionGuard><MobileFrame><SkillReader /><Outlet /></MobileFrame></SessionGuard>
       </AccountProvider></MobileWorkspace>
     </EndfieldLanguageProvider>);
   const router = mobileRouter(root);
@@ -108,7 +108,8 @@ function mobileRouter(root: ReturnType<typeof mobileRoot>) {
     // Keep account and sync guards with the matched page. During a transition
     // the location can already be new while the old outlet is still mounted.
     // Removing its provider early would reset the entire root to bootstrap data.
-    const component = path === "/skland" && Page ? () => <AccountAccess><Page /></AccountAccess> : Page;
+    const component = path === "/skland" && Page ? () => <AccountAccess><Page /></AccountAccess> :
+      path === "/settings" && Page ? () => <AccountView><Page /></AccountView> : Page;
     const options = { id: path, path, getParentRoute: () => root, component };
     return page.update(options);
   })]);

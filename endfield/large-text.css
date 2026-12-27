@@ -15,6 +15,28 @@ html[data-ef-text=extra] .ef-schedule-page .ef-manual-hour .ef-field-control { w
 html[data-ef-text] .ef-schedule-page .ef-manual-hour [role=combobox] { text-align:center; padding-inline:2px; }
 html[data-ef-text] .ef-schedule-page .ef-roster-preview { height:auto; }
 html[data-ef-text] .ef-schedule-page .ef-roster-preview > * { gap:8px; }
+html[data-ef-text] .ef-schedule-page .ef-manual-empty {
+  height:var(--result-avatar); min-height:0; line-height:1;
+}
+html[data-ef-text] :is(.ef-roster-grid--compact,.ef-schedule-page,.ef-manual-choice) .ef-operator-portrait {
+  margin-bottom:18px;
+}
+html[data-ef-text] .ef-operator-portrait .ef-operator-skill-stage {
+  top:auto; left:50%; transform:translateX(-50%); bottom:-16px; font-size:10px;
+  line-height:1.05; white-space:nowrap; padding:1px 3px;
+}
+html[data-ef-text] .ef-manual-choice-name { white-space:normal; overflow-wrap:anywhere; line-height:1.35; }
+html[data-ef-text] .ef-manual-choice-state { line-height:1.35; }
+html[data-ef-text] .ef-roster-grid--compact .ef-roster-card>header {
+  grid-template-columns:48px minmax(0,1fr) 44px; gap:8px;
+}
+html[data-ef-text] .ef-roster-grid--compact .ef-roster-card>header .ef-roster-identity {
+  grid-column:2; grid-row:1; display:block;
+}
+html[data-ef-text] .ef-roster-grid--compact .ef-operator-portrait { justify-self:center; }
+html[data-ef-text] .ef-roster-controls .ef-roster-elite-select { width:110px; }
+html[data-ef-text] .ef-roster-grid--skills .ef-ship-skill h4 { flex-wrap:wrap; overflow-wrap:anywhere; }
+html[data-ef-text] .ef-roster-grid--skills .ef-ship-skill { grid-template-columns:36px minmax(0,1fr); }
 html[data-ef-text] .ef-schedule-page .ef-action { height:auto; line-height:1.35; }
 html[data-ef-text] .ef-schedule-page .ef-result-toolbar > button { max-width:none; }
 html[data-ef-text] .rm-filter-bar { align-items:stretch; }
@@ -53,9 +75,40 @@ html[data-ef-text] .ef-dialog-header .ef-dialog-title { flex-shrink:1; min-width
     font-size:12px; color:var(--rm-muted); line-height:1.35;
   }
   html[data-ef-text] .ef-manual-hour .ef-field-control { margin-left:auto; }
-  html[data-ef-text] .ef-manual-page .ef-facility-tile > header { display:flex; }
+  html[data-ef-mobile][data-ef-text] .ef-manual-page .ef-facility-tile > header { display:flex; }
   html[data-ef-text] .ef-schedule-page .ef-facility-shifts { grid-template-columns:minmax(0,1fr); }
-  html[data-ef-text] .ef-schedule-page .ef-facility-crew { flex-wrap:wrap; }
+  html[data-ef-text] .ef-production-dialog [data-facility-settings] { grid-template-columns:minmax(0,1fr); }
+  html[data-ef-text] .ef-production-dialog [data-facility-settings] .ef-field { overflow-wrap:anywhere; }
+  html[data-ef-text] .ef-production-dialog .ef-production-settings .ef-form-grid .ef-field {
+    grid-template-columns:minmax(0,1fr); gap:4px;
+  }
+  html[data-ef-text] .ef-settings-grid > div { grid-template-columns:minmax(0,1fr); }
+  html[data-ef-text] .ef-settings-grid :is(.ef-section,.ef-settings-fields,.ef-settings-fields > div) {
+    min-width:0; max-width:100%;
+  }
+  html[data-ef-text] .ef-settings-grid .ef-settings-fields { grid-template-columns:minmax(0,1fr); }
+  html[data-ef-text] .ef-settings-grid .ef-settings-fields .ef-action {
+    max-width:100%; height:auto;
+  }
+  html[data-ef-text] .ef-settings-grid .ef-action :is(.ef-action-inner,.ef-action-track,.ef-action-label) {
+    min-width:0; white-space:normal; overflow-wrap:anywhere;
+  }
+  html[data-ef-text=extra] .rm-switch .ef-dialog-footer { display:grid; grid-template-columns:minmax(0,1fr); }
+  html[data-ef-text=extra] .rm-switch .ef-dialog-header .ef-dialog-title { font-size:14px; }
+  html[data-ef-text=extra] .rm-switch .ef-dialog-title-mark { display:none; }
+  html[data-ef-text] .ef-settings-row > [data-slot=input-group] { width:100%; }
+  html[data-ef-text] .ef-settings-row .ef-language { min-width:0; }
+  html[data-ef-text] .ef-settings-row .ef-language button { min-width:0; overflow-wrap:anywhere; }
+  html[data-ef-text=extra] .ef-settings-row .ef-language { grid-template-columns:1fr; }
+  html[data-ef-text] .ef-schedule-page .ef-facility-output { line-height:1.45; }
+}
+@media (max-width:410px) {
+  html[data-ef-text=extra]:lang(en) .rm-filter-bar .ef-roster-top-actions { grid-template-columns:1fr 1fr; }
+  html[data-ef-text=extra]:lang(en) .rm-filter-bar .ef-roster-upgrade-trigger { grid-column:1/-1; }
+  html[data-ef-text=extra]:lang(en) .ef-manual-page > [data-slot=tabs] [role=tab] {
+    font-size:11px; hyphens:auto;
+  }
+  html[data-ef-text=extra]:lang(en) .ef-schedule-page .ef-title > .ef-actions { grid-template-columns:minmax(0,1fr); }
 }
 @media (max-width:370px) {
   html[data-ef-text=extra]:lang(en) #rm-ef-nav em::before { font-size:10px; }
