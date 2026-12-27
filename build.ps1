@@ -60,7 +60,7 @@ if ($RequiredNativeCode -eq 0) {
 } elseif ($RequiredNativeCode -lt 9 -or $RequiredNativeCode -gt $versionCode) {
     throw "RequiredNativeCode must be 0 or an Android versionCode from 9 through $versionCode."
 }
-if ($RequiredNativeCode -lt 27) { throw "Device network, cache and update actions require native code 27 or newer." }
+if ($RequiredNativeCode -lt 28) { throw "Endfield navigation requires native code 28 or newer." }
 if ($SyncIcons -or $WebRoot) {
     $syncArgs = @("$PSScriptRoot\tools\sync-icons.cjs")
     if ($WebRoot) { $syncArgs += @("--web-root", $WebRoot) }
