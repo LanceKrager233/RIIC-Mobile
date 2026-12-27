@@ -220,8 +220,18 @@ async function exercise(browser, files, run) {
     assert.equal(await stored(RESULT), null);
     assert.equal(workers.length, 0);
   });
-  await run("roster", async () => {
+  const editor = page.getByRole("dialog", { name: "我的干员" });
+  await run("empty-roster-export", async () => {
+    const before = await stored(WORKSPACE);
     await button("编辑名单").click();
+    const save = editor.locator(".ef-dialog-footer button.ef-action--dark");
+    await save.waitFor({ state: "attached" });
+    assert((await save.textContent()).includes("导出名单"));
+    assert(await save.isDisabled(), "Do not offer a roster file that cannot be imported");
+    assert(await button("完成").isEnabled());
+    assert.deepEqual(await stored(WORKSPACE), before);
+  });
+  await run("roster", async () => {
     await button("全精4 · 技能全解锁").click();
     await page.getByRole("menuitem", { name: /补齐全部干员并升级/ }).click();
     await button("完成").click();
@@ -230,6 +240,17 @@ async function exercise(browser, files, run) {
     assert(roster.every(op => op.name && op.elite === 4));
     assert.equal(new Set(roster.map(op => op.name)).size, roster.length);
     return { operators: roster.length };
+  });
+  await run("roster-download", async () => {
+    const before = await stored(WORKSPACE);
+    await button("编辑名单").click();
+    const [file] = await Promise.all([page.waitForEvent("download"), button("导出名单").click()]);
+    assert.equal(file.suggestedFilename(), "endfield-roster.json");
+    assert.deepEqual(JSON.parse(fs.readFileSync(await file.path(), "utf8")), { operators: roster });
+    await button("完成").click();
+    await editor.waitFor({ state: "hidden" });
+    assert.deepEqual(await stored(WORKSPACE), before);
+    return { exported: roster.length };
   });
   await run("auto-worker", async () => {
     solverUrl = await workerAction("solver", () => button("生成排班").click());
@@ -376,6 +397,57 @@ async function exercise(browser, files, run) {
     assert.equal(new URL(page.url()).searchParams.get("view"), "simulation");
     assert.deepEqual(await stored(WORKSPACE), draft);
     return { worker: path.basename(url), hours: 24 };
+  });
+  const replay = page.locator(".rm-replay-bar");
+  const showTime = async value => {
+    await page.waitForFunction(when =>
+      document.querySelector(".rm-replay-bar output")?.textContent.endsWith(" " + when + " / 24h") &&
+      document.querySelector("#showResultBtn:enabled") !== null, value);
+  };
+  const simulations = () => workers.filter(url => url.includes("/simulation.worker-")).length;
+  await run("replay-controls", async () => {
+    await showTime("24h");
+    assert(await button("跳到结束").isDisabled());
+    await button("后退一小时").click();
+    await showTime("23h");
+    await button("跳到开始").click();
+    await showTime("0s");
+    assert(await button("后退一小时").isDisabled());
+    await button("前进一小时").click();
+    await showTime("1h");
+    await button("跳到结束").click();
+    await showTime("24h");
+    await button("后退一小时").click();
+    await showTime("23h");
+    assert.equal(simulations(), 1, "Seeking must reuse the original worker");
+    assert.deepEqual(await stored(WORKSPACE), draft);
+    return { jumps: 5 };
+  });
+  await run("replay-resume", async () => {
+    await go("/skills");
+    await page.locator(".ef-roster-grid--skills article").first().waitFor();
+    await go("/manual");
+    await page.getByRole("tab", { name: "模拟回放" }).click();
+    const resume = button("继续回放 · 23h");
+    await resume.waitFor();
+    assert.equal(simulations(), 1, "Navigation must not restart the worker");
+    assert.equal(await replay.count(), 0);
+    await workerAction("simulation", () => resume.click());
+    await showTime("23h");
+    assert.equal(simulations(), 2);
+    assert.deepEqual(await stored(WORKSPACE), draft);
+    return { restored: "23h", worker_started_by_user: true };
+  });
+  await run("replay-reset", async () => {
+    await button("重置模拟").click();
+    await replay.waitFor({ state: "hidden" });
+    await page.getByRole("tab", { name: "编辑排班" }).click();
+    await page.locator("[data-manual-slot]").first().waitFor();
+    await page.getByRole("tab", { name: "模拟回放" }).click();
+    await page.waitForSelector("#showResultBtn:enabled");
+    assert.equal(await button("展示模拟结果").count(), 1);
+    assert.equal(simulations(), 2);
+    assert.deepEqual(await stored(WORKSPACE), draft);
   });
   await run("skills", async () => {
     await go("/skills");

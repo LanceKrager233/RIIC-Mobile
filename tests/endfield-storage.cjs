@@ -40,7 +40,7 @@ async function fillStorage(page) {
 
 // Observe the actual header tap before React handles it. Replacing data here
 // exercises the final write guard before another window's storage event arrives.
-function armProbe({ switching, conflict, removed, quota, key, cache, original, incoming, other }) {
+function armProbe({ switching, returning, conflict, removed, quota, key, cache, original, incoming, other }) {
   function probe() {
     const pending = document.querySelector(".rm-import-result strong")?.textContent.includes("正在保存");
     if (!pending || localStorage.getItem(key) !== original) throw new Error("Missed pending save");
@@ -77,13 +77,17 @@ function armProbe({ switching, conflict, removed, quota, key, cache, original, i
       }
     };
     window.addEventListener("riic:endfield:storage-conflict", changed);
-    Object.defineProperty(document, "hidden", { value: true, configurable: true });
     try {
-      document.dispatchEvent(new Event("visibilitychange"));
+      if (returning) {
+        if (window[Symbol.for("riic.endfield.ui")].back() !== "unsaved") throw new Error("Back lost the pending draft");
+      } else {
+        Object.defineProperty(document, "hidden", { value: true, configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
       if (blocked !== (conflict || removed) || full !== quota) throw new Error("Missing synchronous storage guard");
       record();
     } finally {
-      delete document.hidden;
+      if (!returning) delete document.hidden;
       window.removeEventListener("riic:endfield:storage-conflict", changed);
       if (quota) Storage.prototype.setItem = set;
     }
@@ -117,9 +121,37 @@ async function clearWhileHidden(page) {
   assert.equal(await page.evaluate(key => localStorage.getItem(key), unrelated), "keep");
 }
 
+// Use the same bridge as MainActivity. Only a verified same-document history
+// entry may bypass the native prompt. The prompt itself needs a device test.
+const back = page => page.evaluate(() => window[Symbol.for("riic.endfield.ui")].back());
+const backToGame = page => page.evaluate(() => window[Symbol.for("riic.endfield.ui")].back(true));
+
+async function checkDraftBack(page, conflict) {
+  if (!conflict) {
+    await page.locator('#rm-ef-head a[href^="https://riic.autos/"]').tap();
+    const dialog = page.locator(".rm-switch");
+    await dialog.waitFor();
+    assert.match(await dialog.innerText(), /未保存/);
+    assert.equal(await back(page), true, "Close the dialog before considering an exit");
+    await dialog.waitFor({ state: "hidden" });
+  }
+  assert.equal(await back(page), "unsaved", "Leaving would discard the in-memory draft");
+  assert.equal(await backToGame(page), "unsaved", "Game identity alone cannot prove document continuity");
+  if (!conflict) {
+    await page.locator('.rm-backup a[href="/settings"]').tap();
+    await page.locator("[data-endfield-settings]").waitFor();
+    assert.equal(await page.evaluate(() => navigation.entries()[navigation.currentEntry.index - 1]?.sameDocument), true);
+    assert.equal(await backToGame(page), false, "A same-document return preserves the draft");
+    assert.equal(await back(page), "unsaved", "Leaving this document still needs confirmation");
+    await page.goBack();
+    await page.locator(".rm-transfer").waitFor();
+  }
+}
+
 async function exercise(browser, input, model, id) {
   const switching = id.startsWith("switch-"), quota = id.includes("quota"), conflict = id.endsWith("conflict");
   const clear = id === "clear-while-hidden", removed = id === "visibility-removed";
+  const returning = id === "back-quota" || id === "back-conflict";
   const setup = count => {
     const operators = model.catalog.slice(0, count).map(({ name }) => ({ name, elite: 4 }));
     const value = { version: 1, operators, options: model.DEFAULT_OPTIONS, manual: model.manualTemplate(model.DEFAULT_OPTIONS) };
@@ -156,13 +188,20 @@ async function exercise(browser, input, model, id) {
     page.on("pageerror", () => failures++);
     const q = css => page.locator(css);
     const read = (key = WORKSPACE) => page.evaluate(k => localStorage.getItem(k), key);
+    // A full page load and a later in-app tap both lead to Endfield settings.
+    // Only the latter shares this document and its in-memory draft.
+    if (id === "back-quota") {
+      await page.goto(ORIGIN + "/settings");
+      await q("[data-endfield-settings]").waitFor();
+    }
     await page.goto(ORIGIN + (clear ? "/settings" : "/backup"));
     await q('body[data-app-hydrated="true"] #rm-ef-nav').waitFor();
     assert.equal(await read(), original);
+    if (returning) assert.equal(await back(page), false, "A saved setup must not block Back");
     if (clear) {
       await clearWhileHidden(page);
     } else {
-      const probe = { switching, conflict, removed, quota, key: WORKSPACE, cache: RESULT, original, incoming, other };
+      const probe = { switching, returning, conflict, removed, quota, key: WORKSPACE, cache: RESULT, original, incoming, other };
       if (quota) await fillStorage(page);
       if (switching) await page.evaluate(armProbe, probe);
       await q('.rm-transfer input[type="file"]').setInputFiles({
@@ -189,6 +228,10 @@ async function exercise(browser, input, model, id) {
       if (quota || conflict || removed) {
         if (quota) await q(".rm-import-result strong").filter({ hasText: "当前页面生效" }).waitFor();
         const exportButton = quota ? q(".rm-transfer-list button").first() : q("#rm-ef-conflict button").first();
+        if (returning) {
+          await exportButton.waitFor();
+          await checkDraftBack(page, conflict);
+        }
         const [file] = await Promise.all([page.waitForEvent("download"), exportButton.click()]);
         assert.equal(file.suggestedFilename(), "endfield-workspace.json");
         assert.deepEqual(JSON.parse(fs.readFileSync(await file.path(), "utf8")), JSON.parse(incoming));

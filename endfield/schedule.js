@@ -199,6 +199,35 @@ export default function installSchedule(main, area, t, openBackup) {
   const replayMenu = sectionMenu(t('前往', '前往', 'Go to'), t('定位回放内容', '定位回放內容', 'Jump to replay section'));
   const reportMenu = sectionMenu(t('设施', '設施', 'Rooms'), t('定位报告设施', '定位報告設施', 'Jump to report section'));
 
+  // Keep the full translated tab names for accessibility. At large text
+  // sizes only the replay view needs shorter captions beside its menu.
+  let replayTabs;
+  function replayLabels(tabs) {
+    if (replayTabs?.root === tabs) return;
+    if (replayTabs) {
+      replayTabs.root.removeAttribute('data-rm-replay-tabs');
+      for (const button of replayTabs.buttons) {
+        button.removeAttribute('data-rm-short');
+        if (replayTabs.named.has(button)) button.removeAttribute('aria-label');
+      }
+      replayTabs = null;
+    }
+    if (!tabs) return;
+    const buttons = Array.from(page.querySelectorAll(tabSelector + ' [role=tab]'));
+    if (buttons.length !== 2) return;
+    const named = new Set();
+    const labels = [t('编辑', '編輯', 'Edit'), t('回放', '回放', 'Replay')];
+    buttons.forEach((button, index) => {
+      button.setAttribute('data-rm-short', labels[index]);
+      if (!button.hasAttribute('aria-label')) {
+        button.setAttribute('aria-label', button.textContent.trim());
+        named.add(button);
+      }
+    });
+    tabs.setAttribute('data-rm-replay-tabs', '');
+    replayTabs = { root: tabs, buttons, named };
+  }
+
   function visitReplay(node) {
     cancelRestore();
     const detail = node.matches('details');
@@ -218,13 +247,14 @@ export default function installSchedule(main, area, t, openBackup) {
 
   function syncReplay(tabs) {
     const panel = simulation && page.querySelector('#manual-simulation');
+    replayLabels(panel ? tabs : undefined);
     if (!panel || !tabs) return replayMenu(null);
     const items = [{
       key: 'controls', label: t('回放控制', '回放控制', 'Playback controls'), go: () => visitReplay(panel)
     }];
     const charts = panel.querySelector('#moodCharts');
     if (charts) items.push({
-      key: 'charts', label: t('心情与产率', '心情與產率', 'Morale and rates'), go: () => visitReplay(charts)
+      key: 'charts', label: t('心情与产率', '心情與產率', 'Morale and rates'), go: () => visitReplay(charts.closest('.rm-ef-replay') ?? charts)
     });
     for (const detail of panel.querySelectorAll(':scope > details.ef-step-report')) {
       const label = detail.querySelector('summary')?.textContent.trim();
@@ -476,6 +506,15 @@ export default function installSchedule(main, area, t, openBackup) {
     if (area.clientWidth !== lastWidth) {
       lastWidth = area.clientWidth;
       queueRefresh();
+      // A facility or product selected in landscape may be off the right
+      // edge in portrait. Reveal it horizontally without moving the page.
+      if (simulation) for (const active of page.querySelectorAll('#moodCharts [role=tab][aria-selected=true]')) {
+        const row = active.closest('[role=tablist]');
+        if (!row || row.scrollWidth <= row.clientWidth) continue;
+        const tab = active.getBoundingClientRect(), bounds = row.getBoundingClientRect();
+        if (tab.right > bounds.right) row.scrollLeft += tab.right - bounds.right + 2;
+        else if (tab.left < bounds.left) row.scrollLeft += tab.left - bounds.left - 2;
+      }
       if (board?.isConnected && savedPosition?.key) restore(savedPosition);
     } else if (typing()) showInput();
   };
@@ -521,6 +560,7 @@ export default function installSchedule(main, area, t, openBackup) {
       trigger.removeAttribute('aria-label');
     }
     caution.remove();
+    replayLabels();
     replayMenu(null);
     reportMenu(null);
     document.querySelector('[data-rm-report-room]')?.removeAttribute('data-rm-report-room');

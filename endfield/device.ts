@@ -14,7 +14,19 @@ function dismiss(node: HTMLElement) {
   const target = active instanceof HTMLElement && node.contains(active) ? active : node;
   target.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", code:"Escape", bubbles:true, cancelable:true}));
 }
-export function bindDevice(closeDetail: () => boolean) {
+// A previous Endfield URL can still be a different document after a reload.
+// Only skip the exit check when the WebView confirms an in-page transition.
+function backStaysInDocument() {
+  const nav = (window as Window & { navigation?: {
+    currentEntry?: { index: number };
+    entries(): { index: number; sameDocument: boolean }[];
+  } }).navigation;
+  const index = nav?.currentEntry?.index;
+  return !!nav && index !== undefined && index > 0 &&
+    nav.entries().some(item => item.index === index - 1 && item.sameDocument);
+}
+
+export function bindDevice(closeDetail: () => boolean, hasUnsaved: () => boolean) {
   const root = document.documentElement;
   const device = {
     updates: connectUpdates,
@@ -26,7 +38,7 @@ export function bindDevice(closeDetail: () => boolean) {
         requestAnimationFrame(() => { if (document.activeElement === field) field.scrollIntoView({block:"nearest"}); });
       }
     },
-    back() {
+    back(previousIsEndfield = false) {
       const modal = lastVisible('dialog[open]') ?? lastVisible('[role="dialog"],[role="alertdialog"]');
       const cancel = modal?.querySelector<HTMLButtonElement>('[data-rm-cancel]');
       // Reviews own Back even if a picker from the previous layer is still
@@ -46,7 +58,8 @@ export function bindDevice(closeDetail: () => boolean) {
         return true;
       }
       if (closeDetail()) return true;
-      return false;
+      if (previousIsEndfield && backStaysInDocument()) return false;
+      return hasUnsaved() ? "unsaved" : false;
     }
   };
   Object.defineProperty(window, key, { value:device, configurable:true });

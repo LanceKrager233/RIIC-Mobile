@@ -100,4 +100,8 @@
     <string name="change_game">Switch game</string>
     <string name="loading_endfield">Opening Endfield…</string>
     <string name="failed_endfield">Could not open Endfield. Retry or check Android System WebView.</string>
+    <string name="exit_draft_title">Unsaved changes</string>
+    <string name="exit_draft_detail">Leaving may lose recent changes to your roster or schedule. Stay to export your draft or save your setup in Backup and import.</string>
+    <string name="exit_draft_stay">Stay</string>
+    <string name="exit_draft_leave">Leave anyway</string>
 </resources>

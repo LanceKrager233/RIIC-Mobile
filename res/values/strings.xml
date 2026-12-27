@@ -100,4 +100,8 @@
     <string name="change_game">切换游戏</string>
     <string name="loading_endfield">正在打开终末地…</string>
     <string name="failed_endfield">终末地工作台未能加载。请重试或检查系统 WebView。</string>
+    <string name="exit_draft_title">还有未保存的修改</string>
+    <string name="exit_draft_detail">离开后可能丢失刚编辑的名单或排班。建议先留在当前页面，导出草稿或在「备份与导入」保存配置。</string>
+    <string name="exit_draft_stay">留在此页</string>
+    <string name="exit_draft_leave">仍要离开</string>
 </resources>

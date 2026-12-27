@@ -16,6 +16,9 @@ import { Drawer } from "./drawer";
 import { SwitchGame } from "./game-switch";
 import { ArchiveNotice } from "./archive-notice";
 import { useCopy } from "./labels";
+import { useStorageCheck } from "./workspace";
+import { archivePending } from "./workspace-storage";
+import { ReplayMemory } from "./replay-memory";
 import { RosterChanges } from "./roster-state";
 import { AccountView, useOnline } from "./access";
 
@@ -34,7 +37,18 @@ function Connection({ showMark }: { showMark: boolean }) {
 }
 
 export function MobileFrame({ children }: { children: ReactNode }) {
-  const { locale, ready, workspace, t } = useWorkspace();
+  const { locale, ready, workspace, storageError, repairStorage, t } = useWorkspace();
+  const current = useStorageCheck();
+  const exitCheck = useRef<() => boolean>(() => false);
+  useLayoutEffect(() => {
+    exitCheck.current = () => {
+      if (!ready || !archivePending()) return false;
+      // Flush an ordinary debounced edit via the same owner as SwitchGame.
+      // Failed or conflicted writes must leave the active draft exportable.
+      if (!storageError && current()) repairStorage();
+      return archivePending();
+    };
+  }, [ready, current, storageError, repairStorage]);
   const path = useRouterState({ select: state => state.location.pathname });
   const router = useRouter();
   const main = useRef<HTMLElement>(null);
@@ -56,7 +70,7 @@ export function MobileFrame({ children }: { children: ReactNode }) {
     if (!main.current || !area.current) return;
     const translate = (cn: string, tw: string, en: string) => [cn,tw,en][lang - 1];
     const controls = schedule.current = installSchedule(main.current, area.current, translate, () => router.navigate({ to: "/backup" }));
-    const unbind = bindDevice(() => controls.back());
+    const unbind = bindDevice(() => controls.back(), () => exitCheck.current());
     return () => { unbind(); controls.destroy(); schedule.current = null; };
   }, [lang, router]);
   useLayoutEffect(() => { schedule.current?.refresh(); }, [path, ready, workspace.operators.length]);
@@ -69,7 +83,7 @@ export function MobileFrame({ children }: { children: ReactNode }) {
           <SwitchGame><ArrowLeftRight size={16} aria-hidden />{lang === 3 ? "Arknights" : "明日方舟"}</SwitchGame>
         </div>
         <div data-app-scroll-area="endfield" data-scroll-restoration-id="endfield-page" ref={area}>
-          <div className="ef-page-content" data-app-content><ArchiveNotice path={path} />{children}</div>
+          <div className="ef-page-content" data-app-content><ArchiveNotice path={path} /><ReplayMemory>{children}</ReplayMemory></div>
           {["/settings", "/docs", "/changelog"].includes(path) && <SiteFooter />}
         </div>
         <nav id="rm-ef-nav" aria-label={game}>

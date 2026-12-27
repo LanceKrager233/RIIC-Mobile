@@ -35,12 +35,20 @@ export function endfieldResolution(client, src) {
     if (id === '../state' && from === web + 'components/SklandPage.tsx')
       return { file: mobile + 'skland-state.tsx' };
     if (id === './DialogFrame' && (from === web + 'components/SklandPage.tsx' ||
+                                    from === web + 'components/SklandLoginPanel.tsx' ||
                                     from === web + 'components/SklandSyncDetails.tsx'))
       return { file: mobile + 'skland-actions.tsx' };
     if (id === '@riic/endfield-ui' && from === web + 'components/SklandPage.tsx')
       return { file: mobile + 'skland-actions.tsx' };
-    if (id === '../state' && (from === roster || from === dialog))
+    if ((id === '../state' && (from === roster || from === dialog)) ||
+        (id === '@riic/endfield-ui' && from === dialog))
       return { file: mobile + 'roster-state.tsx' };
+    if (from === web + 'components/MoodSimulationPanel.tsx' &&
+        (id === '../mood-simulation/charts' || id === './StepPanels'))
+      return { file: mobile + 'replay.tsx' };
+    if (from === web + 'components/MoodSimulationPanel.tsx' &&
+        (id === '../mood-simulation/use-simulation' || id === '@riic/endfield-ui'))
+      return { file: mobile + 'replay-progress.tsx' };
     if (id === './SkillFilters' && from === roster)
       return { file: mobile + 'filters.tsx' };
     // Use the exact verified result being shown. Manual evaluation and the

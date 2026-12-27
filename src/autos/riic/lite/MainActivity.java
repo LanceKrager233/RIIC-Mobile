@@ -57,7 +57,8 @@ public final class MainActivity extends Activity {
     private boolean coverDark, pageDark;
     private ProgressBar progress;
     private TextView percentage;
-    private AlertDialog connectionHelp;
+    private AlertDialog connectionHelp, unsavedDraft;
+    private boolean checkingEndfieldBack;
     private WebView guide;
     private Documents files;
     private MobileUpdates updates;
@@ -512,7 +513,8 @@ public final class MainActivity extends Activity {
 
     boolean canPresentUpdate() {
         return !choosingGame && (pageReady || failed) && guide == null &&
-                connectionHelp == null && !isDestroyed();
+                connectionHelp == null && unsavedDraft == null && !checkingEndfieldBack &&
+                !isDestroyed() && !isFinishing();
     }
 
     boolean onEndfield() {
@@ -1001,6 +1003,46 @@ public final class MainActivity extends Activity {
         cover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
     }
 
+    // Back may close a local layer, traverse a SPA entry, switch games or
+    // finish this activity. Loading another document can lose an unsaved draft.
+    private void backFromEndfield() {
+        if (checkingEndfieldBack || unsavedDraft != null) return;
+        final String url = web.getUrl();
+        final int page = navigation;
+        WebBackForwardList history = web.copyBackForwardList();
+        int index = history.getCurrentIndex();
+        WebHistoryItem prior = index > 0 ? history.getItemAtIndex(index - 1) : null;
+        boolean local = prior != null && endfield(prior.getUrl());
+        checkingEndfieldBack = true;
+        web.evaluateJavascript(ENDFIELD + "?.back?.(" + local + ")", handled -> {
+            checkingEndfieldBack = false;
+            if (!sameEndfieldPage(page, url) || "true".equals(handled)) return;
+            if ("\"unsaved\"".equals(handled)) {
+                unsavedDraft = newPrompt().setTitle(R.string.exit_draft_title)
+                        .setMessage(R.string.exit_draft_detail)
+                        .setNegativeButton(R.string.exit_draft_stay, null)
+                        .setPositiveButton(R.string.exit_draft_leave, (dialog, which) -> {
+                            if (sameEndfieldPage(page, url)) leavePage();
+                        })
+                        .setOnDismissListener(dialog -> {
+                            if (unsavedDraft == dialog) unsavedDraft = null;
+                        }).show();
+                return;
+            }
+            leavePage();
+        });
+    }
+
+    private boolean sameEndfieldPage(int page, String url) {
+        return page == navigation && !isDestroyed() && !isFinishing() && !failed &&
+                web != null && url != null && url.equals(web.getUrl()) && endfield(url);
+    }
+
+    private void leavePage() {
+        if (web.canGoBack()) web.goBack();
+        else finish();
+    }
+
     private void goBack() {
         if (guide != null) {
             WebView viewer = guide;
@@ -1012,12 +1054,7 @@ public final class MainActivity extends Activity {
         if (choosingGame) { finish(); return; }
         if (returnFromFailedSwitch()) return;
         if (web != null && !failed && endfield(web.getUrl())) {
-            int page = navigation;
-            web.evaluateJavascript(ENDFIELD + "?.back?.()", handled -> {
-                if (page != navigation || isDestroyed() || isFinishing() || "true".equals(handled)) return;
-                if (web.canGoBack()) web.goBack();
-                else finish();
-            });
+            backFromEndfield();
             return;
         }
         if (web == null || failed || !trusted(web.getUrl())) { finish(); return; }
@@ -1025,8 +1062,7 @@ public final class MainActivity extends Activity {
         int page = navigation;
         web.evaluateJavascript(MOBILE + "?.back()", handled -> {
             if (page != navigation || isDestroyed() || isFinishing() || "true".equals(handled)) return;
-            if (web.canGoBack()) web.goBack();
-            else finish();
+            leavePage();
         });
     }
 
@@ -1092,6 +1128,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         closeGuide();
         if (connectionHelp != null) connectionHelp.dismiss();
+        if (unsavedDraft != null) unsavedDraft.dismiss();
         cover.removeCallbacks(reconnect);
         device.close();
         usage.close();

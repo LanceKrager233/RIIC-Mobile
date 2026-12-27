@@ -4,6 +4,7 @@ import { downloadJson, useWorkspace, WorkspaceProvider, WEBSITE_SESSION_CHANGE_E
 import { portable, type Portable } from "./backup-data";
 import { useCopy } from "./labels";
 import { checkArchive } from "./archive-check";
+import { bindDevice } from "./device";
 import { Recovery } from "./recovery";
 import { archiveIsCurrent, archivePending, planArchive, readArchive, STORAGE_CONFLICT } from "./workspace-storage";
 
@@ -83,6 +84,11 @@ export function MobileWorkspace({ children }: { children: ReactNode }) {
     document.documentElement.dataset.efMobile = "recovery";
     document.body.dataset.appHydrated = "true";
   }, [initial, previous]);
+  // Conflict handling unmounts the workbench. Keep the draft guard alive
+  // while its only remaining copy is on the recovery screen.
+  useLayoutEffect(() => {
+    if (previous) return bindDevice(() => false, () => true);
+  }, [previous]);
   if (!initial || previous === null) return <main id="rm-ef-conflict" className="rm-ef-error rm-conflict">
     <h1>{t("无法确认本机存档", "無法確認本機存檔", "Could not verify local data")}</h1>
     <p role="alert">{t("存档无法读取或已在其他窗口更改。已暂停加载和保存，请关闭其他窗口，检查存储权限后重试。",

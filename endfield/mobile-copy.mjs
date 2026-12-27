@@ -1,6 +1,29 @@
 // Mobile-only overrides in zh-CN, zh-TW and en order. Website catalogs stay shared.
 export const mobileCopy = {
+  "Game.mixedLayout": ["1干员1武器", "1幹員1武器", "1 op / 1 wpn"],
+  "Game.operatorLayout": ["2干员", "2幹員", "2 op EXP"],
+  "Game.weaponLayout": ["2武器", "2武器", "2 wpn EXP"],
   "AppShell.openSidebar": ["打开菜单", "開啟選單", "Open menu"],
+  "MoodSimulationPanel.assignOperatorsThenChooseShowResults": [
+    "安排干员后，点上方播放按钮查看曲线。中途离开可在本次使用中继续回放，重置后从头计算。",
+    "安排幹員後，點選上方播放按鈕檢視曲線。中途離開可在本次使用中繼續回放，重設後從頭計算。",
+    "Assign operators, then tap Play to see the charts. You can resume a replay during this session. Reset clears your place."
+  ],
+  "MoodSimulationPanel.simulationFailed": [
+    "模拟未能完成，请点上方播放按钮重试。",
+    "模擬未能完成，請點選上方播放按鈕重試。",
+    "Simulation failed. Tap Play to try again."
+  ],
+  "charts.theHorizontalAxisShowsElapsedHoursProductionIsA": [
+    "横轴为已过小时数。产率按基础产率的百分比显示，中枢显示恢复加成。图下的积分和均值按模拟全程计算。",
+    "橫軸為已過小時數。產率按基礎產率的百分比顯示，中樞顯示恢復加成。圖下的積分和均值按模擬全程計算。",
+    "The horizontal axis shows elapsed hours. Rates are percentages of base production. The center shows the recovery bonus. Chart integrals and averages cover the full simulation."
+  ],
+  "charts.theDashedLineMarksTheInspectedMomentClickA": [
+    "点按图表跳转。虚线对应时间栏的回放时刻，浮窗显示附近采样点的时间和数值。",
+    "點選圖表跳轉。虛線對應時間列的回放時刻，浮窗顯示附近取樣點的時間和數值。",
+    "Tap a chart to jump in time. The dashed line marks the time on the replay bar. The tooltip shows elapsed time and values at a nearby sample."
+  ],
   "Docs.useEditRosterToFilterAndSelectYourOperators": [
     "在「自动排班」点「编辑名单」，筛选并勾选已有干员，再核对精英化阶段和技能。新勾选的干员默认为精英化 0。已有终末地名单时，可从左上角菜单进入「备份与导入」，选择 JSON 文件并预览变更。离线排班无需登录。",
     "在「自動排班」點選「編輯名單」，篩選並勾選已有幹員，再核對精英化階段與技能。新勾選的幹員預設為精英化 0。已有終末地名單時，可從左上角選單進入「備份與匯入」，選擇 JSON 檔案並預覽變更。離線排班無需登入。",

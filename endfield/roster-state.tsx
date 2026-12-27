@@ -1,16 +1,30 @@
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, isValidElement, useContext, useRef, useState, type ReactNode } from "react";
 import { Dialog } from "@base-ui/react/dialog";
+import { Download } from "lucide-react";
 import type { Workspace } from "@riic/endfield-solver/model.mjs";
+import { Action as SharedAction, type ActionProps } from "@riic/endfield-ui";
 import { DialogFrame } from "@ef/components/DialogFrame";
 import { operatorName } from "@ef/i18n/game-data";
-import { useWorkspace as useSharedWorkspace } from "@ef/state";
+import { downloadJson as saveJson, useWorkspace as useSharedWorkspace } from "@ef/state";
 import { restoreSklandRoster } from "@ef/skland-workspace";
 import { useAccount } from "@ef/account";
 import { useCopy } from "./labels";
 import { useStorageCheck } from "./workspace";
 import { useSessionCheck } from "./access";
 
-export { downloadJson } from "@ef/state";
+export { ActionContent, actionClassName } from "@riic/endfield-ui";
+
+// The dialog can restore a synced roster even when the local roster is empty.
+// Only the standalone roster file needs at least one operator for re-import.
+export function Action(props: ActionProps) {
+  const { workspace } = useSharedWorkspace();
+  const exporting = isValidElement(props.icon) && props.icon.type === Download;
+  return <SharedAction {...props} disabled={props.disabled || (exporting && !workspace.operators.length)} />;
+}
+
+export function downloadJson(name: "endfield-roster.json", roster: Pick<Workspace, "operators">) {
+  if (roster.operators.length) saveJson(name, roster);
+}
 
 type Change = { before: Workspace; after: Workspace; names: string[]; restore: boolean; owner?: string };
 const ChangeRequest = createContext<((change: Change) => void) | null>(null);
