@@ -75,6 +75,12 @@ $ui = Join-Path $OutDir "RIIC-Mobile.ui"
 Push-Location -LiteralPath $PSScriptRoot
 try {
     Invoke-BuildTool "node" @("tools/release-notes.cjs", $versionName, "$work\RELEASE.md")
+    # Stage once so the APK and separately signed UI ship identical bytes.
+    $stagedAssets = Join-Path $work "assets"
+    Copy-Item -LiteralPath "assets" -Destination $stagedAssets -Recurse
+    $stageArgs = @("tools/stage-mobile-css.mjs", "assets\mobile.css", "$stagedAssets\mobile.css")
+    if ($WebRoot) { $stageArgs += $WebRoot }
+    Invoke-BuildTool "node" $stageArgs
     $clientArgs = @("tools/build-endfield.mjs", "$work\embedded\assets\endfield")
     if ($WebRoot) { $clientArgs += $WebRoot }
     Invoke-BuildTool "node" $clientArgs
@@ -86,7 +92,7 @@ try {
         Copy-Item -Destination "$work\res\values-zh-rCN"
     Invoke-BuildTool "$tools\aapt2.exe" @("compile", "--dir", "$work\res", "-o", "$work\resources.zip")
     Invoke-BuildTool "$tools\aapt2.exe" @("link", "-o", "$work\package.apk", "--manifest", "AndroidManifest.xml",
-        "-I", $android, "-A", "assets", "--java", "$work\gen", "$work\resources.zip")
+        "-I", $android, "-A", $stagedAssets, "--java", "$work\gen", "$work\resources.zip")
     # The reporting host is fixed by the APK. Web content cannot select or change it.
     [IO.File]::WriteAllText("$work\gen\UsageConfig.java",
         'package autos.riic.lite; final class UsageConfig { static final String ORIGIN = "' + $UsageOrigin + '"; }')
@@ -111,7 +117,7 @@ try {
             "--ks-pass", "env:RIIC_LITE_KS_PASS", "--key-pass", "env:RIIC_LITE_KS_PASS",
             "--v4-signing-enabled", "false", "--out", "$work\signed.apk", "$work\aligned.apk")
         Invoke-BuildTool "java" @("-cp", "$work\tool-classes", "autos.riic.lite.PackUi", $key, $aliasName,
-            $versionCode, $RequiredNativeCode, $versionName, "assets", "$work\RIIC-Mobile.ui")
+            $versionCode, $RequiredNativeCode, $versionName, $stagedAssets, "$work\RIIC-Mobile.ui", "$work\signed.apk")
     } finally {
         $env:RIIC_LITE_KS_PASS = $null
     }

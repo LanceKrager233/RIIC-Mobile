@@ -14,6 +14,8 @@ import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.Signature;
 import java.util.Arrays;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /** Run in the isolated test directory created by test-ui.ps1. */
 public final class UiBundleTest {
@@ -73,6 +75,19 @@ public final class UiBundleTest {
         check(ui.versionCode == 12 && ui.requiredNativeCode == 9 && ui.versionName.equals("1.4.2")
                 && js.equals(ui.js) && css.equals(ui.css), "signed UTF-8 round trip");
 
+        Path apk = temp.resolve("paired.apk");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(apk))) {
+            for (String name : new String[] { "mobile.js", "mobile.css" }) {
+                zip.putNextEntry(new ZipEntry("assets/" + name));
+                zip.write(Files.readAllBytes(temp.resolve(name)));
+                zip.closeEntry();
+            }
+        }
+        String[] paired = Arrays.copyOf(command, 8);
+        paired[7] = apk.toString();
+        PackUi.main(paired);
+        check(Arrays.equals(original, Files.readAllBytes(output)), "paired package");
+
         KeyPairGenerator other = KeyPairGenerator.getInstance("RSA");
         other.initialize(2048);
         reject("foreign signer", original, other.generateKeyPair().getPublic());
@@ -84,6 +99,13 @@ public final class UiBundleTest {
         reject("oversized", new byte[UiBundle.MAX_BYTES + 1], key);
 
         Files.write(temp.resolve("mobile.css"), css.replace("ffda29", "ffffff").getBytes(StandardCharsets.UTF_8));
+        try {
+            PackUi.main(paired);
+            throw new AssertionError("Different APK and UI styles must fail");
+        } catch (IOException expected) {
+            check(expected.getMessage().contains("mobile.css") && Arrays.equals(original, Files.readAllBytes(output)),
+                    "mismatched pair does not replace signed file");
+        }
         PackUi.main(command);
         byte[] replacement = Files.readAllBytes(output);
         check(!UiBundle.verify(replacement, key).css.equals(css), "atomic replacement");

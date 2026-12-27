@@ -1,6 +1,7 @@
 package autos.riic.lite;
 
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -13,6 +14,8 @@ import java.security.KeyStore;
 import java.security.PrivateKey;
 import java.security.Signature;
 import java.util.Arrays;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /** Desktop-only release tool. Never include this class in the APK. */
 public final class PackUi {
@@ -28,9 +31,24 @@ public final class PackUi {
         out.write(value);
     }
 
+    private static void compare(ZipFile apk, String name, String field) throws IOException {
+        ZipEntry entry = apk.getEntry("assets/" + name);
+        byte[] expected = field.getBytes(StandardCharsets.UTF_8);
+        if (entry == null || entry.getSize() != expected.length) {
+            throw new IOException("Missing or mismatched APK asset: " + name);
+        }
+        byte[] actual = new byte[expected.length];
+        try (DataInputStream in = new DataInputStream(apk.getInputStream(entry))) {
+            in.readFully(actual);
+            if (in.read() != -1 || !Arrays.equals(expected, actual)) {
+                throw new IOException("APK and signed UI differ: " + name);
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
-        if (args.length != 7) {
-            throw new IllegalArgumentException("PackUi <store> <alias> <versionCode> <requiredNativeCode> <versionName> <assetsDir> <outFile>");
+        if (args.length != 7 && args.length != 8) {
+            throw new IllegalArgumentException("PackUi <store> <alias> <versionCode> <requiredNativeCode> <versionName> <assetsDir> <outFile> [pairedApk]");
         }
         Path assets = Paths.get(args[5]);
         Path output = Paths.get(args[6]).toAbsolutePath();
@@ -63,7 +81,14 @@ public final class PackUi {
         bytes.write(signer.sign());
         byte[] bundle = bytes.toByteArray();
         // Use the actual client parser to verify format and signature before replacing a release.
-        UiBundle.verify(bundle, store.getCertificate(args[1]).getPublicKey());
+        UiBundle verified = UiBundle.verify(bundle, store.getCertificate(args[1]).getPublicKey());
+        if (args.length == 8) {
+            try (ZipFile apk = new ZipFile(args[7])) {
+                compare(apk, "mobile.js", verified.js);
+                compare(apk, "mobile.css", verified.css);
+            }
+            System.out.println("APK and signed UI scripts and styles match.");
+        }
         Files.createDirectories(output.getParent());
         Path temp = Files.createTempFile(output.getParent(), ".riic-ui-", ".tmp");
         try {
