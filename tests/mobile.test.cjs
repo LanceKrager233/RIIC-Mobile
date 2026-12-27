@@ -1016,6 +1016,9 @@ test("image export locks shifts, facilities and board until completion and relea
   assert.ok(roomJump.hasAttribute("inert") && roomJump.disabled);
   assert.ok(board.hasAttribute("inert") && fold.hasAttribute("inert"));
   assert.equal(button.hasAttribute("inert"), false);
+  assert.equal(h.api.back(), true);
+  assert.match(h.body.querySelector("#rm-feedback").textContent, /正在导出/);
+  assert.equal(h.historyCalls.length, 0);
   tabs.remove();
   const views = toolbar.querySelector("[data-schedule-view-controls]");
   views.insertAdjacentHTML("beforeend", '<div data-shift-tabs></div>');
@@ -1034,6 +1037,7 @@ test("image export locks shifts, facilities and board until completion and relea
   watcher.cb([]);
   assert.equal(next.hasAttribute("inert"), false);
   assert.equal(roomJump.disabled || board.hasAttribute("inert"), false);
+  assert.equal(h.api.back(), false);
 });
 
 test("export prepares offscreen portraits on the active board only and respects data preferences", t => {
@@ -1425,6 +1429,81 @@ test("disabling image warmup cancels delayed writes and ignores subsequent load 
   }
 });
 
+test("room and dorm filters collapse on Back before their dialogs close on old WebViews", t => {
+  for (const room of [true, false]) {
+    const h = createDomHarness(t, {
+      workbenchArea: "manual",
+      arrange({ body }) {
+        body.insertAdjacentHTML("beforeend",
+          '<div data-slot="dialog-content"><div data-slot="scroll-area-viewport">' +
+          '<div data-slot="dialog-body" ' + (room ? "data-manual-operator-picker" : "") + '>' +
+          '<div><label data-search-control><input></label></div>' +
+          '<div><div data-skill-filter-row><div role="tablist"><button role="tab">全部</button>' +
+          '<button role="tab" aria-selected="true">控制中枢</button></div></div></div>' +
+          (room ? '<div><div data-manual-operator-choice></div></div>' : '<div data-dorm-operator-grid></div>') +
+          '</div></div><button data-slot="dialog-close">关闭</button></div>');
+      }
+    });
+    const modal = h.body.querySelector('[data-slot="dialog-content"]');
+    const toggle = modal.querySelector(".rm-roster-toggle");
+    assert.equal(modal.dataset.rmPicker, room ? "room" : "dorm");
+    assert.ok(modal.querySelector(room ? ".rm-pick-grid" : ".rm-pick-row"));
+    assert.equal(toggle.getAttribute("aria-controls"), modal.querySelector("[data-skill-filter-row]").id);
+    assert.equal(toggle.getAttribute("aria-expanded"), "false");
+    assert.equal(modal.querySelector(".rm-pick-summary").textContent, "控制中枢");
+    modal.querySelector('[data-slot="dialog-close"]').onclick = () => modal.remove();
+    toggle.click();
+    assert.equal(toggle.getAttribute("aria-expanded"), "true");
+    assert.equal(h.api.back(), true);
+    assert.equal(toggle.getAttribute("aria-expanded"), "false");
+    assert.equal(modal.isConnected, true);
+    assert.equal(h.api.back(), true);
+    assert.equal(modal.isConnected, false);
+  }
+});
+
+test("Box footer follows the site's disabled state and never submits a stale selection", t => {
+  let applied = 0;
+  const h = createDomHarness(t, {
+    workbenchArea: "calculator",
+    arrange({ body }) {
+      body.insertAdjacentHTML("beforeend",
+        '<div data-slot="dialog-content" data-setup-dialog><div data-slot="scroll-area-viewport">' +
+        '<section id="setup-import-options"><div data-manual-operbox-picker data-density="compact">' +
+        '<div><label data-search-control><input></label></div>' +
+        '<div data-manual-operbox-actions><button></button><button></button><button></button><button></button></div>' +
+        '<div><div data-manual-operbox-rarity-filter></div><div data-manual-operbox-profession-filter></div></div>' +
+        '<button data-manual-operbox-apply>使用这份 Box</button></div></section></div>' +
+        '<div data-setup-footer><button>稍后</button><button>请先应用选择</button></div></div>');
+      body.querySelector("[data-setup-footer]").lastElementChild.disabled = true;
+      body.querySelector("[data-manual-operbox-apply]").onclick = () => applied++;
+    }
+  });
+  const footer = h.body.querySelector("[data-setup-footer]");
+  const next = footer.children[1];
+  const original = h.body.querySelector("[data-manual-operbox-apply]");
+  const action = footer.querySelector(".rm-box-apply");
+  const sync = h.observers.find(obs => obs.target === original);
+  assert.equal(action.textContent, "使用这份 Box");
+  assert.ok(next.hasAttribute("data-rm-forward") && original.hasAttribute("data-rm-forward"));
+  action.click();
+  assert.equal(applied, 1);
+  original.disabled = true;
+  sync.cb([]);
+  assert.equal(action.disabled, true);
+  action.click();
+  original.disabled = false;
+  next.disabled = false;
+  sync.cb([]);
+  assert.equal(original.hasAttribute("data-rm-forward"), false);
+  assert.equal(next.hasAttribute("data-rm-forward"), false);
+  action.click();
+  next.disabled = true;
+  original.remove();
+  action.click();
+  assert.equal(applied, 1);
+});
+
 test("account rotation keeps focus in view and only form changes reset scrolling", t => {
   const h = createDomHarness(t, {
     workbenchArea: "calculator",
@@ -1587,6 +1666,7 @@ test("only a history return restores the open log versions, reader position and 
   const panel = h.body.querySelector("#rm-mobile-panel");
   panel.querySelectorAll("details").forEach((entry, index) => { entry.open = index === 2 || index === 6; });
   panel.querySelector(".rm-mobile-body").scrollTop = 86;
+  assert.equal(panel.querySelector(".rm-log-tabs").parentElement, panel);
   panel.querySelector(".rm-log-tabs a").click();
   const historyState = h.history.state;
   assert.equal(historyState.riicMobileLog.versions.length, 2);

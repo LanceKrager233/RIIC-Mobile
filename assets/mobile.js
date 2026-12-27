@@ -322,7 +322,11 @@
     return [
       ["1.5.8","2026-12-27",[
         ["新增","首次打开可选择游戏。终末地内置干员名单、自动排班、手动排班、模拟回放和技能 Wiki，离线也能使用。"],
-        ["新增","终末地名单、配置和排班可导出到系统文件夹。森空岛同步仍需联网。"]
+        ["新增","终末地可导出名单、配置和排班。导入前先看变更，支持仅补充、合并或替换，离开页面前可以撤销。"],
+        ["优化","终末地自动与手动排班可快速定位设施。编辑名单时，移除已排班干员会先提示受影响的工位。"],
+        ["优化","技能 Wiki 保留筛选和阅读位置。森空岛离线时可转入本机名单，联网后再同步。"],
+        ["优化","两款游戏都可手动查看手机版更新日志。调整浅色卡片、横屏、窄屏和旧版安卓显示。"],
+        ["修复","明日方舟修复小屏干员头像重叠、设施按钮被裁切和部分返回操作。导出文件时更好地处理页面重建。"]
       ]],
       ["1.5.7","2026-12-27",[["新增","从「我的」切换到终末地，使用自动排班、手动排班、技能 Wiki 和森空岛同步。"]]],
       ["1.5.6","2026-12-27",[
@@ -423,10 +427,14 @@
     backButton.onclick = () => fromCenter ? openMobilePanel('updates') : closeMobilePanel();
     panel.oncancel = event => { event.preventDefault(); backButton.click(); };
     add(header,'h2',mode === 'log' ? t('更新日志','更新日誌','Changelog') : t('更新中心','更新中心','Update center')).id = 'rm-mobile-title';
+    if (mode === 'log' && !localGuide) {
+      // Switching tabs must not first scroll the reader back to its start.
+      panel.setAttribute('data-site-tabs', '');
+      panel.append(logTabs(false));
+    }
     const body = add(panel,'div');
     body.className = 'rm-mobile-body';
     if (mode === 'log') {
-      if (!localGuide) body.append(logTabs(false));
       add(body,'small',t('按版本记录日期排列，含本地构建。','按版本記錄日期排列，含本機版本。','Build dates include local builds. Notes in Chinese.'));
       for (const [number,date,notes] of mobileHistory()) {
         const entry = add(body,'details');
@@ -496,12 +504,14 @@
     find('select', mobilePanel).disabled = pendingCheck;
     find('#rm-check-link').setAttribute('aria-disabled', String(pendingCheck));
   }
-  function updateResult(message, latest, source) {
+  function updateResult(message, latest, source, languages) {
+    if (Array.isArray(languages) && languages.length === 3) message = t(...languages);
     clearTimeout(checkTimer);
     pendingCheck = false;
     lastCheck = [message, latest && t('源版本','來源版本','Source version') + ' v' + latest,
       source === 'SITE' ? t('国内主站','國內主站','Main site') : source === 'GITHUB' ? 'GitHub' : ''].filter(Boolean).join(' · ');
     reflectCheck();
+    return Boolean(find('#rm-check-result')?.getClientRects().length);
   }
 
   function reflectTheme() {
@@ -2838,6 +2848,10 @@
     }
     if (!profile.hidden) { setProfile(false); me.focus({preventScroll:true}); return true; }
     if (find('[data-agent-floating-panel]')) { find('[data-agent-floating-trigger]')?.click(); return true; }
+    if (page === 'calculator' && lockedViews.size) {
+      notice(t('正在导出图片，请稍候','正在匯出圖片，請稍候','Exporting image…'));
+      return true;
+    }
     const dismissSync = find('.rm-dismiss-sync');
     if (dismissSync?.getClientRects().length) { dismissSync.click(); return true; }
     if (page === 'gacha') {
@@ -3271,34 +3285,41 @@
     const apply = box && find('[data-manual-operbox-apply]', box);
     const footer = box && find('[data-setup-footer]', box.closest('[data-setup-dialog]'));
     if (boxFooter) {
-      if (apply === boxFooter.apply && boxFooter.button.parentElement === footer) return;
+      if (apply === boxFooter.apply && boxFooter.button.parentElement === footer &&
+          boxFooter.next === footer.children[1]) return;
       boxFooter.watch.disconnect();
+      boxFooter.apply.removeAttribute('data-rm-forward');
+      boxFooter.next.removeAttribute('data-rm-forward');
       boxFooter.button.remove();
       boxFooter = null;
     }
     if (!apply || !footer || footer.children.length !== 2 || !footer.lastElementChild.disabled) return;
+    const next = footer.lastElementChild;
     const button = toolButton('rm-box-apply', 'check', '', () => {
-      if (apply.isConnected && !apply.disabled && button.getClientRects().length) apply.click();
+      if (next.disabled && apply.isConnected && !apply.disabled && button.getClientRects().length) apply.click();
     });
     const count = find('[aria-live="polite"] strong', box);
     const update = () => {
+      next.toggleAttribute('data-rm-forward', next.disabled);
+      apply.toggleAttribute('data-rm-forward', next.disabled);
       button.disabled = apply.disabled;
       button.lastElementChild.textContent = apply.textContent.trim();
       if (count) button.ariaDescription = count.textContent;
     };
     const watch = new MutationObserver(update);
+    watch.observe(next, {attributeFilter:['disabled']});
     watch.observe(apply, {attributeFilter:['disabled'], childList:true, subtree:true, characterData:true});
     if (count) watch.observe(count, {childList:true, subtree:true, characterData:true});
     update();
     footer.append(button);
-    boxFooter = {apply, button, watch};
+    boxFooter = {apply, button, next, watch};
   }
 
   // Keep the native choices, dorm selection order, filters and pagination.
   function bindSchedulePickers() {
     const box = find('[data-setup-dialog] #setup-import-options [data-manual-operbox-picker][data-density="compact"]');
-    syncBoxFooter(box);
     if (box) pickControls(box, 'box');
+    syncBoxFooter(box?.dataset.rmPick ? box : null);
     // Older WebViews throw on relational selectors, aborting the whole install.
     for (const body of document.querySelectorAll('[data-manual-operator-picker],[data-slot="dialog-body"]')) {
       if (body.hasAttribute('data-manual-operator-picker')) pickControls(body, 'room');
@@ -3315,6 +3336,16 @@
       ? '[data-manual-operbox-rarity-filter],[data-manual-operbox-profession-filter]' : '[data-skill-filter-row]')];
     if (!search || !scroller || !rows.length || (box && (!actions || actions.children.length !== 4))) return;
     body.dataset.rmPick = kind;
+    // Keep the same picker layout and disclosure state without CSS :has().
+    const dialog = body.closest('[data-slot="dialog-content"]');
+    if (!box && dialog) dialog.dataset.rmPicker = kind;
+    if (kind === 'room') {
+      find('[data-manual-operator-choice],[data-manual-operator-placeholder]', body)?.parentElement.classList.add('rm-pick-grid');
+    } else {
+      for (const row of rows) {
+        if (row.parentElement.parentElement === body) row.parentElement.classList.add('rm-pick-row');
+      }
+    }
     search.parentElement.classList.add('rm-pick-tools');
     const summary = document.createElement('span');
     summary.className = 'rm-pick-summary';
@@ -3342,7 +3373,7 @@
       actions.after(summary);
     } else {
       const room = kind === 'room' && find('.flex > div > [data-skill-filter-row]', body)?.parentElement?.parentElement;
-      if (room) room.prepend(summary);
+      if (room) { room.classList.add('rm-room-filter'); room.prepend(summary); }
       else body.firstElementChild.after(summary);
     }
     function update() {
@@ -3722,7 +3753,7 @@
       (page === 'manual' && (node.matches(posterSelector + ',.poster-preview') ||
         (node.childElementCount && node.querySelector(posterSelector)))) ||
       ((page === 'calculator' || page === 'manual') &&
-        (node.matches(summarySelector + ',[data-list-room-group],[data-shift-tabs],[data-schedule-view],[data-schedule-toolbar],[data-manual-editor-board]') ||
+        (node.matches(summarySelector + ',[data-plan-board],[data-list-room-group],[data-shift-tabs],[data-schedule-view],[data-schedule-toolbar],[data-manual-editor-board]') ||
         (!summary?.isConnected && node.childElementCount && node.querySelector(summarySelector)) ||
         (!roomJump.isConnected && node.childElementCount && node.querySelector('[data-shift-tabs],[data-list-room-group]')))) ||
       (!observedPage?.isConnected && (node.matches('main,[data-docs-topbar],#about-content') ||
