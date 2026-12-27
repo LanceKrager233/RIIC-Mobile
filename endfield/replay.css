@@ -17,6 +17,7 @@ html[data-ef-mobile] #manual-simulation[data-rm-replay] > .ef-section:first-chil
   from { opacity:0; }
   to { opacity:1; }
 }
+html[data-ef-mobile] .rm-replay-elapsed { display:inline-block; max-width:100%; }
 html[data-ef-mobile] .rm-replay-bar {
   display:grid;
   grid-template-columns:44px 44px minmax(0,1fr) 44px 44px;

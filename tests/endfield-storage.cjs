@@ -127,7 +127,17 @@ const back = page => page.evaluate(() => window[Symbol.for("riic.endfield.ui")].
 const backToGame = page => page.evaluate(() => window[Symbol.for("riic.endfield.ui")].back(true));
 
 async function checkDraftBack(page, conflict) {
-  if (!conflict) {
+  if (conflict) {
+    const reload = page.getByRole("button", { name: "重新读取本机配置", exact: true });
+    const review = page.getByRole("dialog", { name: "放弃本页草稿？" });
+    await reload.tap();
+    await review.waitFor();
+    assert.equal(await back(page), true, "Back must cancel the reload, not discard the draft");
+    await review.waitFor({ state: "hidden" });
+    await reload.tap();
+    await review.getByRole("button", { name: "保留草稿" }).tap();
+    await review.waitFor({ state: "hidden" });
+  } else {
     await page.locator('#rm-ef-head a[href^="https://riic.autos/"]').tap();
     const dialog = page.locator(".rm-switch");
     await dialog.waitFor();
@@ -240,6 +250,13 @@ async function exercise(browser, input, model, id) {
         await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
         assert.equal(await read(), conflict ? other : removed ? null : original);
         assert.equal(await read(RESULT), conflict ? "peer-result" : null);
+        if (id === "back-conflict") {
+          await page.getByRole("button", { name: "重新读取本机配置" }).tap();
+          await Promise.all([page.waitForNavigation(),
+            page.getByRole("button", { name: "放弃草稿并重新读取" }).tap()]);
+          await q(".rm-transfer").waitFor();
+          assert.deepEqual(JSON.parse(await read()), JSON.parse(other), "Reload must keep the newer archive");
+        }
         if (id === "visibility-quota-repair") {
           await page.evaluate(key => localStorage.removeItem(key), filler);
           await q('.rm-backup a[href="/settings"]').click();

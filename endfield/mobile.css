@@ -132,7 +132,17 @@ html[data-ef-mobile] .ef-site-footer { padding:18px 14px; color:var(--rm-muted);
 .rm-conflict p { color:var(--rm-muted); font-size:14px; }
 .rm-conflict button { min-height:44px; padding:8px 12px; border:1px solid var(--rm-line);
   background:var(--rm-card); color:var(--rm-ink); border-radius:12px; font-weight:600; }
-.rm-conflict button:last-child { background:var(--rm-accent); color:#191b1e; border-color:transparent; }
+.rm-conflict > button:last-child,.rm-conflict > button:first-of-type,.rm-conflict [data-rm-cancel] {
+  background:var(--rm-accent); color:#191b1e; border-color:transparent;
+}
+.rm-conflict dialog[open] {
+  display:grid; gap:12px; margin:auto; color:var(--rm-ink); background:var(--rm-paper);
+  width:min(410px,calc(100vw - 28px)); max-height:calc(100% - 28px); overflow:auto;
+  border:1px solid var(--rm-line); padding:17px; border-radius:15px; line-height:1.45;
+}
+.rm-conflict dialog::backdrop { background:rgb(0 0 0 / .46); }
+.rm-conflict dialog h2 { font-weight:700; font-size:17px; }
+.rm-conflict dialog button:last-child { color:var(--rm-alert); }
 
 html[data-ef-mobile] .ef-dialog.rm-switch { width:min(480px,calc(100vw - 20px)); z-index:80; }
 html[data-ef-mobile] .rm-switch-mask { z-index:79; }

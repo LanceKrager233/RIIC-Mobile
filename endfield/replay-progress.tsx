@@ -11,7 +11,7 @@ export function Action(props: ActionProps) {
   const { caption } = useReplayMemory();
   const t = useCopy();
   if (props.id !== "showResultBtn" || caption === null) return <SharedAction {...props} />;
-  return <SharedAction {...props}>{t("继续回放", "繼續回放", "Resume")} · {formatDuration(caption)}</SharedAction>;
+  return <SharedAction {...props}>{t("继续回放", "繼續回放", "Resume")} <span className="rm-replay-elapsed">· {formatDuration(caption)}</span></SharedAction>;
 }
 
 // Keep the Web panel's validation and cancellation intact. Only an explicit

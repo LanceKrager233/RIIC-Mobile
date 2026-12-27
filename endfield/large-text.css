@@ -126,6 +126,20 @@ html[data-ef-text] .ef-dialog-header .ef-dialog-title { flex-shrink:1; min-width
   }
   html[data-ef-text=extra]:lang(en) .ef-schedule-page .ef-title > .ef-actions { grid-template-columns:minmax(0,1fr); }
 }
+/* At the largest system scale, a narrow column can separate the verb,
+   the time and its unit. Keep each command together above the chart. */
+@media (max-width:390px) and (min-height:491px) {
+  html[data-ef-mobile]:is([data-ef-text=extra],[data-ef-text]:lang(en)) .ef-schedule-page .ef-step-playback {
+    grid-template-columns:minmax(0,1fr);
+    gap:6px;
+  }
+  html[data-ef-mobile]:is([data-ef-text=extra],[data-ef-text]:lang(en)) .ef-schedule-page .ef-step-playback .ef-action {
+    min-height:46px; padding-block:5px;
+  }
+  html[data-ef-mobile]:is([data-ef-text=extra],[data-ef-text]:lang(en)) .ef-schedule-page .ef-step-playback .ef-action-label {
+    font-size:12px; text-wrap:balance;
+  }
+}
 @media (max-width:370px) {
   html[data-ef-text=extra]:lang(en) #rm-ef-nav em::before { font-size:10px; }
   html[data-ef-text=extra] #rm-ef-head { gap:4px; padding-right:6px; }
