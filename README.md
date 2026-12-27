@@ -1,14 +1,26 @@
-# 可露希尔基建终端 · Android 轻量版 1.5.6
+# 可露希尔基建终端 · Android 轻量版 1.5.8
 
 [下载已发布的安装包](https://github.com/LanceKrager233/RIIC-Mobile/releases/latest) · [历史版本](https://github.com/LanceKrager233/RIIC-Mobile/releases)
 
 升级前请先保存正在编辑的排班，直接覆盖安装即可，无需卸载。应用会自动检查界面更新，无需手动下载 `RIIC-Mobile.ui`。
 
-本地封装的 RIIC-Web 正式站。安装包名为 `autos.riic.lite`，最低 Android 8.0，使用系统 WebView，需要联网。建议保持 Android 系统 WebView 更新。图标复用 RIIC-Web 的 `apps/arknights/public/icon.png`。
+一个安装包包含两个工作台。**终末地**的名单、排班、回放和技能资料可以离线使用。**明日方舟**使用 RIIC-Web 在线工作台。两款游戏共用网站账号，分别保管名单、排班和外观设置。森空岛绑定、同步和网站账号操作需要联网。
 
-## 使用
+包名为 `autos.riic.lite`，最低 Android 8.0。建议保持 Android 系统 WebView 更新。图标复用 RIIC-Web 的 `apps/arknights/public/icon.png`。
 
-- 1.5.6 需覆盖安装 APK。「我的 → 更新中心」可查看应用和界面版本、调整优先来源、重试检查。手机版更新日志随应用保存，手动打开，支持离线查看。构建时从同一份记录生成 `RELEASE.md`。
+## 终末地
+
+- 首次打开时选择「明日方舟：终末地」。从明日方舟的「我的 → 切换游戏」也能进入。终末地顶栏右侧可以切回明日方舟。
+- 在「编辑名单」选择自己拥有的干员并设置练度，核对设施和生产选项，再点「生成排班」。可从手动页使用当前双班结果、设置换班时间、选择工位干员并模拟回放。确认覆盖前建议导出自己的草稿。
+- 在「详细报告」中导出排班结果。有可核对的工位时还可以打开排班图，复制文字或保存 PNG。导出的排班图不含账号信息。
+- 左上角打开「备份与导入」。先看导入差异，选仅补充、合并或替换。在本页可以撤销上一次导入。跨设备转移优先使用这里导出的配置，设置页的完整存档可能包含角色标识和同步备份，请妥善保管。
+- 进入「森空岛」后按提示登录 RIIC 并关联角色。若同步涉及替换本机调整，可以先核对变更、导出配置，也可以保留本机配置，只查看角色与仓库。无法确认当前账号时会暂停相关操作。
+- 遇到无法完整读取的旧存档，请先导出原始文件，再选择要恢复的内容。若提示存储空间不足，请保留当前页面，先导出修改，再清理空间并重试。清除应用数据或卸载会删除本机数据。
+- 从侧栏「手机版更新」查看版本和手机版日志。日志仅在手动打开时展示。网站更新日志需要联网。
+
+## 明日方舟
+
+- 1.5.8 需覆盖安装 APK。「我的 → 更新中心」可查看应用和界面版本、调整优先来源、重试检查。手机版更新日志随应用保存，手动打开，支持离线查看。构建时从同一份记录生成 `RELEASE.md`。
 - 自动和手动排班显示当前设施，切换班次时尽量保持阅读位置。断网恢复只自动重试启动页读取，不重放排班操作。
 - 「我的」可关闭轻振动、查看并清理 WebView 资源缓存和图标历史。部分系统无法估算缓存大小。清理不会删除登录信息、Box、排班或设置。
 
@@ -83,18 +95,33 @@
 
 ## Windows 本地构建
 
-使用 JDK 21、Android SDK Platform 36、Build Tools 36.1.0、Node.js 22.13 或更新版本和 PowerShell 7。将 JDK 的 bin 目录加入 PATH，在解压后的项目根目录运行（携带 `-SyncIcons` 可从同级或上级 `RIIC-Web` 工作区同步离线图标到已忽略的 `assets/icons`）。
+使用 JDK 21、Android SDK Platform 36、Build Tools 36.1.0、Node.js 22.13 或更新版本和 PowerShell 7。将 JDK 的 bin 目录加入 PATH。完整验收另需 Python 3，以及可用的 Playwright Chromium 或 Edge。
+
+准备配对的 RIIC-Web 源码，在 Web 仓库按其锁文件安装依赖。构建会从该仓库读取 `apps/endfield`、对应的数据包、求解器、Worker、翻译和工具依赖（包括 Vite、TypeScript、PostCSS 和 sharp）。示例假设两个仓库相邻，命令均在本仓库根目录执行。
 
 ```powershell
-.\build.ps1 -SyncIcons
+$web = (Resolve-Path ..\RIIC-Web).Path
+$env:RIIC_WEB_ROOT = $web
+.\build.ps1 -WebRoot $web -SitePackage
 ```
 
-默认 SDK 在 `%LOCALAPPDATA%\Android\Sdk`，其他位置通过 `-Sdk` 指定。安装包和更新包输出到 `dist`，脚本执行签名验证、对齐检查及权限检查。脚本测试需要 Node.js 22.13 或更新版本和 JDK 21，无需安装 npm 依赖。
+`-WebRoot` 同时同步明日方舟离线图标到忽略目录 `assets/icons`。标准工作区也可自动定位配对源码，用 `-SyncIcons` 重新同步图标。SDK 默认在 `%LOCALAPPDATA%\Android\Sdk`，可用 `-Sdk` 改写。构建产物默认在 `dist`。指南 PNG 只在临时构建目录转为无损 WebP，每一张都核对解码像素。
+
+### 验收本地候选包
 
 ```powershell
-npm test
-.\tests\test-ui.ps1
+# 如使用已安装的 Edge
+$env:PLAYWRIGHT_CHANNEL = "msedge"
+$apk = ".\dist\RIIC-Mobile-v1.5.8.apk"
+$sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $apk).Hash
+npm run verify:candidate -- $apk --candidate-sha $sha --web-root $web
 ```
+
+如需验证与已安装版本可同签升级，另传 `--signer-sha` 和上一受信版本的签名证书 SHA-256 指纹。省略时仅验证 APK 签名有效及界面包与该 APK 同签。上述命令使用同目录的 UI 与站点压缩包，在新的 `build/qa-*` 目录写入结果。可传 `--report-dir` 指定全新目录，或传 `--sdk` 和 `--build-tools` 指定本机 SDK。
+
+验收包括构建资源、APK 和界面包签名、站点文件一致性、类型、单元测试、Java 测试及从 APK 加载的浏览器场景。账号测试在离线浏览器中使用合成身份，存储测试使用独立浏览器上下文和真实存储配额。它们不代表生产登录、支付、更新发布或真机验证。
+
+局部调试可运行 `npm test`、`npm run check:endfield`、`npm run test:transfer` 和 `.\tests\test-ui.ps1`。对单个 APK 可以分别运行 `npm run test:endfield -- $apk`、`npm run test:session -- $apk` 和 `npm run test:storage -- $apk`。
 
 签名材料单独保存在 `%LOCALAPPDATA%\RIIC-Mobile\signing`。密码由当前 Windows 账号的 DPAPI 保护。请保留这两份文件，避免丢失覆盖安装能力。源码压缩包不含签名材料，其他环境首次构建将生成不同签名。
 
@@ -102,15 +129,17 @@ npm test
 
 1. v1.3.2 及以前的用户需要先覆盖安装一次 v1.4.0 或更新的 APK。每次发布都要递增 `AndroidManifest.xml` 的 `versionCode`，并填写新的三段数字版本名。
 2. 首次发布、修改安卓代码或权限、修改 `assets/export.js` 时使用 `.\build.ps1`。默认要求用户安装本次 APK。
-3. 1.5.6 的网络检测、缓存管理和更新源选择需覆盖安装。后续只改 `assets/mobile.css` 和 `assets/mobile.js` 时，可用 `.\build.ps1 -RequiredNativeCode 27 -SitePackage` 让已装 1.5.6 的用户更新界面。新增截图或原生功能时，用新的 APK 版本代码。保留安装函数参数和加载成功标记。
-4. 用 `.\build.ps1 -SitePackage` 同时生成发布文件和站长部署包。将同一次构建的 `RIIC-Mobile.ui` 和对应的 `RIIC-Mobile-v1.5.6.apk` 上传至 [GitHub Releases](https://github.com/LanceKrager233/RIIC-Mobile/releases)，将 `RIIC-Mobile-site-v1.5.6.zip` 交给站长按[主站部署说明](deploy/README.md)发布。新版替换文件名和标签里的版本号，界面包文件名固定。只推送源码或标签不会通知用户。
+3. 内置终末地需要原生版本代码 29 或更新版本。终末地客户端和求解器随 APK 更新。后续只改明日方舟界面脚本或样式且无需新原生能力时，可用 `.\build.ps1 -RequiredNativeCode 29 -SitePackage` 面向已安装 1.5.8 的用户生成界面更新。保留安装函数参数和加载成功标记。
+4. 用 `.\build.ps1 -SitePackage` 同时生成发布文件和站长部署包。将同一次构建的 `RIIC-Mobile.ui` 和对应的 `RIIC-Mobile-v1.5.8.apk` 上传至 [GitHub Releases](https://github.com/LanceKrager233/RIIC-Mobile/releases)，将 `RIIC-Mobile-site-v1.5.8.zip` 交给站长按[主站部署说明](deploy/README.md)发布。新版替换文件名和标签里的版本号，界面包文件名固定。只推送源码或标签不会通知用户。
 5. 主站固定使用 `https://riic.autos/media/mobile/`，仅提供上述两个文件的直链。先放安装包，再更新界面包。两处发布内容应一致。客户端先检查 GitHub，连接失败、找不到文件或验证失败时再试主站。下载优先使用本次检查成功的来源，失败后换另一条线路。安装包上限 64 MiB，写入下载目录前会核对包名、签名证书、版本名和版本代码。
 
-用 `python tests/test-site.py dist/RIIC-Mobile-site-v1.5.6.zip` 在临时目录验收部署包，检查文件清单、重复发布及错误文件拦截。
+用 `python tests/test-site.py dist/RIIC-Mobile-site-v1.5.8.zip` 在临时目录验收部署包，检查文件清单、重复发布及错误文件拦截。
 
 两处提供的界面包均不超过 512 KiB。客户端用已安装 APK 的签名证书验证整个包。界面包包含能在登录和排班页面执行的脚本，请只签署已审核的改动，不要上传私钥或签名密码。加载失败时回退，修复后用更高版本号发布。维护独立分支时需要同时修改 `UpdateSource.java` 中的发行仓库和备用地址，以及站长配置。
 
 ## 适配边界
+
+终末地由 `tools/build-endfield.mjs` 从配对的 Web 源码打包。仅为已登记的站内页面、前端资源和 Worker 提供本地副本，保留原网站来源和本机存档。网站账号与森空岛接口保持同源 HTTPS。移动端只适配输入、显示、保存、导入导出和确认流程。设施、技能和排班计算沿用配对包。更新 Web 依赖后请重新生成客户端、执行类型检查，再用新 APK 复验。
 
 手机布局仅在应用内对正式站明日方舟工作台和指定站内公开页面生效。页面完成初始化后加载 `assets/mobile.js` 和 `assets/mobile.css`。站点继续负责排班、账号登录、侧栏路由与权限检查。个人信息经网站同源会话接口读取，切页时清除显示内容。若上游调整页面 DOM 标记或会话接口，请重新验证这些入口。
 

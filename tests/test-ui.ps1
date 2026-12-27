@@ -49,6 +49,7 @@ try {
     foreach ($test in $tests) {
         Invoke-UiTestProcess 'java' @('-ea', '-cp', $dir, "autos.riic.lite.$($test)Test", $dir)
     }
+    Write-Output "Java suites passed: $($tests.Count)"
 } finally {
     $resolved = (Resolve-Path -LiteralPath $dir).ProviderPath
     if ($resolved -eq $dir -and (Split-Path -Leaf $resolved) -match '^riic-ui-test-[0-9a-f]{32}$') {

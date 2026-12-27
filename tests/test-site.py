@@ -12,18 +12,37 @@ def check(condition, detail):
         raise AssertionError(detail)
 
 
-def run(archive):
+def run(archive, paired=False):
     with tempfile.TemporaryDirectory() as scratch:
         base = Path(scratch)
         target = base / "published"
         stage = base / "incoming"
+        stage.mkdir()
         with zipfile.ZipFile(archive) as package:
             files = package.namelist()
             apk_name = archive.stem.replace("-site-", "-") + ".apk"
             expected = {"SHA256SUMS.txt", "install.py", "README.md", "mobile.nginx.conf",
                         "mobile/RIIC-Mobile.ui", "mobile/" + apk_name}
             check(len(files) == len(expected) and set(files) == expected, files)
-            package.extractall(stage)
+            # Do not execute an unrecognized script from the input archive.
+            # Materialize the checked repository copy, then exercise its real
+            # installation and rejection behavior in a fresh local directory.
+            deploy = Path(__file__).resolve().parents[1] / "deploy"
+            for name in ("install.py", "mobile.nginx.conf", "README.md"):
+                source = (deploy / name).read_bytes()
+                check(package.getinfo(name).file_size == len(source) and package.read(name) == source,
+                      f"deployment input differs from source: {name}")
+                (stage / name).write_bytes(source)
+            (stage / "mobile").mkdir()
+            for name, limit in (("SHA256SUMS.txt", 4096), ("mobile/RIIC-Mobile.ui", 524288),
+                                ("mobile/" + apk_name, 64 * 1024 * 1024)):
+                check(0 < package.getinfo(name).file_size <= limit, f"unexpected size: {name}")
+                content = package.read(name)
+                if paired and name.startswith("mobile/"):
+                    sibling = archive.parent / Path(name).name
+                    check(sibling.stat().st_size == len(content) and sibling.read_bytes() == content,
+                          f"mismatched candidate: {name}")
+                (stage / name).write_bytes(content)
 
         def invoke(mode, ok=True):
             result = subprocess.run([sys.executable, "-B", str(stage / "install.py"), mode,
@@ -68,4 +87,6 @@ def run(archive):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]))
+    check(len(sys.argv) == 2 or (len(sys.argv) == 3 and sys.argv[2] == "--paired"),
+          "Usage: test-site.py site.zip [--paired]")
+    run(Path(sys.argv[1]), len(sys.argv) == 3)

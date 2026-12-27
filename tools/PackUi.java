@@ -47,6 +47,25 @@ public final class PackUi {
     }
 
     public static void main(String[] args) throws Exception {
+        // Audit an existing candidate without opening any private key. The
+        // caller supplies the verified APK signer's public certificate on stdin.
+        if (args.length == 5 && "--verify-pair".equals(args[0])) {
+            java.security.cert.Certificate signer = java.security.cert.CertificateFactory
+                    .getInstance("X.509").generateCertificate(System.in);
+            UiBundle verified = UiBundle.verify(asset(Paths.get(args[2])), signer.getPublicKey());
+            if (verified.requiredNativeCode < 29) {
+                throw new IOException("This interface requires the Endfield Android shell");
+            }
+            if (verified.versionCode != Integer.parseInt(args[3]) || !verified.versionName.equals(args[4])) {
+                throw new IOException("APK and interface versions differ");
+            }
+            try (ZipFile apk = new ZipFile(args[1])) {
+                compare(apk, "mobile.js", verified.js);
+                compare(apk, "mobile.css", verified.css);
+            }
+            System.out.println("Verified paired UI " + verified.versionName);
+            return;
+        }
         if (args.length != 7 && args.length != 8) {
             throw new IllegalArgumentException("PackUi <store> <alias> <versionCode> <requiredNativeCode> <versionName> <assetsDir> <outFile> [pairedApk]");
         }
