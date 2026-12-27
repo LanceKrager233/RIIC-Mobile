@@ -60,6 +60,7 @@ if ($RequiredNativeCode -eq 0) {
 } elseif ($RequiredNativeCode -lt 9 -or $RequiredNativeCode -gt $versionCode) {
     throw "RequiredNativeCode must be 0 or an Android versionCode from 9 through $versionCode."
 }
+if ($RequiredNativeCode -lt 27) { throw "Device network, cache and update actions require native code 27 or newer." }
 if ($SyncIcons -or $WebRoot) {
     $syncArgs = @("$PSScriptRoot\tools\sync-icons.cjs")
     if ($WebRoot) { $syncArgs += @("--web-root", $WebRoot) }
@@ -73,6 +74,7 @@ $apk = Join-Path $OutDir ("RIIC-Mobile-v" + $versionName + ".apk")
 $ui = Join-Path $OutDir "RIIC-Mobile.ui"
 Push-Location -LiteralPath $PSScriptRoot
 try {
+    Invoke-BuildTool "node" @("tools/release-notes.cjs", $versionName, "$work\RELEASE.md")
     # Keep one source for Simplified Chinese. Android otherwise prefers a
     # secondary English locale to unqualified strings during a cold start.
     Copy-Item -LiteralPath "res" -Destination "$work\res" -Recurse
@@ -111,6 +113,7 @@ try {
     Invoke-BuildTool "java" @("-jar", $signer, "verify", "--verbose", "--print-certs", "$work\signed.apk")
     Invoke-BuildTool "$tools\zipalign.exe" @("-c", "4", "$work\signed.apk")
     Invoke-BuildTool "$tools\aapt.exe" @("dump", "permissions", "$work\signed.apk")
+    Copy-Item -LiteralPath "$work\RELEASE.md" -Destination "$OutDir\RELEASE.md" -Force
     Copy-Item -LiteralPath "$work\signed.apk" -Destination $apk -Force
     Copy-Item -LiteralPath "$work\RIIC-Mobile.ui" -Destination $ui -Force
     Get-Item -LiteralPath $apk,$ui | Select-Object FullName, Length

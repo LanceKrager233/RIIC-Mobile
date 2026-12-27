@@ -1,5 +1,5 @@
 // The local viewer runs only the packaged guide and never mounts the workbench.
-(function installMobile(css, keyboardOpen, appVersion, uiVersion, usageStatus, offlineStatus, localGuide = false, canSaveToAlbum = true) {
+(function installMobile(css, keyboardOpen, appVersion, uiVersion, usageStatus, offlineStatus, localGuide = false, canSaveToAlbum = true, wifi = null) {
   if (window !== window.top) return;
   if (localGuide ? location.href !== 'file:///android_asset/offline-guide.html'
                  : location.origin !== 'https://riic.autos') return;
@@ -20,18 +20,19 @@
   const hydrated = () => (publicPage() && document.body.dataset.appHydrated === 'true') ||
     document.querySelector('[data-workbench-hydrated="true"] [data-app-scroll-area]');
   if (!localGuide && !hydrated()) {
-    const pending = {keyboard(open) { keyboardOpen = open; }, back() { return false; }};
+    const pending = {keyboard(open) { keyboardOpen = open; }, network(on) { wifi = on; }, back() { return false; }};
     window[key] = pending;
     const ready = new MutationObserver(() => {
       if (!hydrated()) return;
       ready.disconnect();
       delete window[key];
-      installMobile(css, keyboardOpen, appVersion, uiVersion, usageStatus, offlineStatus, localGuide, canSaveToAlbum);
+      installMobile(css, keyboardOpen, appVersion, uiVersion, usageStatus, offlineStatus, localGuide, canSaveToAlbum, wifi);
     });
     ready.observe(document.body, {childList:true, subtree:true, attributes:true, attributeFilter:['data-workbench-hydrated','data-app-hydrated']});
     return;
   }
 
+  const nativeHost = typeof wifi === "boolean";
   const root = document.documentElement;
   const find = (selector, scope = document) => scope.querySelector(selector);
   const lang = () => /^en/i.test(root.lang) ? 2 : /TW|Hant|HK/i.test(root.lang) ? 1 : 0;
@@ -113,6 +114,11 @@
     openDoc('', false);
   };
   new MutationObserver(reflectTheme).observe(root, {attributes:true, attributeFilter:['class']});
+  let mobilePanel, lastCheck, checkTimer, pendingCheck = false, sourceChoice = 'auto';
+  let haptics = true;
+  if (!localGuide) {
+    try { haptics = localStorage.getItem('riic-mobile-haptic') !== 'off'; } catch {}
+  }
   if (localGuide) {
     root.dataset.rmPage = 'docs';
     find('#rm-nav', surface).remove();
@@ -120,7 +126,7 @@
     surface.hidden = false;
     docsView.hidden = false;
     renderDocs(true);
-    window[key] = { back: () => closeGuideImage() || docsBack() };
+    window[key] = { back: () => closeMobilePanel() || closeGuideImage() || docsBack() };
     return true;
   }
   const plan = find('#rm-plan', surface);
@@ -281,18 +287,198 @@
       find('.rm-caption', link).append(state);
       usage(usageStatus);
     }
+    const vibration = row(prefs, 'zap', t('轻触振动','輕觸震動','Touch feedback'), () => {
+      haptics = !haptics;
+      vibration.setAttribute('aria-checked', String(haptics));
+      try { localStorage.setItem('riic-mobile-haptic', haptics ? 'on' : 'off'); }
+      catch { notice(t('仅本次生效','僅本次生效','For this session only')); }
+      if (haptics) pulse();
+    });
+    vibration.id = 'rm-haptic';
+    vibration.setAttribute('role', 'switch');
+    vibration.setAttribute('aria-checked', String(haptics));
+    const cache = row(prefs, 'inventory', t('缓存管理','快取管理','Cache management'), 'riic-mobile://cache/manage');
+    cache.onclick = nativeHost ? null : e => {
+      e.preventDefault();
+      notice(t('请在安卓客户端中管理缓存','請在 Android 用戶端管理快取','Manage cache on Android'));
+    };
     const help = group(t('帮助与关于', '說明與關於', 'Help & information'));
     const guide = row(help, 'guide', t('使用指南','使用指南','User guide'), () => openProfileGuide());
     guide.id = 'rm-open-guide';
     guide.setAttribute('aria-controls', 'rm-docs');
-    row(help, 'history', t('更新日志','更新日誌','Changelog'), '/changelog');
-    const update = row(help, 'update', t('检查更新','檢查更新','Check for updates'), 'riic-mobile://updates/check');
-    // Native code handles this fixed, user-initiated link. No page navigation.
-    update.onclick = null;
+    row(help, 'history', t('更新日志','更新日誌','Changelog'), () => openMobilePanel('log')).id = 'rm-open-log';
+    const update = row(help, 'update', t('更新中心','更新中心','Update center'), () => openMobilePanel('updates'));
+    update.id = 'rm-open-updates';
     const badge = document.createElement('small');
     badge.textContent = 'v' + (uiVersion || appVersion || '');
     find('.rm-caption', update).append(badge);
     row(help, 'about', t('关于我们','關於我們','About us'), '/about');
+  }
+
+  // The release-note generator reads these same entries without running page scripts.
+  function mobileHistory() {
+    return [
+      ["1.5.6","2026-12-27",[
+        ["新增","更新中心可查看版本和选择优先下载源。手机版日志支持离线阅读。"],
+        ["新增","缓存管理和轻触振动开关。清理资源缓存保留登录、排班和 Box。"],
+        ["优化","排班显示当前设施，切班尽量保持阅读位置。图标仅在非计费 Wi-Fi 下预加载。"],
+        ["修复","保存失败可重新选位置。启动断网恢复后自动重连一次，页面进程异常退出时尝试恢复。"]
+      ]],
+      ["1.5.5","2026-12-27",[["优化","改善技能文字、夜间提示和横屏触控区域。"]]],
+      ["1.5.4","2026-12-27",[["修复","提高练卡建议、账号体检、重试按钮和无人机开关的对比度。"]]],
+      ["1.5.3","2026-12-27",[["优化","统一日间卡片、排班和森空岛的浅灰色界面。"]]],
+      ["1.5.2","2026-12-27",[["新增","支持主站备用更新源、下载进度和安装包验证。"]]],
+      ["1.5.1","2026-12-27",[["优化","改进启动进度和小屏排班，支持把排班图片保存到相册。"]]],
+      ["1.5.0","2026-12-26",[["新增","内置图文指南和离线图标包。"]]],
+      ["1.4.11","2026-12-21",[["修复","修复横屏头像重叠，优化 Box 和宿舍选人。"]]],
+      ["1.4.10","2026-12-21",[["优化","改进干员筛选、排班详情和小屏返回操作。"]]],
+      ["1.4.9","2026-12-21",[["优化","改进产物明细和抽卡统计的手机布局。"]]],
+      ["1.4.8","2026-12-21",[["优化","改进侧栏、账号菜单和分层返回。"]]],
+      ["1.4.7","2026-12-21",[["新增","增加本地使用统计看板。"]]],
+      ["1.4.6","2026-12-21",[["优化","系统栏跟随主题，适配抽卡、库存和 Mower。"]]],
+      ["1.4.5","2026-12-21",[["优化","调整排班配置、心情回放和作业图。"]]],
+      ["1.4.4","2026-12-21",[["新增","支持切班和设施定位。"]]],
+      ["1.4.3","2026-12-21",[["新增","适配森空岛背包和基建。"]]],
+      ["1.4.2","2026-12-21",[["新增","加入森空岛概览和账号管理。"]]],
+      ["1.4.1","2026-12-21",[["新增","适配账号体检、养成工具、公招和技能 Wiki。"]]],
+      ["1.4.0","2026-12-21",[["新增","支持检查更新和签名界面包。"]]],
+      ["1.3.2","2026-12-21",[["优化","适配登录、注册和找回密码。"]]],
+      ["1.3.1","2026-12-21",[["优化","改进设置页、开关和说明折叠。"]]],
+      ["1.3.0","2026-12-21",[["新增","适配关于、文档、更新日志和协议页。"]]],
+      ["1.2.2","2026-12-21",[["优化","班次标签吸顶，返回优先关闭搜索和详情。"]]],
+      ["1.2.1","2026-12-21",[["优化","默认折叠排班摘要，保留匹配率和详情入口。"]]],
+      ["1.2.0","2026-12-21",[["新增","加入常用设置、夜间模式和使用指南入口。"]]],
+      ["1.1.0","2026-12-21",[["新增","加入手机排班导航和个人信息页。"]]],
+      ["1.0.0","2026-12-21",[["新增","Android 轻量客户端，支持打开工作台和导出文件。"]]]
+    ];
+  }
+
+  function logTabs(website) {
+    const tabs = document.createElement('nav');
+    tabs.className = 'rm-log-tabs';
+    const mobile = document.createElement('button');
+    mobile.textContent = t('手机版','手機版','Mobile');
+    mobile.onclick = () => { if (website) openMobilePanel('log'); };
+    const site = document.createElement('a');
+    site.textContent = t('网站','網站','Website');
+    site.href = '/changelog';
+    if (website || location.pathname === '/changelog') {
+      site.onclick = e => { e.preventDefault(); closeMobilePanel(); };
+    } else site.onclick = () => {
+      if (!profile.hidden) {
+        try { history.replaceState({...history.state, riicMobileProfile: page, riicMobileScroll: profile.scrollTop}, ''); } catch {}
+      }
+    };
+    (website ? site : mobile).setAttribute('aria-current','page');
+    tabs.append(mobile, site);
+    return tabs;
+  }
+
+  function closeMobilePanel() {
+    if (!mobilePanel) return false;
+    const panel = mobilePanel;
+    mobilePanel = null;
+    panel.close();
+    panel.remove();
+    return true;
+  }
+
+  function openMobilePanel(mode) {
+    const fromCenter = mode === 'log' && mobilePanel?.dataset.mode === 'updates';
+    closeMobilePanel();
+    const panel = mobilePanel = document.createElement('dialog');
+    panel.id = 'rm-mobile-panel';
+    panel.dataset.mode = mode;
+    panel.setAttribute('aria-labelledby', 'rm-mobile-title');
+    const add = (parent, tag, label) => {
+      const el = document.createElement(tag);
+      if (label != null) el.textContent = label;
+      parent.append(el);
+      return el;
+    };
+    const header = add(panel,'header');
+    const backButton = add(header,'button');
+    backButton.innerHTML = icon('arrow');
+    backButton.ariaLabel = t('返回','返回','Back');
+    backButton.onclick = () => fromCenter ? openMobilePanel('updates') : closeMobilePanel();
+    panel.oncancel = event => { event.preventDefault(); backButton.click(); };
+    add(header,'h2',mode === 'log' ? t('更新日志','更新日誌','Changelog') : t('更新中心','更新中心','Update center')).id = 'rm-mobile-title';
+    const body = add(panel,'div');
+    body.className = 'rm-mobile-body';
+    if (mode === 'log') {
+      if (!localGuide) body.append(logTabs(false));
+      add(body,'small',t('按版本记录日期排列，含本地构建。','按版本記錄日期排列，含本機版本。','Build dates include local builds. Notes in Chinese.'));
+      for (const [number,date,notes] of mobileHistory()) {
+        const entry = add(body,'details');
+        entry.open = number === (uiVersion || appVersion);
+        const summary = add(entry,'summary');
+        add(summary,'strong','v' + number);
+        if (entry.open) add(summary,'b',t('当前','目前','Current'));
+        add(summary,'time',date);
+        for (const [kind,text] of notes) {
+          const line = add(entry,'p');
+          add(line,'b',kind);
+          add(line,'span',text);
+        }
+      }
+    } else {
+      const versionCard = add(body,'section');
+      versionCard.className = 'rm-build';
+      add(versionCard,'small','RIIC  /  ANDROID');
+      add(versionCard,'strong','v' + (appVersion || '—'));
+      add(versionCard,'span',t('当前界面','目前介面','Interface') + '  v' + (uiVersion || appVersion));
+      const checks = add(body,'section');
+      add(checks,'h3',t('优先下载源','優先下載來源','Preferred source'));
+      const source = add(checks,'select');
+      source.ariaLabel = checks.firstChild.textContent;
+      for (const [value,label] of [['auto',t('自动','自動','Automatic')],['github','GitHub'],['site',t('国内主站','國內主站','Main site')]]) {
+        add(source,'option',label).value = value;
+      }
+      add(checks,'small',t('连接或验证失败会尝试另一个来源。','連線或驗證失敗會嘗試另一個來源。','Falls back if connection or verification fails.'));
+      const status = add(checks,'p');
+      status.id = 'rm-check-result';
+      status.setAttribute('role','status');
+      const link = add(checks,'a',t('检查更新','檢查更新','Check for updates'));
+      link.id = 'rm-check-link';
+      source.value = sourceChoice;
+      source.onchange = () => {
+        sourceChoice = source.value;
+        link.href = 'riic-mobile://updates/check' + (source.value === 'auto' ? '' : '/' + source.value);
+      };
+      source.onchange();
+      link.onclick = event => {
+        if (pendingCheck) { event.preventDefault(); return; }
+        if (!nativeHost) {
+          event.preventDefault();
+          updateResult(t('请在安卓客户端中检查更新','請在 Android 用戶端檢查更新','Check in the Android app'));
+          return;
+        }
+        pendingCheck = true;
+        checkTimer = setTimeout(() => updateResult(t('检查超时，请重试','檢查逾時，請重試','Timed out. Retry.')), 60000);
+        reflectCheck();
+      };
+      reflectCheck();
+      add(body,'button',t('查看更新日志','檢視更新日誌','View changelog')).onclick = () => openMobilePanel('log');
+    }
+    document.body.append(panel);
+    panel.showModal();
+  }
+
+  function reflectCheck() {
+    const status = find('#rm-check-result');
+    if (!status) return;
+    status.textContent = pendingCheck ? t('正在检查…','正在檢查…','Checking…') :
+      lastCheck || t('尚未手动检查','尚未手動檢查','No manual check yet');
+    status.setAttribute('aria-busy', String(pendingCheck));
+    find('select', mobilePanel).disabled = pendingCheck;
+    find('#rm-check-link').setAttribute('aria-disabled', String(pendingCheck));
+  }
+  function updateResult(message, latest, source) {
+    clearTimeout(checkTimer);
+    pendingCheck = false;
+    lastCheck = [message, latest && t('源版本','來源版本','Source version') + ' v' + latest,
+      source === 'SITE' ? t('国内主站','國內主站','Main site') : source === 'GITHUB' ? 'GitHub' : ''].filter(Boolean).join(' · ');
+    reflectCheck();
   }
 
   function reflectTheme() {
@@ -306,6 +492,7 @@
   function offlineIcons(status) {
     const changed = status !== offlineStatus;
     offlineStatus = status;
+    if (changed && (status === 'on' || status === 'off') && !find('#rm-offline-state', options)) renderOptions();
     const badge = find('#rm-offline-state', options);
     if (badge) badge.textContent = status === 'on' ? t('已开启','已開啟','On') :
       status === 'off' ? t('已关闭','已關閉','Off') : t('未内置','未內建','Unavailable');
@@ -352,6 +539,28 @@
   } catch {}
   const warmedIcons = new Set();
   const queuedIcons = new Set();
+  const inFlight = new Map();
+  function wifiReady() {
+    return nativeHost ? wifi : navigator.connection?.type === 'wifi';
+  }
+  function cancelPreloads() {
+    for (const abort of Array.from(inFlight.values())) abort();
+  }
+  function clearIconHistory() {
+    cancelPreloads();
+    highIconQueue.length = lowIconQueue.length = 0;
+    queuedIcons.clear();
+    warmedIcons.clear();
+    rememberedIcons.clear();
+    clearTimeout(persistIconsTimer);
+    persistIconsTimer = 0;
+    try { localStorage.removeItem(ICON_CACHE_KEY); } catch {}
+    reflectPreload();
+  }
+  function network(available) {
+    wifi = available === true;
+    networkChanged();
+  }
   const highIconQueue = [];
   const lowIconQueue = [];
   let activePreloads = 0, preloadTimer = 0, persistIconsTimer = 0, scrollingUntil = 0, coreQueued = false;
@@ -368,7 +577,8 @@
     const conn = navigator.connection;
     return !!(conn && (conn.saveData || conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g'));
   }
-  function canPreload() {
+  function canPreload() { return wifiReady() && canLoadImages(); }
+  function canLoadImages() {
     return preloadEnabled && !document.hidden && !keyboardOpen && !loginDialog?.isConnected &&
       navigator.onLine !== false && !slowNetwork() && siteImagesEnabled();
   }
@@ -383,6 +593,7 @@
         !preloadEnabled ? t('已关闭','已關閉','Off') :
         navigator.onLine === false ? t('离线暂停','離線暫停','Offline') :
         slowNetwork() ? t('省流暂停','省流暫停','Paused') :
+        !wifiReady() ? t('等待 Wi-Fi','等待 Wi-Fi','Waiting for Wi-Fi') :
         warmedIcons.size ? t('已加载 ' + warmedIcons.size + ' 张','已載入 ' + warmedIcons.size + ' 張', warmedIcons.size + ' loaded') :
         t('已开启','已開啟','On');
       if (badge.textContent !== status) badge.textContent = status;
@@ -421,7 +632,7 @@
     const norm = normalizeIconUrl(raw);
     if (!norm) return;
     if (remember) rememberIcon(norm);
-    if (warmedIcons.has(norm.url) || queuedIcons.has(norm.url)) return;
+    if (warmedIcons.has(norm.url) || queuedIcons.has(norm.url) || inFlight.has(norm.url)) return;
     queuedIcons.add(norm.url);
     (priority ? highIconQueue : lowIconQueue).push(norm);
     schedulePreload(priority ? 40 : 180);
@@ -432,7 +643,7 @@
     if (offlineStatus !== 'on') {
       for (const raw of CORE_ICONS) queueIcon(raw, false, false);
     }
-    const saved = Array.from(rememberedIcons.values());
+    const saved = Array.from(rememberedIcons.values()).slice(-48).reverse();
     saved.sort((a, b) => {
       const rank = u => u.includes('/products/') ? 0 : u.includes('/operator-portraits/') ? 1 : u.includes('/building-skills/') ? 2 : 3;
       return rank(a) - rank(b);
@@ -469,22 +680,26 @@
       img.fetchPriority = 'low';
       img.referrerPolicy = 'no-referrer';
       let done = false;
-      const finish = ok => {
+      const finish = (ok, cancelled = false) => {
         if (done) return;
         done = true;
         clearTimeout(guard);
+        inFlight.delete(item.url);
         img.onload = img.onerror = null;
+        if (cancelled) img.removeAttribute?.('src');
         activePreloads = Math.max(0, activePreloads - 1);
         if (ok) {
           warmedIcons.add(item.url);
           if (!profile.hidden) reflectPreload();
-        } else if (rememberedIcons.get(item.path) === item.url) {
+        } else if (!cancelled && rememberedIcons.get(item.path) === item.url) {
           rememberedIcons.delete(item.path);
           if (!persistIconsTimer) persistIconsTimer = setTimeout(flushRememberedIcons, 2000);
         }
         if (highIconQueue.length || lowIconQueue.length) schedulePreload(25);
       };
-      const guard = setTimeout(() => finish(false), 12000);
+      const abort = () => finish(false, true);
+      inFlight.set(item.url, abort);
+      const guard = setTimeout(abort, 12000);
       img.onload = () => {
         if (typeof img.decode === 'function') img.decode().catch(() => {}).finally(() => finish(true));
         else finish(true);
@@ -513,6 +728,7 @@
     preloadEnabled = !!enable;
     try { localStorage.setItem(PRELOAD_KEY, preloadEnabled ? 'on' : 'off'); } catch {}
     if (!preloadEnabled) {
+      cancelPreloads();
       highIconQueue.length = 0;
       lowIconQueue.length = 0;
       queuedIcons.clear();
@@ -549,6 +765,7 @@
   }, true);
   function imagesChanged() {
     if (!siteImagesEnabled()) {
+      cancelPreloads();
       highIconQueue.length = 0;
       lowIconQueue.length = 0;
       queuedIcons.clear();
@@ -563,12 +780,40 @@
   window.addEventListener('storage', event => {
     if (event.key === SITE_SETTINGS_KEY) imagesChanged();
   });
+  let noticeTimer;
+  function pulse() {
+    if (!haptics || document.hidden) return;
+    try { navigator.vibrate?.(10); } catch { /* Optional on older WebViews. */ }
+  }
+  function notice(text) {
+    let msg = find('#rm-feedback');
+    if (!msg) {
+      msg = document.createElement('div');
+      msg.id = 'rm-feedback';
+      msg.setAttribute('role','status');
+      document.body.append(msg);
+    }
+    msg.textContent = text;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => msg.remove(), 3400);
+  }
+  document.addEventListener('click', event => {
+    if (event.isTrusted && event.target.closest?.('#rm-nav button, #rm-mode button, #rm-options .rm-row:not(#rm-haptic), [data-shift-tabs] [role="tab"], #rm-mobile-panel :is(button,summary)')) pulse();
+  }, true);
   function networkChanged() {
+    if (!wifiReady() || slowNetwork() || navigator.onLine === false) cancelPreloads();
     reflectPreload();
     if (canPreload()) schedulePreload(250);
   }
-  window.addEventListener('online', networkChanged);
-  window.addEventListener('offline', networkChanged);
+  window.addEventListener('online', () => {
+    networkChanged();
+    notice(t('网络已恢复','網路已恢復','Back online'));
+    if (!profile.hidden && !document.hidden) refresh();
+  });
+  window.addEventListener('offline', () => {
+    networkChanged();
+    notice(t('网络已断开，请保留当前编辑','網路已中斷，請保留目前編輯','Offline. Keep your edits open.'));
+  });
   navigator.connection?.addEventListener?.('change', networkChanged);
   // Mobile sidebars are unmounted while closed. Check the site's public feature
   // flags once if there is no visible Skland control, without requesting player data.
@@ -1300,7 +1545,7 @@
       {
         id: 'icons', group: 'faq',
         title: ['离线图标包和预加载怎么选', '離線圖示包和預載入怎麼選', 'Offline icons and preloading'],
-        summary: ['离线包用手机里已有的图片，预加载会提前下载可能用到的图片。', '離線包使用手機裡已有的圖片，預載入會提前下載可能用到的圖片。', 'The offline pack reads bundled images. Preloading can fetch other icons ahead of time.'],
+        summary: ['离线包用手机里已有的图片，预加载只在非计费 Wi-Fi 下提前下载图片。', '離線包使用手機裡已有的圖片，預載入會提前下載可能用到的圖片。', 'The offline pack reads bundled images. Preloading can fetch other icons ahead of time.'],
         keywords: '图标 头像 流量 图片 预热 加载 离线 wifi 卡顿 offline icons preload',
         steps: [
           ['点「我的」里的「离线图标包」，随时可以开启或关闭。', '點「我的」裡的「離線圖示包」，隨時可以開啟或關閉。', 'Open Me → Offline icon pack and confirm your choice. You can turn it on here even if you declined at first launch.'],
@@ -1317,7 +1562,7 @@
         summary: ['更新前，记得先保存正在编辑的排班。', '更新前，記得先儲存正在編輯的排班。', 'Save your draft before refreshing the interface or installing a new APK.'],
         keywords: '升级 检查更新 apk 下载 安装 版本 热更新 主站 备用源 GitHub update upgrade',
         steps: [
-          ['在「我的」点「检查更新」。右边的数字是当前界面版本。', '在「我的」點「檢查更新」。右邊的數字是目前介面版本。', 'Scroll to Help & information in Me. Check for updates shows your interface version. Tap it to check.'],
+          ['在「我的」点「更新中心」，选择优先下载源，再点「检查更新」。', '在「我的」點「更新中心」，選擇來源後點「檢查更新」。', 'Open Me → Update center, select the preferred source and tap Check for updates. Tap it to check.'],
           ['点「更新并刷新」，等页面重新打开，再回到「我的」看版本号。', '點「更新並重新整理」，等頁面重新開啟，再回到「我的」看版本號。', 'For a UI update, save the plan and choose Update and reload. Verify the new version in Me.'],
           ['点「下载安装包」。连不上时，应用会自动换条线路。', '點「下載安裝檔」。無法連線時，應用程式會自動換一條線路。', 'For an app update, tap Download APK. The app tries the other source if the first one fails.'],
           ['下载好后点「查看下载」，打开安装包，按提示覆盖安装。若弹出保存窗口，选好位置再打开文件。', '下載完成後點「查看下載」，開啟安裝檔，依照提示覆蓋安裝。若出現儲存視窗，選好位置再開啟檔案。', 'Tap Open Downloads and open the APK to update. If asked where to save it, open the file in the folder you chose.']
@@ -1405,7 +1650,7 @@
         cause: ['先看是文件打不开、文件太大，还是更新后又回到了旧版。', '先看是檔案打不開、檔案太大，還是更新後又回到了舊版。', 'Unsupported file format, 8 MiB export cap, or failed UI update automatically rolled back.'],
         steps: [
           ['导入时选 MAA 或 Mower 排班文件。导出时每份最多 8 MB，多个周期要逐份保存。', '匯入時選 MAA 或 Mower 排班檔案。匯出時每份最多 8 MB，多個週期要逐份儲存。', 'In Manual → More tools → Import, pick a valid MAA JSON or Mower file; confirm multi-cycle saves one by one.'],
-          ['更新失败会保留原来的界面。点「我的」→「检查更新」再试。', '更新失敗會保留原本的介面。點「我的」→「檢查更新」再試。', 'Failed UI updates roll back automatically; open Me → Check for updates or install the latest APK.']
+          ['更新失败会保留原来的界面。点「我的」→「更新中心」→「检查更新」再试。', '更新失敗會保留原本的介面。點「我的」→「檢查更新」再試。', 'Failed UI updates roll back automatically; open Me → Check for updates or install the latest APK.']
         ],
         action: {href: '/manual', label: ['打开手动排班', '開啟手動排班', 'Open Manual']},
         guide: 'maa-import'
@@ -1942,6 +2187,13 @@
           entry.onclick = () => openDoc(slug);
           shortcuts.append(entry);
         }
+        if (localGuide) {
+          const log = document.createElement('button');
+          log.textContent = t('手机版更新日志','手機版更新日誌','Mobile changelog');
+          log.onclick = () => openMobilePanel('log');
+          log.className = "rm-offline-log";
+          listHost.append(log);
+        }
         listHost.append(hero, shortcuts);
       }
 
@@ -2201,6 +2453,7 @@
     ]) {
       const link = document.createElement('a');
       link.href = path;
+      if (path === '/changelog') link.onclick = event => { event.preventDefault(); openMobilePanel('log'); };
       link.innerHTML = icon(symbol);
       link.append(text);
       quick.append(link);
@@ -2481,6 +2734,7 @@
   }, true);
 
   function back() {
+    if (mobilePanel) { find('header button', mobilePanel).click(); return true; }
     if (closeGuideImage()) return true;
     if (page && !publicPages.includes(page) && find('[data-slot="combobox-content"]')) {
       const input = find('[role="combobox"][aria-expanded="true"]');
@@ -2508,7 +2762,7 @@
       if (!docsBack()) closeProfileGuide();
       return true;
     }
-    if (!profile.hidden) { setProfile(false); return true; }
+    if (!profile.hidden) { setProfile(false); me.focus({preventScroll:true}); return true; }
     if (find('[data-agent-floating-panel]')) { find('[data-agent-floating-trigger]')?.click(); return true; }
     const dismissSync = find('.rm-dismiss-sync');
     if (dismissSync?.getClientRects().length) { dismissSync.click(); return true; }
@@ -2681,7 +2935,7 @@
     }
     exportPortraits.length = 0;
     exportingBoard = board;
-    if (!board || board.hasAttribute('data-hide-images') || !canPreload()) return;
+    if (!board || board.hasAttribute('data-hide-images') || !canLoadImages()) return;
     // The exporter waits for the actual <img> nodes. A cached URL alone doesn't
     // wake the browser's lazy loader for portraits far below the viewport.
     for (const img of board.querySelectorAll('img[data-operator-portrait][loading="lazy"][src]')) {
@@ -2701,7 +2955,7 @@
     if (!busy) return;
     const views = find('[data-schedule-view-controls]', exportToolbar);
     for (const control of views?.querySelectorAll('[data-shift-tabs], [role="tablist"], :scope > label > select') || []) {
-      if (control.hasAttribute('inert')) continue;
+      if (control.hasAttribute('inert') || control === roomSelect) continue;
       control.setAttribute('inert', '');
       lockedViews.add(control);
     }
@@ -2715,12 +2969,76 @@
     if (toolbar) exportChanges.observe(toolbar, {childList:true, subtree:true, attributes:true, attributeFilter:['aria-busy']});
     syncExportControls();
   }
+  let roomArea, roomBoard, roomFrame = 0, shiftAnchor;
+  function visibleRoom() {
+    if (!roomBoard || !roomJump.isConnected || !roomJump.getClientRects().length) return null;
+    // scrollIntoView aligns the button at 116px; the group may start a
+    // fraction of a pixel below it when text metrics round differently.
+    const top = roomJump.getBoundingClientRect().bottom + 18;
+    let current = null;
+    for (const group of roomBoard.querySelectorAll('[data-plan-board] [data-list-room-group]')) {
+      const bounds = group.getBoundingClientRect();
+      if (bounds.top > top) break;
+      if (bounds.bottom > top) current = group;
+    }
+    return current;
+  }
+  function reflectRoom() {
+    roomFrame = 0;
+    const group = visibleRoom();
+    const current = group && find('h3', group)?.textContent.trim();
+    const label = current || t('设施','設施','Rooms');
+    const caption = find('span', roomJump);
+    if (caption.textContent !== label) caption.textContent = label;
+    const accessible = t('定位设施', '定位設施', 'Jump to facility');
+    roomSelect.setAttribute('aria-label', current ? accessible + ' · ' + current : accessible);
+  }
+  function queueRoom() {
+    if (!roomFrame) roomFrame = requestAnimationFrame(reflectRoom);
+  }
+  function saveShiftAnchor(e) {
+    const tab = e.target.closest?.('[data-shift-tabs] [role="tab"]');
+    if (!tab || !roomBoard?.contains(tab) || tab.getAttribute('aria-selected') === 'true') return;
+    const group = visibleRoom();
+    if (!group) return;
+    const key = group.dataset.listRoomGroup;
+    const before = group.getBoundingClientRect().top;
+    const token = shiftAnchor = {};
+    const area = roomArea;
+    const restore = () => {
+      if (shiftAnchor !== token || area !== roomArea || !area?.isConnected) return;
+      const next = Array.from(roomBoard.querySelectorAll('[data-plan-board] [data-list-room-group]'))
+        .find(node => node.dataset.listRoomGroup === key);
+      if (!next) return;
+      const rect = next.getBoundingClientRect();
+      const target = Math.max(before, roomJump.getBoundingClientRect().bottom + 20 - rect.height);
+      if (Math.abs(rect.top - target) > 1) area.scrollTop += rect.top - target;
+      queueRoom();
+    };
+    requestAnimationFrame(() => requestAnimationFrame(restore));
+    setTimeout(restore, 260);
+  }
+  document.addEventListener('click', saveShiftAnchor, true);
+  for (const type of ['pointerdown','wheel','keydown']) {
+    document.addEventListener(type, () => { shiftAnchor = null; }, {capture:true, passive:true});
+  }
+  window.addEventListener('resize', queueRoom);
   function bindRoomJump(area) {
     const board = page === 'calculator' ? area : page === 'manual' && area &&
       find('[data-manual-editor-board][data-board-mode="edit"]', area);
-    const tabs = board && find('[data-schedule-view-controls] [data-shift-tabs]', board)?.parentElement;
+    const controls = board && find('[data-schedule-view-controls]', board);
+    const tabs = controls && (find('[data-shift-tabs]', controls)?.parentElement ||
+      find('[data-manual-shift-actions]', controls) || controls);
     const groups = tabs && Array.from(board.querySelectorAll(roomHeading));
-    if (!groups || groups.length < 2) { roomJump.remove(); return; }
+    const nextArea = groups && groups.length >= 2 ? area : null;
+    if (roomArea !== nextArea) {
+      roomArea?.removeEventListener('scroll', queueRoom);
+      roomArea = nextArea;
+      roomArea?.addEventListener('scroll', queueRoom, {passive:true});
+      shiftAnchor = null;
+    }
+    roomBoard = nextArea && board;
+    if (!nextArea) { roomJump.remove(); return; }
     const label = t('定位设施', '定位設施', 'Jump to facility');
     const options = groups.map(button => [
       button.closest('[data-list-room-group]').dataset.listRoomGroup,
@@ -2735,7 +3053,11 @@
       prompt.disabled = true;
       roomSelect.replaceChildren(prompt, ...options.map(([value, name]) => new Option(name, value)));
     }
-    if (roomJump.parentNode !== tabs) tabs.append(roomJump);
+    if (roomJump.parentNode !== tabs) {
+      if (tabs === controls) tabs.prepend(roomJump);
+      else tabs.append(roomJump);
+    }
+    queueRoom();
   }
   // Training sync errors persist until dismissed with Escape on the website.
   // Give touch users the same action without starting another sync.
@@ -2995,6 +3317,11 @@
       result.lastElementChild.textContent = t('查看组合', '查看組合', 'Results') + ' ' + count + '/5';
     }
   }
+  function revealTarget(el) {
+    if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex','-1');
+    el.focus({preventScroll:true});
+    el.scrollIntoView({block:'start'});
+  }
   function bindTools(area) {
     const next = area && isTool(page) ? find(toolSelector, area) : null;
     const changed = next !== toolPanel;
@@ -3051,9 +3378,9 @@
     } else {
       const help = toolToggle(next, t('招募说明', '招募說明', 'How it works'), options);
       options.parentElement.prepend(help);
-      summary.append(toolButton('rm-show-results', 'chevron', '', () => results.scrollIntoView({block:'start'})));
+      summary.append(toolButton('rm-show-results', 'chevron', '', () => revealTarget(results)));
       find('h2', results)?.after(toolButton('rm-show-tags', 'chevron', t('调整标签','調整標籤','Edit tags'),
-        () => next.scrollIntoView({block:'start'})));
+        () => revealTarget(next)));
     }
     next.dataset.rmTools = root.lang;
     selectionChanges.observe(skills ? options : tags, {subtree:true, childList:true, attributeFilter:['aria-selected','aria-pressed']});
@@ -3202,6 +3529,17 @@
       if (preloadEnabled && siteImagesEnabled()) queueBaseIcons();
       return;
     }
+    if (page === 'manual' && area) {
+      for (const input of area.querySelectorAll('[data-mood-simulation] [role="combobox"]')) {
+        const trigger = input.parentElement?.querySelector('button');
+        const label = input.getAttribute('aria-label') || input.labels?.[0]?.textContent.trim();
+        if (trigger && label && !trigger.getAttribute('aria-label')) trigger.setAttribute('aria-label', label);
+      }
+    }
+    if (page === 'changelog' && area && !find('.rm-log-tabs', area)) {
+      const content = find('[data-app-content]', area) || area;
+      content.prepend(logTabs(true));
+    }
     bindSummary(area);
     bindRoomJump(area);
     bindPoster(area);
@@ -3323,9 +3661,10 @@
   if (document.querySelector('title')) new MutationObserver(schedule).observe(document.querySelector('title'), {childList:true});
   document.addEventListener('visibilitychange', () => {
     if (!profile.hidden) refresh();
-    if (!document.hidden && preloadEnabled && siteImagesEnabled()) schedulePreload(250);
+    if (document.hidden) cancelPreloads();
+    else if (preloadEnabled && siteImagesEnabled()) schedulePreload(250);
   });
   keyboard(keyboardOpen);
   sync();
-  window[key] = {keyboard, back, uiVersion, usage, offlineIcons};
+  window[key] = {keyboard, back, uiVersion, usage, offlineIcons, updateResult, network, clearIconHistory};
 })

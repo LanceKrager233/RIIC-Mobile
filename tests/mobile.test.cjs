@@ -15,7 +15,7 @@ function parseAttrs(raw) {
   return attrs;
 }
 
-function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "zh-CN", workbenchArea = "", settings = null, preloadPref = null, savedIcons = null, saveData = false, offlineStatus = "off", popupPref = null, storageReadOnly = false, arrange = null, localGuide = false, documentUrl = "", canSaveToAlbum } = {}) {
+function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "zh-CN", workbenchArea = "", settings = null, preloadPref = null, savedIcons = null, saveData = false, offlineStatus = "off", popupPref = null, storageReadOnly = false, arrange = null, localGuide = false, documentUrl = "", canSaveToAlbum, wifi = true } = {}) {
   const listeners = new Map();
   const addListener = (target, type, fn) => {
     let map = listeners.get(target);
@@ -489,7 +489,7 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
     location: loc,
     history,
     navigator: { onLine: true, connection: {
-      saveData, effectiveType: "4g",
+      saveData, type: "wifi", effectiveType: "4g",
       addEventListener(type, fn) { addListener(this, type, fn); }
     } },
     addEventListener: (t, fn) => addListener(windowObj, t, fn),
@@ -554,7 +554,7 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
   });
 
   const fn = mobileScript.runInContext(ctx);
-  fn("/* css */", false, "1.5.1", "1.5.1", "off", offlineStatus, localGuide, canSaveToAlbum);
+  fn("/* css */", false, "1.5.1", "1.5.1", "off", offlineStatus, localGuide, canSaveToAlbum, wifi);
   const api = windowObj[Symbol.for("riic.mobile.ui")];
   return {
     api, docEl, body, loc, history, storageData, loadedImages, historyCalls, locationCalls, observers, sizes,
@@ -1505,4 +1505,67 @@ test("offlineStatus on skips bundled boot preloading and reflects live state cha
   assert.equal(h.body.querySelector("#rm-offline-state").textContent, "已关闭");
   await h.flushTimers(300);
   assert.ok(h.loadedImages.some(x => x.url.includes("/images/profession/")));
+});
+
+test("mobile release history is opt-in, offline and shares its current entry with release notes", t => {
+  const manifest = readFileSync(join(__dirname, "../AndroidManifest.xml"), "utf8");
+  const version = manifest.match(/versionName="([^"]+)"/)[1];
+  const renderNotes = require("../tools/release-notes.cjs");
+  const notes = renderNotes(mobileSource, version);
+  assert.throws(() => renderNotes(mobileSource, "0.0.0"));
+  const h = createDomHarness(t, { localGuide:true, documentUrl:"file:///android_asset/offline-guide.html" });
+  assert.equal(h.body.querySelector("#rm-mobile-panel"), null);
+  h.body.querySelector(".rm-offline-log").click();
+  const panel = h.body.querySelector("#rm-mobile-panel");
+  assert.ok(panel);
+  assert.equal(panel.querySelectorAll("a").length, 0);
+  const entries = panel.querySelectorAll("details");
+  assert.ok(entries.length >= 27);
+  assert.equal(entries[0].querySelector("strong").textContent, "v" + version);
+  assert.equal(entries[entries.length - 1].querySelector("strong").textContent, "v1.0.0");
+  for (const line of entries[0].querySelectorAll("p span")) assert.ok(notes.includes(line.textContent));
+  assert.equal(h.api.back(), true);
+  assert.equal(h.body.querySelector("#rm-mobile-panel"), null);
+});
+
+test("update center uses fixed native sources and handles verified results without navigating", t => {
+  const h = createDomHarness(t,{workbenchArea:"calculator"});
+  h.body.querySelector("#rm-me").click();
+  h.body.querySelector("#rm-open-updates").click();
+  const panel = h.body.querySelector("#rm-mobile-panel");
+  const link = panel.querySelector("#rm-check-link"), select = panel.querySelector("select");
+  assert.equal(link.href, "riic-mobile://updates/check");
+  select.value = "site";
+  select.onchange();
+  assert.equal(link.href, "riic-mobile://updates/check/site");
+  link.click();
+  assert.equal(select.disabled, true);
+  h.api.updateResult("发现新版本","1.5.7","GITHUB");
+  assert.match(panel.querySelector("#rm-check-result").textContent,/1\.5\.7.*GitHub/);
+  assert.equal(select.disabled, false);
+  panel.querySelector(".rm-mobile-body > button").click();
+  assert.equal(h.body.querySelector(".rm-log-tabs a").href, "/changelog");
+  assert.equal(h.api.back(), true);
+  assert.equal(h.body.querySelector("#rm-check-link").href, "riic-mobile://updates/check/site");
+  assert.equal(h.api.back(), true);
+  assert.equal(h.body.querySelector("#rm-mobile-panel"), null);
+});
+
+test("native network gate waits for Wi-Fi and clearing icon history preserves user data", async t => {
+  const savedIcons = Object.fromEntries(Array.from({length:90}, (_,i) => {
+    const path = "/images/items/" + i + ".png";
+    return [path, path];
+  }));
+  const h = createDomHarness(t, {workbenchArea:"calculator", wifi:false, savedIcons, offlineStatus:"on"});
+  h.storageData.set("draft", "keep");
+  h.body.querySelector("#rm-haptic").click();
+  await h.flushTimers(300);
+  assert.equal(h.loadedImages.length, 0);
+  h.api.network(true);
+  await h.flushTimers(1200);
+  assert.equal(h.loadedImages.length, 48);
+  h.api.clearIconHistory();
+  assert.equal(h.storageData.has("riic-mobile-icon-cache-v1"), false);
+  assert.equal(h.storageData.get("draft"), "keep");
+  assert.equal(h.storageData.get("riic-mobile-haptic"), "off");
 });

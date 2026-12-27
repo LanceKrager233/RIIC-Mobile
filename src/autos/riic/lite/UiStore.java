@@ -50,9 +50,17 @@ final class UiStore {
         }
     }
 
+    Release verified(byte[] raw) throws IOException, GeneralSecurityException {
+        return new Release(raw);
+    }
+
+    boolean newer(Release next, int activeCode) {
+        return next.ui.versionCode > Math.max(installed, activeCode);
+    }
+
     Release inspect(byte[] raw, int activeCode) throws IOException, GeneralSecurityException {
-        Release next = new Release(raw);
-        return next.ui.versionCode > Math.max(installed, activeCode) ? next : null;
+        Release next = verified(raw);
+        return newer(next, activeCode) ? next : null;
     }
 
     UiBundle load() throws IOException {

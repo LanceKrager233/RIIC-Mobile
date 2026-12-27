@@ -16,8 +16,10 @@ final class UpdateClient {
         final UiStore.Release release;
         final UpdateSource source;
         final Status status;
+        final String latest;
 
-        private Check(UiStore.Release release, UpdateSource source, Status status) {
+        private Check(UiStore.Release release, UpdateSource source, Status status, String latest) {
+            this.latest = latest;
             this.release = release;
             this.source = source;
             this.status = status;
@@ -32,8 +34,13 @@ final class UpdateClient {
     UpdateClient(UpdateSource.Open open) { this.open = open; }
 
     Check check(UiStore store, int current) {
+        return check(store, current, UpdateSource.GITHUB);
+    }
+
+    Check check(UiStore store, int current, UpdateSource first) {
         Status failure = Status.MISSING;
-        for (UpdateSource source : UpdateSource.values()) {
+        UpdateSource other = first == UpdateSource.GITHUB ? UpdateSource.SITE : UpdateSource.GITHUB;
+        for (UpdateSource source : new UpdateSource[]{first, other}) {
             byte[] raw;
             try {
                 raw = source.fetchUi(open);
@@ -43,12 +50,14 @@ final class UpdateClient {
             }
             if (raw == null) continue;
             try {
-                return new Check(store.inspect(raw, current), source, Status.VERIFIED);
+                UiStore.Release verified = store.verified(raw);
+                return new Check(store.newer(verified, current) ? verified : null,
+                        source, Status.VERIFIED, verified.ui.versionName);
             } catch (IOException | GeneralSecurityException | RuntimeException invalid) {
                 failure = Status.INVALID;
             }
         }
-        return new Check(null, null, failure);
+        return new Check(null, null, failure, null);
     }
 
     /** The caller owns the returned private file. No partial or unverified file is published. */

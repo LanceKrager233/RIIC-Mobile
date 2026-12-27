@@ -129,11 +129,26 @@ final class Documents {
                 || activity.isFinishing() || activity.isDestroyed()) return;
         Export file = queue.peek();
         saving = true;
-        if (supportsAlbum() && file.type.startsWith("image/")) {
+        if (file.folderFailed) {
+            chooser = activity.newPrompt().setTitle(R.string.save_error)
+                    .setMessage(R.string.folder_retry_hint)
+                    .setPositiveButton(R.string.choose_again, (d, w) -> {
+                        chooser = null;
+                        file.folderFailed = false;
+                        chooseFile(file);
+                    })
+                    .setNegativeButton(android.R.string.cancel, (d, w) -> cancelRetry(file))
+                    .setOnCancelListener(d -> cancelRetry(file)).show();
+        } else if (supportsAlbum() && file.type.startsWith("image/")) {
             chooseImageDestination(file);
         } else {
             chooseFile(file);
         }
+    }
+
+    private void cancelRetry(Export file) {
+        chooser = null;
+        complete(file, 0);
     }
 
     private void chooseImageDestination(Export file) {
@@ -202,7 +217,9 @@ final class Documents {
             activity.startActivityForResult(intent, SAVE);
         } catch (ActivityNotFoundException | SecurityException e) {
             waitingForFile = false;
-            complete(file, R.string.picker_error);
+            file.folderFailed = true;
+            saving = false;
+            next();
         }
     }
 
@@ -251,15 +268,16 @@ final class Documents {
                 activity.runOnUiThread(() -> complete(file,
                         uri == null ? R.string.album_saved : R.string.saved));
             } catch (IOException | RuntimeException e) {
-                final boolean canRetry = writingAlbum;
+                final boolean album = writingAlbum;
                 activity.runOnUiThread(() -> {
                     if (queue.peek() != file) return;
-                    if (!canRetry) {
+                    if (!album && uri == null) {
                         complete(file, R.string.save_error);
                         return;
                     }
                     // Keep the original payload available for a retry or a different destination.
-                    file.albumFailed = true;
+                    file.albumFailed = album;
+                    file.folderFailed = !album;
                     saving = false;
                     next();
                 });
@@ -288,7 +306,7 @@ final class Documents {
 
     private static final class Export {
         final String name, type, payload;
-        boolean albumFailed;
+        boolean albumFailed, folderFailed;
         Export(String name, String type, String payload) {
             this.name = name;
             this.type = type;

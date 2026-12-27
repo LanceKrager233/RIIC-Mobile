@@ -76,4 +76,16 @@
     <string name="offline_icons_later">暫不啟用</string>
     <string name="offline_icons_details">開啟後，會優先使用應用程式內建的 %1$d 張頭像和圖示，更省流量。缺少或更新過的圖片仍需連網下載。\n\n之後可以在「我的」裡更改。</string>
     <string name="offline_icons_disable_details">停用後，手機上沒快取的頭像和圖示需要連網下載，可能會多用一些流量。</string>
+    <string name="folder_retry_hint">檔案可能未寫完。原檔已保留，請檢查剩餘空間並重新選擇儲存位置。</string>
+    <string name="choose_again">重新選擇位置</string>
+    <string name="update_busy">已有更新工作，請稍後再試</string>
+    <string name="update_found">發現新版本</string>
+    <string name="cache_title">快取管理</string>
+    <string name="cache_clear">清除資源快取</string>
+    <string name="cache_detail">網頁資源快取（估算） %1$s\n\n清除圖片、指令碼等網頁資源及圖示預載記錄。保留登入、排班、Box、設定和內建圖示。下次可能需要重新下載資源。</string>
+    <string name="cache_unknown">無法讀取</string>
+    <string name="cache_cleared">已要求清除網頁資源快取</string>
+    <string name="render_restart">頁面程序已結束，正在重新連線。請檢查未儲存的操作。</string>
+    <string name="render_failed">頁面程序已結束，請重新連線並檢查未儲存的操作。</string>
+    <string name="retry_read">正在重新連線…</string>
 </resources>

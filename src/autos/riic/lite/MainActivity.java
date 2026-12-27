@@ -37,6 +37,16 @@ public final class MainActivity extends Activity {
     private static final String START = ORIGIN + "/?auth=signin";
     private static final String OFFLINE_GUIDE = "file:///android_asset/offline-guide.html";
     private WebView web;
+    private DeviceState device;
+    private boolean rendererRestarted, retryEligible, retried;
+    private final Runnable reconnect = () -> {
+        if (!retryEligible || retried || !this.failed || !this.resumed || this.guide != null ||
+                this.connectionHelp != null || this.updates.hasPrompt() || !device.connected() ||
+                isFinishing() || isDestroyed()) return;
+        retried = true;
+        startTerminal();
+    };
+
     private View cover;
     private boolean coverDark, pageDark;
     private ProgressBar progress;
@@ -48,7 +58,7 @@ public final class MainActivity extends Activity {
     private UsageReporting usage;
     private OfflineIcons offlineIcons;
     private boolean resumed, pageReady;
-    // The browser, packaged interface, icon manifest and cached update all
+    // The browser, packaged interface and cached update all
     // report readiness on the main thread before the first navigation.
     private int startupPending;
     private int navigation;
@@ -108,6 +118,7 @@ public final class MainActivity extends Activity {
         percentage = findViewById(R.id.percentage);
         setLoadingProgress(0);
         findViewById(R.id.retry).setOnClickListener(v -> {
+            retried = false;
             if (mobileScript != null) startTerminal();
             else prepareAssets(1);
         });
@@ -127,8 +138,13 @@ public final class MainActivity extends Activity {
         usage = new UsageReporting(this, appVersion);
         updates = new MobileUpdates(this);
         offlineIcons = new OfflineIcons(this);
-        prepareAssets(4);
-        offlineIcons.prepare(this::prepared);
+        device = new DeviceState(this);
+        prepareAssets(3);
+        // Do not make first navigation wait for the optional icon index.
+        offlineIcons.prepare(() -> {
+            reflectOfflineIcons();
+            if (pageReady && resumed) askOfflineIconsSoon();
+        });
         updates.prepare(this::prepared);
 
         // Submit the first progress frame before loading the system WebView.
@@ -145,6 +161,12 @@ public final class MainActivity extends Activity {
     private void prepareBrowser() {
         if (isDestroyed() || isFinishing()) return;
         web = (WebView) ((ViewStub) findViewById(R.id.web_slot)).inflate();
+        configureBrowser();
+        prepared();
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void configureBrowser() {
         web.setBackgroundColor(getColor(coverDark ? R.color.paper_dark : R.color.paper_light));
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -176,7 +198,6 @@ public final class MainActivity extends Activity {
             if ("https".equals(uri.getScheme())) openOutside(uri);
             else Toast.makeText(this, R.string.save_error, Toast.LENGTH_LONG).show();
         });
-        prepared();
     }
 
     private void prepareAssets(int pending) {
@@ -357,6 +378,8 @@ public final class MainActivity extends Activity {
     }
 
     private void startTerminal() {
+        retryEligible = false;
+        cover.removeCallbacks(reconnect);
         closeGuide();
         navigation++;
         pageReady = false;
@@ -367,7 +390,7 @@ public final class MainActivity extends Activity {
         showCover(false);
         setLoadingProgress(0);
         progress.setContentDescription(getString(R.string.loading));
-        ((TextView) findViewById(R.id.message)).setText(R.string.loading);
+        ((TextView) findViewById(R.id.message)).setText(retried ? R.string.retry_read : R.string.loading);
         web.removeCallbacks(timeout);
         web.postDelayed(timeout, 30000);
         web.loadUrl(START);
@@ -385,6 +408,10 @@ public final class MainActivity extends Activity {
         ((TextView) findViewById(R.id.failure)).setText(getString(message, arguments));
         findViewById(R.id.guide_open).setVisibility(mobileScript == null ? View.GONE : View.VISIBLE);
         showCover(true);
+        retryEligible = !retried && !updates.applying() && (message == R.string.failed_timeout ||
+                message == R.string.failed_network || message == R.string.failed_service);
+        if (retryEligible) cover.postDelayed(reconnect, 3500);
+        updates.pageUnavailable();
         if (updates.applying()) updates.trialFinished(false);
         // The native updater and the site's static directory can still work
         // while the workspace backend is unavailable.
@@ -415,7 +442,7 @@ public final class MainActivity extends Activity {
         String uiVersion = ui == null ? version : org.json.JSONObject.quote(ui.versionName);
         if (script == null) { showError(R.string.failed_assets); return; }
         web.evaluateJavascript(script + keyboardOpen + "," + version + "," + uiVersion + ",'" +
-                usage.status() + "','" + offlineIcons.status() + "',false," + Documents.supportsAlbum() + ")", null);
+                usage.status() + "','" + offlineIcons.status() + "',false," + Documents.supportsAlbum() + "," + device.wifi() + ")", null);
         if (updates.testing() || cover.getVisibility() == View.VISIBLE) {
             // The initial page has its own 30 s deadline. Slow devices should
             // not fail early while React is still mounting. Keep the shorter
@@ -446,6 +473,10 @@ public final class MainActivity extends Activity {
     private void interfaceReady() {
         web.removeCallbacks(timeout);
         pageReady = true;
+        reflectOfflineIcons();
+        retried = false;
+        retryEligible = false;
+        networkChanged();
         usage.foreground(resumed);
         offlineIcons.foreground(resumed);
         if (cover.getVisibility() == View.VISIBLE) {
@@ -493,9 +524,10 @@ public final class MainActivity extends Activity {
     }
 
     private void attachExports() {
+        int page = navigation;
         if (exportScript == null) return;
         web.evaluateJavascript(exportScript, result -> {
-            if (!"true".equals(result) || failed || isDestroyed() || !trusted(web.getUrl())) return;
+            if (page != navigation || !"true".equals(result) || failed || isDestroyed() || !trusted(web.getUrl())) return;
             disconnect();
             WebMessagePort[] pair = web.createWebMessageChannel();
             port = pair[0];
@@ -532,7 +564,60 @@ public final class MainActivity extends Activity {
         }
     }
 
+    void networkChanged() {
+        if (isDestroyed() || isFinishing()) return;
+        if (retryEligible && failed && device.connected()) {
+            cover.removeCallbacks(reconnect);
+            cover.postDelayed(reconnect, 1200);
+        }
+        if (pageReady && !failed && web != null && trusted(web.getUrl()))
+            web.evaluateJavascript(MOBILE + "?.network?.(" + device.wifi() + ")", null);
+    }
+
+    void cacheCleared() {
+        if (pageReady && !failed && web != null && trusted(web.getUrl())) {
+            web.clearCache(true);
+            web.evaluateJavascript(MOBILE + "?.clearIconHistory?.()", null);
+            Toast.makeText(this, R.string.cache_cleared, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    void reportCheck(UpdateClient.Check result, int message) {
+        String status = getString(message);
+        if (resumed) Toast.makeText(this, status, Toast.LENGTH_SHORT).show();
+        if (!pageReady || failed || web == null || !trusted(web.getUrl())) return;
+        String source = result == null || result.source == null ? "" : result.source.name();
+        String latest = result == null || result.latest == null ? "" : result.latest;
+        web.evaluateJavascript(MOBILE + "?.updateResult?.(" + org.json.JSONObject.quote(status) + "," +
+                org.json.JSONObject.quote(latest) + "," + org.json.JSONObject.quote(source) + ")", null);
+    }
+
     private final class TerminalClient extends WebViewClient {
+        @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+            if (view != web || isDestroyed()) return true;
+            navigation++;
+            pageReady = false;
+            disconnect();
+            view.removeCallbacks(timeout);
+            android.view.ViewGroup parent = (android.view.ViewGroup) view.getParent();
+            parent.removeView(view);
+            view.destroy();
+            web = (WebView) getLayoutInflater().inflate(R.layout.terminal, parent, false);
+            parent.addView(web, 0);
+            configureBrowser();
+            if (updates.applying()) {
+                updates.trialFinished(false);
+            } else if (rendererRestarted || guide != null || !resumed) {
+                failed = false;
+                showError(R.string.render_failed);
+            } else {
+                rendererRestarted = true;
+                Toast.makeText(MainActivity.this, R.string.render_restart, Toast.LENGTH_LONG).show();
+                startTerminal();
+            }
+            return true;
+        }
+
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
             if (UsageReporting.SETTINGS.equals(req.getUrl().toString())) {
                 if (req.isForMainFrame() && req.hasGesture() && !failed && trusted(view.getUrl())) {
@@ -546,9 +631,13 @@ public final class MainActivity extends Activity {
                 }
                 return true;
             }
-            if (MobileUpdates.CHECK.equals(req.getUrl().toString())) {
-                if (req.isForMainFrame() && req.hasGesture() && !failed && trusted(view.getUrl()))
-                    updates.check(true);
+            String action = req.getUrl().toString();
+            if (MobileUpdates.CHECK.equals(action) || (MobileUpdates.CHECK + "/github").equals(action)
+                    || (MobileUpdates.CHECK + "/site").equals(action) || DeviceState.CACHE.equals(action)) {
+                if (req.isForMainFrame() && req.hasGesture() && !failed && trusted(view.getUrl())) {
+                    if (DeviceState.CACHE.equals(action)) device.showCache();
+                    else updates.check(true, action.endsWith("/site") ? UpdateSource.SITE : UpdateSource.GITHUB);
+                }
                 return true;
             }
             if (!req.isForMainFrame() || trusted(req.getUrl().toString())) return false;
@@ -571,6 +660,8 @@ public final class MainActivity extends Activity {
         }
 
         @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+            if (view != web) return;
+            updates.pageStarting();
             navigation++;
             pageReady = false;
             openingWorkspace = false;
@@ -581,7 +672,7 @@ public final class MainActivity extends Activity {
         }
 
         @Override public void onPageFinished(WebView view, String url) {
-            if (failed || !trusted(url) || !trusted(view.getUrl())) return;
+            if (view != web || failed || !trusted(url) || !trusted(view.getUrl())) return;
             openingWorkspace = true;
             updates.pageLoaded();
             if (cover.getVisibility() == View.VISIBLE) {
@@ -592,7 +683,7 @@ public final class MainActivity extends Activity {
         }
 
         @Override public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError error) {
-            if (!req.isForMainFrame()) return;
+            if (view != web || !req.isForMainFrame()) return;
             switch (error.getErrorCode()) {
                 case ERROR_TIMEOUT: showError(R.string.failed_timeout); break;
                 case ERROR_FAILED_SSL_HANDSHAKE: showError(R.string.failed_secure); break;
@@ -604,7 +695,7 @@ public final class MainActivity extends Activity {
         }
 
         @Override public void onReceivedHttpError(WebView view, WebResourceRequest req, WebResourceResponse res) {
-            if (!req.isForMainFrame()) return;
+            if (view != web || !req.isForMainFrame()) return;
             int status = res.getStatusCode();
             if (status == 429) showError(R.string.failed_busy);
             else if (status >= 500) showError(R.string.failed_service, status);
@@ -637,6 +728,10 @@ public final class MainActivity extends Activity {
         settings.setDomStorageEnabled(false);
         settings.setJavaScriptEnabled(true);
         viewer.setWebViewClient(new WebViewClient() {
+            @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                if (view == guide) closeGuide();
+                return true;
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return true;
             }
@@ -729,6 +824,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        device.start();
         files.foreground(true);
         boolean ready = pageReady && !failed && trusted(web.getUrl());
         usage.foreground(ready);
@@ -742,6 +838,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        device.stop();
         files.foreground(false);
         usage.foreground(false);
         offlineIcons.foreground(false);
@@ -753,6 +850,8 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         closeGuide();
         if (connectionHelp != null) connectionHelp.dismiss();
+        cover.removeCallbacks(reconnect);
+        device.close();
         usage.close();
         offlineIcons.close();
         updates.close();
