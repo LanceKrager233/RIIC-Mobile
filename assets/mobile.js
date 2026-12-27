@@ -320,6 +320,10 @@
   // The release-note generator reads these same entries without running page scripts.
   function mobileHistory() {
     return [
+      ["1.5.8","2026-12-27",[
+        ["新增","首次打开可选择游戏。终末地内置干员名单、自动排班、手动排班、模拟回放和技能 Wiki，离线也能使用。"],
+        ["新增","终末地名单、配置和排班可导出到系统文件夹。森空岛同步仍需联网。"]
+      ]],
       ["1.5.7","2026-12-27",[["新增","从「我的」切换到终末地，使用自动排班、手动排班、技能 Wiki 和森空岛同步。"]]],
       ["1.5.6","2026-12-27",[
         ["新增","更新中心可查看版本和选择优先下载源。手机版日志支持离线阅读。"],
@@ -356,20 +360,32 @@
     ];
   }
 
+  let websiteLog, returnLog;
+  function logPosition() {
+    const body = find('.rm-mobile-body', mobilePanel);
+    return {
+      versions: Array.from(body.querySelectorAll('details')).filter(d => d.open).map(d => d.dataset.version),
+      top: body.scrollTop, center: mobilePanel.hasAttribute('data-from-center')
+    };
+  }
   function logTabs(website) {
     const tabs = document.createElement('nav');
     tabs.className = 'rm-log-tabs';
     const mobile = document.createElement('button');
     mobile.textContent = t('手机版','手機版','Mobile');
-    mobile.onclick = () => { if (website) openMobilePanel('log'); };
+    mobile.onclick = () => { if (website) openMobilePanel('log', websiteLog); };
     const site = document.createElement('a');
     site.textContent = t('网站','網站','Website');
     site.href = '/changelog';
     if (website || location.pathname === '/changelog') {
-      site.onclick = e => { e.preventDefault(); closeMobilePanel(); };
+      site.onclick = e => {
+        e.preventDefault();
+        if (mobilePanel) { websiteLog = logPosition(); closeMobilePanel(); }
+      };
     } else site.onclick = () => {
       if (!profile.hidden) {
-        try { history.replaceState({...history.state, riicMobileProfile: page, riicMobileScroll: profile.scrollTop}, ''); } catch {}
+        try { history.replaceState({...history.state, riicMobileProfile: page, riicMobileScroll: profile.scrollTop,
+          riicMobileLog: logPosition()}, ''); } catch {}
       }
     };
     (website ? site : mobile).setAttribute('aria-current','page');
@@ -386,12 +402,13 @@
     return true;
   }
 
-  function openMobilePanel(mode) {
-    const fromCenter = mode === 'log' && mobilePanel?.dataset.mode === 'updates';
+  function openMobilePanel(mode, resume) {
+    const fromCenter = mode === 'log' && (mobilePanel?.dataset.mode === 'updates' || resume?.center === true);
     closeMobilePanel();
     const panel = mobilePanel = document.createElement('dialog');
     panel.id = 'rm-mobile-panel';
     panel.dataset.mode = mode;
+    if (fromCenter) panel.setAttribute('data-from-center', '');
     panel.setAttribute('aria-labelledby', 'rm-mobile-title');
     const add = (parent, tag, label) => {
       const el = document.createElement(tag);
@@ -413,10 +430,12 @@
       add(body,'small',t('按版本记录日期排列，含本地构建。','按版本記錄日期排列，含本機版本。','Build dates include local builds. Notes in Chinese.'));
       for (const [number,date,notes] of mobileHistory()) {
         const entry = add(body,'details');
-        entry.open = number === (uiVersion || appVersion);
+        const active = number === (uiVersion || appVersion);
+        entry.dataset.version = number;
+        entry.open = Array.isArray(resume?.versions) ? resume.versions.includes(number) : active;
         const summary = add(entry,'summary');
         add(summary,'strong','v' + number);
-        if (entry.open) add(summary,'b',t('当前','目前','Current'));
+        if (active) add(summary,'b',t('当前','目前','Current'));
         add(summary,'time',date);
         for (const [kind,text] of notes) {
           const line = add(entry,'p');
@@ -465,6 +484,7 @@
     }
     document.body.append(panel);
     panel.showModal();
+    if (Number.isFinite(resume?.top)) body.scrollTop = resume.top;
   }
 
   function reflectCheck() {
@@ -532,14 +552,17 @@
   let preloadEnabled = true;
   try { preloadEnabled = localStorage.getItem(PRELOAD_KEY) !== 'off'; } catch {}
   const rememberedIcons = new Map();
-  try {
-    const saved = JSON.parse(localStorage.getItem(ICON_CACHE_KEY) || 'null');
-    if (saved && typeof saved === 'object') {
+  function restoreIconHistory() {
+    rememberedIcons.clear();
+    try {
+      const saved = JSON.parse(localStorage.getItem(ICON_CACHE_KEY) || 'null');
+      if (!saved || typeof saved !== 'object') return;
       for (const [k, v] of Object.entries(saved)) {
-        if (typeof k === 'string' && typeof v === 'string' && ICON_PATH.test(k)) rememberedIcons.set(k, v);
+        if (normalizeIconUrl(v)?.path === k) rememberedIcons.set(k, v);
       }
-    }
-  } catch {}
+    } catch {}
+  }
+  if (preloadEnabled && siteImagesEnabled()) restoreIconHistory();
   const warmedIcons = new Set();
   const queuedIcons = new Set();
   const inFlight = new Map();
@@ -549,14 +572,20 @@
   function cancelPreloads() {
     for (const abort of Array.from(inFlight.values())) abort();
   }
-  function clearIconHistory() {
+  function stopIconQueue() {
     cancelPreloads();
     highIconQueue.length = lowIconQueue.length = 0;
     queuedIcons.clear();
-    warmedIcons.clear();
-    rememberedIcons.clear();
+    clearTimeout(preloadTimer);
+    clearTimeout(imageScanTimer);
     clearTimeout(persistIconsTimer);
-    persistIconsTimer = 0;
+    persistIconsTimer = preloadTimer = imageScanTimer = 0;
+    rememberedIcons.clear();
+    coreQueued = false;
+  }
+  function clearIconHistory() {
+    stopIconQueue();
+    warmedIcons.clear();
     try { localStorage.removeItem(ICON_CACHE_KEY); } catch {}
     reflectPreload();
   }
@@ -612,6 +641,7 @@
   }
   function flushRememberedIcons() {
     persistIconsTimer = 0;
+    if (!preloadEnabled || !siteImagesEnabled()) return;
     try {
       if (rememberedIcons.size > 1200) {
         const excess = rememberedIcons.size - 1200;
@@ -730,12 +760,9 @@
   function setPreloadEnabled(enable) {
     preloadEnabled = !!enable;
     try { localStorage.setItem(PRELOAD_KEY, preloadEnabled ? 'on' : 'off'); } catch {}
-    if (!preloadEnabled) {
-      cancelPreloads();
-      highIconQueue.length = 0;
-      lowIconQueue.length = 0;
-      queuedIcons.clear();
-    } else {
+    if (!preloadEnabled || !siteImagesEnabled()) stopIconQueue();
+    else {
+      restoreIconHistory();
       coreQueued = false;
       queueBaseIcons();
       collectDomImages(document, true);
@@ -746,6 +773,7 @@
   if (typeof PerformanceObserver === 'function') {
     try {
       const resourceWatch = new PerformanceObserver(list => {
+        if (!preloadEnabled || !siteImagesEnabled()) return;
         for (const entry of list.getEntries()) {
           if (entry.responseStatus && entry.responseStatus >= 400) continue;
           const norm = normalizeIconUrl(entry.name);
@@ -760,19 +788,16 @@
   document.addEventListener('scroll', () => { scrollingUntil = Date.now() + 300; }, {passive: true, capture: true});
   document.addEventListener('load', event => {
     const img = event.target;
-    if (img?.tagName !== 'IMG') return;
+    if (img?.tagName !== 'IMG' || !preloadEnabled || !siteImagesEnabled()) return;
     const norm = normalizeIconUrl(img.currentSrc || img.getAttribute('src'));
     if (!norm) return;
     warmedIcons.add(norm.url);
     rememberIcon(norm);
   }, true);
   function imagesChanged() {
-    if (!siteImagesEnabled()) {
-      cancelPreloads();
-      highIconQueue.length = 0;
-      lowIconQueue.length = 0;
-      queuedIcons.clear();
-    } else if (preloadEnabled) {
+    if (!siteImagesEnabled()) stopIconQueue();
+    else if (preloadEnabled) {
+      if (!rememberedIcons.size) restoreIconHistory();
       coreQueued = false;
       queueBaseIcons();
       schedulePreload(250);
@@ -841,7 +866,7 @@
     if (links) links.parentElement.hidden = !sklandAvailable;
     restoreProfileScroll();
   }
-  const sklandSelector = '[data-skland-page],[data-skland-view-tabs],[data-skland-account-select],main,[role="status"],[data-skland-compact-layout]';
+  const sklandSelector = '[data-skland-page],[data-skland-view-tabs],[data-skland-account-select],main,[role="status"],[data-skland-compact-layout],#overview-recruit-title';
   function openSkland(path) {
     pendingSkland = path;
     profileTab = page === 'skland' || path !== '/skland' ? path : '';
@@ -863,6 +888,9 @@
       if (link && link.getAttribute('aria-selected') !== 'true') link.click();
       (find('[data-overlayscrollbars-viewport]', area) || area).scrollTop = 0;
     }
+    for (const panel of area.querySelectorAll('[data-skland-page] [role="tabpanel"]')) {
+      panel.toggleAttribute('data-rm-overview', !!find('#overview-recruit-title', panel));
+    }
     const inventory = find('[data-skland-page] [role="tabpanel"] > main', area);
     if (inventory) bindInventory(inventory);
     const rooms = find('[data-skland-compact-layout]', area);
@@ -870,18 +898,24 @@
     const header = find('[data-skland-page] > header', area);
     const actions = header && find('[data-status-center-actions]', header);
     const identity = header && find('[data-status-center-identity]', header);
-    if (!actions || !identity || !find('[data-skland-account-select]', actions)) return;
+    header?.toggleAttribute('data-rm-player', !!identity);
+    if (!actions || !identity || !find('[data-skland-account-select]', actions)) {
+      header?.removeAttribute('data-rm-folded');
+      return;
+    }
     let manage = find('#rm-skland-manage', identity);
     if (!manage) {
       manage = toolButton('rm-tool-toggle', 'sliders', '', () => {
         const expand = manage.getAttribute('aria-expanded') !== 'true';
         manage.setAttribute('aria-expanded', String(expand));
+        header.toggleAttribute('data-rm-folded', !expand);
       });
       manage.id = 'rm-skland-manage';
       manage.setAttribute('aria-expanded', 'false');
       identity.append(manage);
     }
     if (!actions.id) actions.id = 'rm-skland-accounts';
+    header.toggleAttribute('data-rm-folded', manage.getAttribute('aria-expanded') !== 'true');
     manage.setAttribute('aria-controls', actions.id);
     manage.lastElementChild.textContent = t('管理', '管理', 'Manage');
   }
@@ -940,44 +974,73 @@
     }
     clear.ariaLabel = t('清空搜索','清空搜尋','Clear search');
     clear.hidden = !search.value;
+    const heading = find(':scope > div > header h1', main);
+    function showCount(text) {
+      if (!heading) return;
+      let count = find('.rm-stock-count', main);
+      if (!count) {
+        count = document.createElement('span');
+        count.className = 'rm-stock-count';
+        count.setAttribute('aria-live','polite');
+        heading.parentElement.append(count);
+      }
+      heading.parentElement.toggleAttribute('data-rm-count', !!text);
+      count.hidden = !text;
+      if (count.textContent !== text) count.textContent = text;
+    }
     function filterItems() {
       clear.hidden = !search.value;
+      if (!content.hasAttribute('data-rm-stock-ready')) return;
       const query = search.value.trim().toLocaleLowerCase();
-      let matches = 0;
+      let matches = 0, manual = 0;
       for (const group of content.querySelectorAll('[data-rm-stock]')) {
         const selected = content.dataset.rmGroup === 'all' || group.dataset.rmStock === content.dataset.rmGroup;
         let count = 0;
         // The website already searches materials, but keeps manual fields and
         // common resources in the list. Only narrow those by the displayed name.
         for (const item of group.querySelectorAll(':scope > .grid > div')) {
-          const fixed = query && (group.dataset.rmStock === 'resources' || find('input[inputmode="numeric"]', item));
+          const field = find('input[inputmode="numeric"]', item);
+          const fixed = query && (group.dataset.rmStock === 'resources' || field);
           const name = fixed && find('.break-words', item);
           const hide = name && !name.textContent.toLocaleLowerCase().includes(query);
+          item.toggleAttribute('data-rm-manual', !!field);
           item.toggleAttribute('data-rm-filtered', !!hide);
+          if (!hide && selected && field) manual++;
           if (!hide) count++;
         }
         group.toggleAttribute('data-rm-filtered', !selected || !count);
         if (selected) matches += count;
       }
+      // The site always offers editable estimates, even if no inventory was read.
+      const unavailable = find(':scope > div.mt-5:not(.grid)', content);
+      const noStock = find(':scope > div.py-16', content);
+      const filtered = content.dataset.rmGroup !== 'all' || query;
+      showCount(unavailable ? t('未读到库存','未讀到庫存','Not loaded') :
+        noStock ? t('库存为空','庫存為空','Empty') :
+        filtered ? t('显示 ' + matches + ' 项','顯示 ' + matches + ' 項', matches === 1 ? '1 result' : matches + ' results') : '');
+      const hint = find('.rm-stock-hint', content);
+      if (hint) {
+        hint.hidden = !manual || !(filtered || unavailable || noStock);
+        if (!hint.hidden) hint.textContent = t('可手填 ' + manual + ' 项，仅用于估算。','可手填 ' + manual + ' 項，僅用於估算。',
+          manual === 1 ? '1 manual field for estimates only.' : manual + ' manual fields for estimates only.');
+      }
       const empty = find('.rm-stock-empty', content);
-      if (empty) empty.hidden = matches > 0;
-      const count = find('.rm-stock-count', main);
-      if (count) {
-        // The unfiltered total belongs to the server. Manual slots can also
-        // appear when the inventory is empty or could not be loaded.
-        count.hidden = content.dataset.rmGroup === 'all' && !query;
-        count.textContent = t('显示 ' + matches + ' 项', '顯示 ' + matches + ' 項', matches === 1 ? '1 result' : matches + ' results');
+      if (empty) {
+        empty.hidden = matches > 0;
+        empty.textContent = unavailable || noStock ? t('当前没有可手填的项目','目前沒有可手填的項目','No manual fields match') :
+          t('没有符合条件的物品','沒有符合條件的物品','No matching items');
       }
     }
     const resources = find('[role="status"]', content)?.parentElement.parentElement;
     const categories = content.querySelectorAll(':scope > section');
-    if (!resources || categories.length !== 3) return;
-    const heading = find(':scope > div > header h1', main);
-    if (heading && !find('.rm-stock-count', main)) {
-      const count = document.createElement('span');
-      count.className = 'rm-stock-count';
-      heading.parentElement.append(count);
+    if (!resources || categories.length !== 3) {
+      content.removeAttribute('data-rm-stock-ready');
+      for (const node of content.querySelectorAll('.rm-stock-hint,.rm-stock-empty,.rm-skland-filters')) node.remove();
+      showCount(t('读取中','讀取中','Loading'));
+      return;
     }
+    content.setAttribute('data-rm-stock-ready', '');
+    resources.setAttribute('data-rm-resources', '');
     const choices = [
       ['resources', t('资源','資源','Funds')],
       ['materials', t('材料','材料','Items')],
@@ -986,9 +1049,15 @@
     ];
     for (const group of resources.children) {
       if (find(':scope > h3', group)) group.dataset.rmStock = 'resources';
+      group.toggleAttribute('data-rm-save-status', !!find('[role="status"]', group));
     }
     categories.forEach((group, i) => { group.dataset.rmStock = choices[i + 1][0]; });
     sklandFilters(content, resources, t('背包分类','背包分類','Inventory categories'), choices, filterItems);
+    if (!find('.rm-stock-hint', content)) {
+      const hint = document.createElement('p');
+      hint.className = 'rm-stock-hint';
+      resources.before(hint);
+    }
     let empty = find('.rm-stock-empty', content);
     if (!empty) {
       empty = document.createElement('p');
@@ -996,7 +1065,6 @@
       empty.setAttribute('aria-live', 'polite');
       categories[2].after(empty);
     }
-    empty.textContent = t('没有符合条件的物品','沒有符合條件的物品','No matching items');
     filterItems();
   }
   function bindRooms(rooms) {
@@ -1169,12 +1237,13 @@
   // Restore the profile when returning from a separate document in WebView.
   if (performance.getEntriesByType('navigation')[0]?.type === 'back_forward') {
     originPage = history.state?.riicMobileProfile || '';
+    if (originPage) returnLog = history.state.riicMobileLog;
     if (originPage && Number.isFinite(history.state?.riicMobileScroll)) profileScroll = history.state.riicMobileScroll;
     restoring = !!originPage;
   }
   function clearReturnMarker() {
     if (!history.state?.riicMobileProfile) return;
-    const {riicMobileProfile, riicMobileScroll, ...state} = history.state;
+    const {riicMobileProfile, riicMobileScroll, riicMobileLog, ...state} = history.state;
     try { history.replaceState(state, ''); } catch {}
   }
   clearReturnMarker();
@@ -2746,7 +2815,7 @@
         return true;
       }
     }
-    const modal = Array.from(document.querySelectorAll(dialogs)).pop();
+    const modal = Array.from(document.querySelectorAll(dialogs)).reverse().find(node => node.getClientRects().length);
     if (modal) {
       const filters = find('.rm-roster-toggle[aria-expanded="true"],.rm-bulk-toggle[aria-expanded="true"]', modal);
       if (filters?.getClientRects().length) { filters.click(); return true; }
@@ -2756,9 +2825,11 @@
         const expanded = find(':is([data-sidebar-account-trigger],[data-game-switcher])[aria-expanded="true"]', modal);
         if (expanded) { expanded.click(); return true; }
       }
-      const close = find('[data-slot="dialog-close"],[data-slot="sheet-close"],[data-slot="drawer-handle"] > button', modal) ||
+      const close = find(':scope > [data-slot="dialog-close"],[data-slot="sheet-close"],[data-slot="drawer-handle"] > button', modal) ||
         (modal.matches(drawer) && find('[data-sidebar="trigger"]', modal));
-      if (close && !close.disabled) close.click();
+      if (close && !close.disabled && close.getClientRects().length &&
+          !close.matches('[type="submit"],[aria-disabled="true"],[data-hold-to-confirm]') &&
+          !modal.matches('[aria-busy="true"],[data-ending-style]') && !find('[aria-busy="true"]', modal)) close.click();
       return true;
     }
     if (profileGuide) {
@@ -2914,21 +2985,30 @@
   roomSelect.onchange = () => {
     const group = roomSelect.value;
     roomSelect.selectedIndex = 0;
+    if (!group || roomSelect.disabled || !roomJump.isConnected) return;
     const board = roomJump.closest('[data-manual-editor-board],[data-app-scroll-area]');
     const target = Array.from(board.querySelectorAll(roomHeading))
       .find(el => el.closest('[data-list-room-group]').dataset.listRoomGroup === group);
     if (!target) return;
     if (target.getAttribute('aria-expanded') === 'false') target.click();
+    const token = shiftAnchor = {};
+    const align = () => {
+      if (token !== shiftAnchor || !roomArea || !target.isConnected || roomSelect.disabled) return;
+      const delta = target.getBoundingClientRect().top - roomTop();
+      if (Math.abs(delta) > 1) roomArea.scrollTop += delta;
+    };
     requestAnimationFrame(() => {
-      if (!target.isConnected) return;
+      if (token !== shiftAnchor || !target.isConnected || roomSelect.disabled) return;
       target.focus({preventScroll:true});
-      target.scrollIntoView({block:'start', inline:'nearest'});
+      align();
+      // Allow expanding rooms and late portraits to settle unless the user moved.
+      setTimeout(align, 320);
     });
   };
   // The site names the file on tap but snapshots the live board after loading images.
   // Follow its actual export state, including failures and replaced toolbar controls.
   let exportToolbar;
-  const lockedViews = new Set();
+  const lockedViews = new Map();
   const exportPortraits = [];
   let exportingBoard;
   function prepareExportPortraits(board) {
@@ -2949,35 +3029,57 @@
   }
   function syncExportControls() {
     const busy = exportToolbar?.isConnected && find('[data-calculator-export-actions] button[aria-busy="true"]', exportToolbar);
-    prepareExportPortraits(busy && find('[data-plan-board]', exportToolbar.parentElement));
-    for (const control of lockedViews) {
-      if (busy && exportToolbar.contains(control)) continue;
+    const board = busy && find('[data-plan-board]', exportToolbar.parentElement);
+    prepareExportPortraits(board);
+    const pending = new Set(busy ? exportToolbar.querySelectorAll(
+      '[data-shift-tabs], [role="tablist"], select, button:not([aria-busy="true"])') : []);
+    if (board) pending.add(board);
+    for (const [control, disabledHere] of lockedViews) {
+      if (pending.has(control)) continue;
       control.removeAttribute('inert');
+      if (disabledHere) control.disabled = false;
       lockedViews.delete(control);
     }
-    if (!busy) return;
-    const views = find('[data-schedule-view-controls]', exportToolbar);
-    for (const control of views?.querySelectorAll('[data-shift-tabs], [role="tablist"], :scope > label > select') || []) {
-      if (control.hasAttribute('inert') || control === roomSelect) continue;
+    for (const control of pending) {
+      if (control.hasAttribute('inert')) continue;
+      const disabledHere = control.tagName === 'SELECT' && !control.disabled;
+      if (disabledHere) control.disabled = true;
       control.setAttribute('inert', '');
-      lockedViews.add(control);
+      lockedViews.set(control, disabledHere);
     }
+  }
+  // inert was introduced after WebView 101. Retain keyboard scrolling and Back,
+  // but don't let activation events change the board being captured.
+  if (!('inert' in root)) for (const type of ['click','pointerdown','keydown']) {
+    document.addEventListener(type, event => {
+      if (!lockedViews.size || event.key === 'Tab' || event.key === 'Escape' ||
+          !lockedViews.has(event.target.closest?.('[inert]'))) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
   }
   const exportChanges = new MutationObserver(syncExportControls);
   function bindExportControls(area) {
     const toolbar = page === 'calculator' && area && find('[data-schedule-toolbar]', area);
-    if (toolbar === exportToolbar) return;
+    if (toolbar === exportToolbar) {
+      if (lockedViews.size) syncExportControls();
+      return;
+    }
     exportChanges.disconnect();
     exportToolbar = toolbar;
     if (toolbar) exportChanges.observe(toolbar, {childList:true, subtree:true, attributes:true, attributeFilter:['aria-busy']});
     syncExportControls();
   }
   let roomArea, roomBoard, roomFrame = 0, shiftAnchor;
+  function roomTop() {
+    const header = find('header', roomArea)?.getBoundingClientRect().bottom || 57;
+    const row = roomJump.parentElement;
+    const style = getComputedStyle(row);
+    return style.position === 'sticky' ? (parseFloat(style.top) || header) + row.offsetHeight + 10 : header + 7;
+  }
   function visibleRoom() {
     if (!roomBoard || !roomJump.isConnected || !roomJump.getClientRects().length) return null;
-    // scrollIntoView aligns the button at 116px; the group may start a
-    // fraction of a pixel below it when text metrics round differently.
-    const top = roomJump.getBoundingClientRect().bottom + 18;
+    const top = roomTop() + 6;
     let current = null;
     for (const group of roomBoard.querySelectorAll('[data-plan-board] [data-list-room-group]')) {
       const bounds = group.getBoundingClientRect();
@@ -3014,7 +3116,7 @@
         .find(node => node.dataset.listRoomGroup === key);
       if (!next) return;
       const rect = next.getBoundingClientRect();
-      const target = Math.max(before, roomJump.getBoundingClientRect().bottom + 20 - rect.height);
+      const target = Math.max(before, roomTop() + 8 - rect.height);
       if (Math.abs(rect.top - target) > 1) area.scrollTop += rect.top - target;
       queueRoom();
     };
@@ -3114,9 +3216,9 @@
   function bindRoster() {
     const training = page === 'training-planner';
     if (!training && page !== 'mastery') return;
-    const dialog = find(training
-      ? '[data-slot="dialog-content"]:has([data-search-control] + [data-slot="tabs"])'
-      : '[data-mastery-target-picker]');
+    const dialog = training
+      ? find('[data-slot="dialog-content"] [data-search-control] + [data-slot="tabs"]')?.closest('[data-slot="dialog-content"]')
+      : find('[data-mastery-target-picker]');
     if (!dialog || find('.rm-roster-toggle', dialog)) return;
     const body = find('[data-slot="dialog-body"]', dialog);
     const search = body && find('[data-search-control]', body);
@@ -3197,8 +3299,10 @@
     const box = find('[data-setup-dialog] #setup-import-options [data-manual-operbox-picker][data-density="compact"]');
     syncBoxFooter(box);
     if (box) pickControls(box, 'box');
-    for (const body of document.querySelectorAll('[data-manual-operator-picker],[data-slot="dialog-body"]:has([data-dorm-operator-grid])')) {
-      pickControls(body, body.hasAttribute('data-manual-operator-picker') ? 'room' : 'dorm');
+    // Older WebViews throw on relational selectors, aborting the whole install.
+    for (const body of document.querySelectorAll('[data-manual-operator-picker],[data-slot="dialog-body"]')) {
+      if (body.hasAttribute('data-manual-operator-picker')) pickControls(body, 'room');
+      else if (find('[data-dorm-operator-grid]', body)) pickControls(body, 'dorm');
     }
   }
   function pickControls(body, kind) {
@@ -3237,7 +3341,7 @@
       actions.firstElementChild.after(bulk);
       actions.after(summary);
     } else {
-      const room = kind === 'room' && find('.flex:has(> div > [data-skill-filter-row])', body);
+      const room = kind === 'room' && find('.flex > div > [data-skill-filter-row]', body)?.parentElement?.parentElement;
       if (room) room.prepend(summary);
       else body.firstElementChild.after(summary);
     }
@@ -3492,6 +3596,8 @@
         restoring = false;
         originPage = '';
         setProfile(true, true);
+        if (Array.isArray(returnLog?.versions)) openMobilePanel('log', returnLog);
+        returnLog = null;
       } else if (page && page !== 'settings' && page !== 'skland' && page !== 'gacha') {
         settingsTarget = '';
         originPage = '';

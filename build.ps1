@@ -60,7 +60,7 @@ if ($RequiredNativeCode -eq 0) {
 } elseif ($RequiredNativeCode -lt 9 -or $RequiredNativeCode -gt $versionCode) {
     throw "RequiredNativeCode must be 0 or an Android versionCode from 9 through $versionCode."
 }
-if ($RequiredNativeCode -lt 28) { throw "Endfield navigation requires native code 28 or newer." }
+if ($RequiredNativeCode -lt 29) { throw "The built-in Endfield client requires native code 29 or newer." }
 if ($SyncIcons -or $WebRoot) {
     $syncArgs = @("$PSScriptRoot\tools\sync-icons.cjs")
     if ($WebRoot) { $syncArgs += @("--web-root", $WebRoot) }
@@ -75,11 +75,15 @@ $ui = Join-Path $OutDir "RIIC-Mobile.ui"
 Push-Location -LiteralPath $PSScriptRoot
 try {
     Invoke-BuildTool "node" @("tools/release-notes.cjs", $versionName, "$work\RELEASE.md")
+    $clientArgs = @("tools/build-endfield.mjs", "$work\embedded\assets\endfield")
+    if ($WebRoot) { $clientArgs += $WebRoot }
+    Invoke-BuildTool "node" $clientArgs
     # Keep one source for Simplified Chinese. Android otherwise prefers a
     # secondary English locale to unqualified strings during a cold start.
     Copy-Item -LiteralPath "res" -Destination "$work\res" -Recurse
     New-Item -ItemType Directory -Path "$work\res\values-zh-rCN" | Out-Null
-    Copy-Item -LiteralPath "res\values\strings.xml" -Destination "$work\res\values-zh-rCN\strings.xml"
+    Get-ChildItem -LiteralPath "res\values" -File -Filter "*.xml" | Where-Object { $_.Name -ne "theme.xml" } |
+        Copy-Item -Destination "$work\res\values-zh-rCN"
     Invoke-BuildTool "$tools\aapt2.exe" @("compile", "--dir", "$work\res", "-o", "$work\resources.zip")
     Invoke-BuildTool "$tools\aapt2.exe" @("link", "-o", "$work\package.apk", "--manifest", "AndroidManifest.xml",
         "-I", $android, "-A", "assets", "--java", "$work\gen", "$work\resources.zip")
@@ -92,7 +96,8 @@ try {
     Invoke-BuildTool "jar" @("cf", "$work\classes.jar", "-C", "$work\classes", ".")
     Invoke-BuildTool "java" @("-cp", "$tools\lib\d8.jar", "com.android.tools.r8.D8", "--release",
         "--min-api", "26", "--lib", $android, "--output", "$work\dex", "$work\classes.jar")
-    Invoke-BuildTool "jar" @("uf", "$work\package.apk", "-C", "$work\dex", "classes.dex")
+    Invoke-BuildTool "jar" @("uf", "$work\package.apk", "-C", "$work\dex", "classes.dex",
+        "-C", "$work\embedded", "assets/endfield")
     # Keep the desktop packer outside the classes directory passed to D8.
     Invoke-BuildTool "javac" @("-encoding", "UTF-8", "--release", "8", "-d", "$work\tool-classes",
         "src\autos\riic\lite\UiBundle.java", "tools\PackUi.java", "tools\NormalizeApkZip.java")

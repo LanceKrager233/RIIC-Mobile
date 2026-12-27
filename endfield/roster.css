@@ -1,0 +1,167 @@
+/* The same filter groups drive the catalog, roster editor and manual slot picker. */
+html[data-ef-mobile] .rm-filter-bar,html[data-ef-mobile] .rm-filter-bar .ef-roster-top-actions {
+  display:flex; align-items:stretch; gap:6px; min-width:0; flex-wrap:wrap;
+}
+html[data-ef-mobile] .rm-filter-bar .ef-roster-top-actions { flex:1 1 auto; margin-left:auto; }
+html[data-ef-mobile] .rm-filter-bar button,html[data-ef-mobile] .rm-filter-done {
+  display:flex; align-items:center; justify-content:center; gap:5px;
+  min-height:44px; height:auto; border-radius:10px; min-width:0; flex:1 1 0;
+  padding:6px 9px; color:var(--rm-ink); background:var(--rm-card); border:1px solid var(--rm-line);
+  font-size:13px; font-weight:600; line-height:1.35; white-space:normal;
+}
+html[data-ef-mobile] .rm-filter-bar .rm-filter-button { flex:0 0 auto; }
+html[data-ef-mobile] .rm-filter-bar button:is([aria-expanded=true],[aria-pressed=true],[data-selected=true]) {
+  background:var(--rm-accent); color:#1a1d21; border-color:transparent;
+}
+.rm-filter-bar button[aria-expanded=true] svg:last-child { transform:rotate(180deg); }
+.rm-filter-button b { display:grid; place-items:center; border-radius:7px; min-width:17px; padding:1px 3px; background:#25282d; color:#fff; font-size:11px; }
+.rm-filter-list[hidden] { display:none; }
+html[data-ef-mobile] .rm-filter-list { margin:8px 0 0; padding:8px; background:var(--rm-card); border-radius:12px; }
+.rm-filter-list [data-skill-filters] { margin:0; gap:5px; }
+.rm-filter-list [data-skill-filter-row] { grid-template-columns:minmax(54px,5em) minmax(0,1fr); font-size:12px; align-items:start; gap:5px; }
+.rm-filter-list [data-skill-filter-row]>span { display:flex; min-height:44px; align-items:center; padding-inline-start:3px; overflow-wrap:anywhere; }
+.rm-filter-list [data-skill-filter-row]>div { padding:0; }
+.rm-filter-list [role=tablist] { width:100%; height:auto; padding:0; gap:4px; display:flex; flex-wrap:wrap; justify-content:flex-start; background:none; }
+.rm-filter-list [role=tablist] [role=tab] {
+  flex:1 0 auto; padding:5px 8px; min-height:44px; height:auto; border-radius:9px;
+  background:var(--rm-paper); color:var(--rm-ink); font-size:12px; white-space:normal; max-width:100%;
+}
+.rm-filter-list [role=tablist] [role=tab][aria-selected=true] { color:#1a1d21; background:var(--rm-accent); font-weight:700; }
+html[data-ef-mobile] .rm-filter-done { width:100%; margin-top:8px; color:var(--rm-paper); background:var(--rm-ink); }
+html[data-ef-mobile] [data-search-control] { margin:8px 0 0; }
+html[data-ef-mobile] [data-search-control] input {
+  min-width:0; height:44px; border:1px solid var(--rm-line); border-radius:11px;
+  color:var(--rm-ink); background:var(--rm-paper); font-size:14px; padding-inline:38px;
+}
+html[data-ef-mobile] [data-search-control] svg { color:var(--rm-muted); }
+html[data-ef-mobile] [data-search-control] input::placeholder { color:var(--rm-muted); }
+html[data-ef-mobile] [data-search-control] button { min-height:44px; min-width:40px; right:0; }
+html[data-ef-mobile] .ef-operator-portrait::before { display:none; }
+html[data-ef-mobile] .ef-roster-editor>.ef-section { padding:0; margin:0; }
+html[data-ef-mobile] .ef-roster-toolbar { margin:0; padding:0; }
+html[data-ef-mobile] .ef-roster-filters { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px; min-height:40px; margin:0; }
+html[data-ef-mobile] .ef-roster-filters button,.rm-skill-reader .ef-title button { font-size:12px; min-height:44px; height:auto; color:var(--rm-muted); padding:0 4px; }
+html[data-ef-mobile] .ef-roster-filters button:disabled { display:none; }
+html[data-ef-mobile] .ef-roster-count { margin-left:auto; font-size:12px; }
+html[data-ef-mobile] .ef-roster-grid--compact { grid-template-columns:repeat(auto-fit,minmax(min(100%,148px),1fr)); gap:8px; align-items:start; }
+html[data-ef-mobile] .ef-roster-grid--compact .ef-roster-card {
+  position:relative; padding:7px; color:var(--rm-ink); background:var(--rm-card);
+  border-radius:12px; border:1px solid var(--rm-line); min-width:0;
+}
+html[data-ef-mobile] .ef-roster-grid--compact .ef-roster-card[data-selected=true] { box-shadow:inset 0 3px var(--rm-accent); }
+html[data-ef-mobile] .ef-roster-grid--compact .ef-roster-card>header {
+  display:grid; grid-template-columns:38px minmax(0,1fr) 44px; align-items:center;
+  gap:5px; flex-wrap:nowrap; min-height:48px;
+}
+html[data-ef-mobile] .ef-roster-grid--compact .ef-roster-identity { padding-top:0; min-width:0; overflow:visible; }
+html[data-ef-mobile] .ef-roster-grid--compact .ef-roster-identity h3 {
+  color:var(--rm-ink); font-size:13px; line-height:1.35; white-space:normal; overflow-wrap:anywhere; overflow:visible;
+}
+html[data-ef-mobile] .ef-roster-grid--compact .ef-operator-portrait { width:38px !important; height:38px !important; }
+html[data-ef-mobile] .ef-roster-grid--compact .ef-roster-card>header>.ef-roster-own {
+  position:static; width:44px; height:44px; min-width:44px; min-height:44px;
+  background:var(--rm-paper); color:var(--rm-ink); border:1px solid var(--rm-line); margin:0;
+}
+html[data-ef-mobile] .ef-roster-grid--compact .ef-roster-card[data-selected=true] .ef-roster-own { color:#1a1d21; background:var(--rm-accent); border-color:transparent; }
+html[data-ef-mobile] .ef-roster-card[data-selected=false] .ef-roster-controls { display:none; }
+html[data-ef-mobile] .ef-roster-controls { display:grid; gap:6px; padding:0; margin-top:5px; }
+html[data-ef-mobile] .ef-roster-grid--compact .ef-roster-elite {
+  display:flex; align-items:center; justify-content:space-between; gap:4px;
+  flex-wrap:wrap; margin:0;
+}
+html[data-ef-mobile] .ef-roster-elite label { color:var(--rm-muted); }
+html[data-ef-mobile] .ef-roster-elite-select { width:80px; min-width:78px; }
+html[data-ef-mobile] .ef-roster-elite-select [role=group] { min-height:44px; background:var(--rm-paper); border:1px solid var(--rm-line); }
+html[data-ef-mobile] .ef-roster-elite-select input { min-width:0; padding-inline:6px 0; }
+html[data-ef-mobile] .ef-skill-node-row { display:flex; align-items:center; justify-content:center; gap:0; margin:0; padding:0; }
+html[data-ef-mobile] .ef-skill-node { min-width:44px; min-height:44px; display:grid; justify-items:center; align-content:center; border-radius:9px; }
+html[data-ef-mobile] .ef-skill-node[aria-pressed=true] { background:var(--rm-paper); }
+html[data-ef-mobile] .ef-skill-node-link { max-width:22px; flex:1; }
+html[data-ef-mobile] .ef-roster-upgrade-menu { background:var(--rm-paper); color:var(--rm-ink); border:1px solid var(--rm-line); }
+html[data-ef-mobile] .ef-roster-upgrade-item { min-height:50px; }
+html[data-ef-mobile] .ef-roster-dialog .ef-dialog-footer { display:flex; flex-wrap:nowrap; align-items:stretch; gap:6px; padding:8px; }
+html[data-ef-mobile] .ef-roster-dialog .ef-dialog-footer>.ef-action { flex:1 1 auto; padding:5px 7px; }
+html[data-ef-mobile] .ef-roster-dialog .ef-dialog-footer>.ef-action:disabled { display:none; }
+html[data-ef-mobile] .ef-roster-dialog .ef-dialog-footer>.ef-action--yellow { flex-grow:1.6; }
+html[data-ef-mobile] .ef-manual-picker-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(78px,1fr)); gap:8px; }
+html[data-ef-mobile] .ef-manual-choice { background:var(--rm-card); border:1px solid var(--rm-line); padding:6px; }
+html[data-ef-mobile] .ef-manual-choice-name { font-size:12px; }
+html[data-ef-mobile] .ef-manual-choice[aria-disabled=false]:not([data-current-selection]) .ef-manual-choice-state { display:none; }
+html[data-ef-mobile] .ef-manual-choice[data-current-selection] { border-color:var(--rm-accent); }
+html[data-ef-mobile] .ef-manual-choice-state { overflow-wrap:anywhere; white-space:normal; }
+@media(max-width:353px) {
+  html[data-ef-mobile] .ef-roster-grid--compact { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  html[data-ef-mobile] .ef-roster-grid--compact .ef-roster-card>header { grid-template-columns:1fr 44px; gap:4px; }
+  html[data-ef-mobile] .ef-roster-grid--compact .ef-roster-identity { grid-column:1/-1; grid-row:2; display:flex; align-items:center; justify-content:space-between; gap:4px; }
+  html[data-ef-mobile] .ef-roster-grid--compact .ef-roster-identity p { margin:0; }
+  html[data-ef-mobile] .ef-roster-elite-select { width:100%; }
+  html[data-ef-mobile] .ef-roster-grid--compact .ef-roster-elite label { display:none; }
+  html[data-ef-mobile] .rm-filter-bar button { padding-inline:6px; }
+}
+@media (max-height:440px) {
+  html[data-ef-mobile] .ef-roster-editor>.ef-dialog-description { margin-bottom:6px; }
+  html[data-ef-mobile] .ef-roster-editor { display:grid; grid-template-columns:1fr 1fr; column-gap:8px; align-items:start; }
+  html[data-ef-mobile] .ef-roster-editor>[data-search-control] { margin-top:0; }
+  html[data-ef-mobile] .ef-roster-editor>.ef-section { grid-column:1/-1; }
+}
+
+
+/* Selection stays compact while tapping through a long roster. Training is an
+   explicit view; all edits still run through the original per-operator controls. */
+html[data-ef-mobile] .rm-filter-bar .rm-levels-button { order:1; }
+html[data-ef-mobile] .rm-filter-bar .ef-roster-upgrade-trigger { order:2; }
+html[data-ef-mobile] .rm-filter-bar .rm-levels-button:disabled { opacity:.55; }
+html[data-ef-mobile] .rm-filter-bar .ef-roster-top-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); flex:1; }
+html[data-ef-mobile] .rm-filter-bar .ef-roster-top-actions button { padding-inline:3px; font-size:12px; gap:2px; }
+html[data-ef-mobile] .rm-filter-box[data-levels=false] ~ .ef-section .ef-roster-controls { display:none; }
+html[data-ef-mobile] .rm-filter-box[data-levels=true] ~ .ef-section .ef-roster-grid--compact { grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr)); }
+html[data-ef-mobile] .rm-filter-box[data-levels=true] ~ .ef-section .ef-roster-card>header { grid-template-columns:44px minmax(0,1fr) 44px; }
+html[data-ef-mobile] .rm-filter-box[data-levels=true] ~ .ef-section .ef-roster-card .ef-roster-identity { grid-row:1; grid-column:2; display:block; }
+html[data-ef-mobile] .rm-filter-box[data-levels=true] ~ .ef-section .ef-roster-card[data-selected=true] .ef-roster-controls {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  padding-top:8px; border-top:1px solid var(--rm-line); gap:8px;
+}
+html[data-ef-mobile] .ef-roster-grid--compact .ef-roster-controls .ef-roster-elite { width:auto; gap:6px; flex-direction:column; align-items:start; }
+html[data-ef-mobile] .ef-roster-controls .ef-roster-elite-select { width:86px; min-width:86px; }
+html[data-ef-mobile] .ef-roster-controls .ef-roster-elite-select>[data-slot=input-group] { width:100%; }
+html[data-ef-mobile] .ef-roster-controls .ef-roster-elite-select [role=combobox] { padding-inline:6px; font-size:14px; }
+html[data-ef-mobile] .ef-roster-controls .ef-skill-nodes { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:0; }
+html[data-ef-mobile] .ef-roster-controls .ef-skill-node-row { padding:0; margin:0; gap:3px; }
+html[data-ef-mobile] .ef-roster-controls .ef-skill-node-link { max-width:12px; }
+html[data-ef-mobile] .ef-roster-controls .ef-skill-node { padding:2px; height:auto; min-height:50px; }
+html[data-ef-mobile] .ef-skill-node small { font-size:11px; line-height:1.25; }
+@media(max-width:370px) {
+  html[data-ef-mobile] .ef-roster-controls .ef-skill-nodes { grid-template-columns:1fr; gap:2px; }
+  html[data-ef-mobile] .ef-roster-grid--compact .ef-roster-controls .ef-roster-elite label { display:block; }
+  html[data-ef-mobile] .rm-filter-bar .rm-filter-button { padding-inline:7px; }
+  html[data-ef-mobile] .rm-filter-bar .rm-filter-button svg:last-child { display:none; }
+}
+html[data-ef-mobile] .rm-skill-reader .ef-page {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px 8px; align-items:start;
+}
+html[data-ef-mobile] .rm-skill-reader .ef-title { grid-area:1/1/2/-1; margin:0; gap:4px; }
+html[data-ef-mobile] .rm-skill-reader .ef-title button:disabled { display:none; }
+html[data-ef-mobile] .rm-skill-reader [data-search-control] { margin:0; grid-area:2/1/3/2; }
+html[data-ef-mobile] .rm-skill-reader .rm-filter-box { display:contents; }
+html[data-ef-mobile] .rm-skill-reader .rm-filter-bar { grid-area:2/2/3/-1; }
+html[data-ef-mobile] .rm-skill-reader .rm-filter-list { grid-area:3/1/4/-1; margin:0; }
+html[data-ef-mobile] .rm-skill-reader .ef-section { grid-column:1/-1; min-width:0; padding:0; margin:0; }
+html[data-ef-mobile] .ef-roster-grid--skills { gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); }
+html[data-ef-mobile] .ef-roster-grid--skills .ef-roster-card {
+  display:block; min-width:0; padding:12px; background:var(--rm-card); border:1px solid var(--rm-line); border-radius:13px;
+}
+html[data-ef-mobile] .ef-roster-grid--skills .ef-roster-card>header {
+  display:flex; flex-direction:row; align-items:center; gap:10px; width:auto; padding:0 0 10px; margin:0;
+  border-bottom:1px solid var(--rm-line); text-align:left;
+}
+html[data-ef-mobile] .ef-roster-grid--skills .ef-operator-portrait { width:48px !important; height:48px !important; }
+html[data-ef-mobile] .ef-roster-grid--skills .ef-roster-identity h3 { font-size:16px; color:var(--rm-ink); }
+html[data-ef-mobile] .ef-roster-grid--skills .ef-roster-identity p { display:flex; gap:6px; font-size:12px; color:var(--rm-muted); margin-top:2px; }
+html[data-ef-mobile] .ef-roster-grid--skills .ef-ship-skills { padding-top:8px; gap:10px; }
+html[data-ef-mobile] .ef-roster-grid--skills .ef-skill-group { display:block; min-width:0; }
+html[data-ef-mobile] .ef-roster-grid--skills .ef-skill-facility { display:inline-block; color:var(--rm-muted); font-size:12px; line-height:1.5; padding:0; margin:0 0 8px; }
+html[data-ef-mobile] .ef-roster-grid--skills .ef-skill-variants { gap:12px; }
+html[data-ef-mobile] .ef-roster-grid--skills .ef-ship-skill { display:grid; grid-template-columns:36px 1fr; align-items:start; gap:10px; }
+html[data-ef-mobile] .ef-roster-grid--skills .ef-ship-skill h4 { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:14px; line-height:1.4; }
+html[data-ef-mobile] .ef-roster-grid--skills .ef-ship-skill small { background:var(--rm-paper); font-size:12px; color:var(--rm-ink); padding:1px 6px; border-radius:6px; flex:none; }
+html[data-ef-mobile] .ef-roster-grid--skills .ef-ship-skill p { margin-top:3px; font-size:13px; line-height:1.6; color:var(--rm-muted); overflow-wrap:anywhere; }

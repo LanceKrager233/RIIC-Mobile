@@ -33,10 +33,10 @@ final class MobileUpdates {
     private UiStore store;
     private int installed;
     private UiBundle active;
-    private boolean validatingCache, cacheTimerStarted;
+    private boolean validatingCache, cacheTested;
     private UiStore.Release trial;
     private UpdateClient.Check offer;
-    private boolean checking, manual, foreground, closed;
+    private boolean checking, manual, foreground, closed, manualOffer;
     private AlertDialog prompt;
 
     MobileUpdates(MainActivity app) {
@@ -77,24 +77,25 @@ final class MobileUpdates {
     boolean hasPrompt() { return prompt != null || download.busy(); }
     void result(int request, Intent data) { download.result(request, data); }
 
-    void pageLoaded() {
-        if (validatingCache && !cacheTimerStarted) {
-            cacheTimerStarted = true;
-            main.postDelayed(deadline, 15000);
-        }
+    void workspaceReady() {
+        if (!testing()) return;
+        main.removeCallbacks(deadline);
+        main.postDelayed(deadline, 15000);
     }
 
     void pageUnavailable() {
-        // A main-document failure says nothing about cached JS. Re-arm on next load.
-        if (validatingCache) {
-            main.removeCallbacks(deadline);
-            cacheTimerStarted = false;
-            validatingCache = false;
+        // No proof that the UI was bad. An interrupted trial cannot be committed.
+        main.removeCallbacks(deadline);
+        validatingCache = false;
+        if (trial != null) {
+            trial = null;
+            toast(R.string.update_waiting_site);
         }
     }
 
     void pageStarting() {
-        if (active != null && !cacheTimerStarted && trial == null) validatingCache = true;
+        main.removeCallbacks(deadline);
+        validatingCache = active != null && !cacheTested && trial == null;
     }
 
     String preferredSource() {
@@ -112,6 +113,7 @@ final class MobileUpdates {
             prefs.edit().putString("preferredSource", preferred == UpdateSource.SITE ? "site" :
                     preferred == UpdateSource.GITHUB ? "github" : "auto").apply();
         }
+        if (requested && offer != null && !manualOffer) offer = null;
         if (testing() || hasPrompt() || offer != null || (requested && checking)) {
             if (requested) app.reportCheck(null, R.string.update_busy);
             return;
@@ -130,9 +132,11 @@ final class MobileUpdates {
         }
         checking = true;
         UpdateSource first = "site".equals(preferredSource()) ? UpdateSource.SITE : UpdateSource.GITHUB;
-        int current = Math.max(active == null ? installed : active.versionCode, prefs.getInt("failedCache", 0));
+        int activeCode = active == null ? installed : active.versionCode;
+        int current = Math.max(activeCode, prefs.getInt("failedCache", 0));
+        boolean retryCached = requested && current > activeCode;
         io.execute(() -> {
-            UpdateClient.Check result = client.check(store, current, first);
+            UpdateClient.Check result = client.check(store, current, first, retryCached);
             switch (result.status) {
                 case VERIFIED: finishCheck(result, R.string.update_current); break;
                 case MISSING: finishCheck(result, R.string.update_missing); break;
@@ -158,6 +162,7 @@ final class MobileUpdates {
             if (showStatus) app.reportCheck(found, found.release == null ? status : R.string.update_found);
             if (found.release != null) {
                 offer = found;
+                manualOffer = showStatus;
                 showOffer();
             }
         });
@@ -176,18 +181,21 @@ final class MobileUpdates {
                 !app.hasWindowFocus()) return;
         UpdateClient.Check found = offer;
         UiStore.Release release = found.release;
-        offer = null;
         boolean apk = release.needsApk;
+        boolean switchGame = !apk && app.onEndfield();
+        if (switchGame && !manualOffer) return;
+        offer = null;
+        manualOffer = false;
         prompt = app.newPrompt()
                 .setTitle(app.getString(apk ? R.string.update_apk_title : R.string.update_ui_title, release.ui.versionName))
-                .setMessage(apk ? R.string.update_apk_detail : R.string.update_ui_detail)
+                .setMessage(apk ? R.string.update_apk_detail :
+                        switchGame ? R.string.update_switch_detail : R.string.update_ui_detail)
                 .setNegativeButton(R.string.update_later, null)
                 .setPositiveButton(apk ? R.string.update_apk : R.string.update_apply, (dialog, which) -> {
                     if (apk) {
                         download.start(found);
                     } else {
                         trial = release;
-                        main.postDelayed(deadline, 30000);
                         app.reloadInterface();
                     }
                 })
@@ -200,7 +208,7 @@ final class MobileUpdates {
         main.removeCallbacks(deadline);
         if (validatingCache) {
             validatingCache = false;
-            cacheTimerStarted = true;
+            cacheTested = true;
             if (!ready) {
                 prefs.edit().putInt("failedCache", active.versionCode).apply();
                 active = null;
@@ -217,11 +225,21 @@ final class MobileUpdates {
             return;
         }
         active = release.ui;
-        cacheTimerStarted = true;
+        cacheTested = true;
+        if (release.ui.versionCode == prefs.getInt("failedCache", 0)) {
+            // matchesCached() already verified the existing bytes. Do not rewrite that file.
+            prefs.edit().remove("failedCache").apply();
+            toast(R.string.update_done);
+            return;
+        }
         io.execute(() -> {
             try {
                 release.commit();
-                app.runOnUiThread(() -> toast(R.string.update_done));
+                app.runOnUiThread(() -> {
+                    if (prefs.getInt("failedCache", 0) < release.ui.versionCode)
+                        prefs.edit().remove("failedCache").apply();
+                    toast(R.string.update_done);
+                });
             } catch (IOException | RuntimeException failure) {
                 app.runOnUiThread(() -> toast(R.string.update_temporary));
             }

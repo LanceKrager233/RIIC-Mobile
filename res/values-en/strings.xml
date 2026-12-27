@@ -47,6 +47,8 @@
     <string name="update_offline">Could not check for updates. Try again later.</string>
     <string name="update_invalid">Update verification failed. Your version is unchanged.</string>
     <string name="update_ui_title">Interface update v%1$s</string>
+    <string name="update_switch_detail">This update is for the Arknights interface. Save your work before switching to Arknights and reloading.</string>
+    <string name="update_waiting_site">The site is not ready. The previous interface is still active. Check again later.</string>
     <string name="update_ui_detail">The page will reload. Save any schedule edits before updating.</string>
     <string name="update_apk_title">Android update v%1$s</string>
     <string name="update_apk_detail">Save your schedule first. Download and install the update over the current app.</string>
@@ -88,4 +90,10 @@
     <string name="render_restart">Page process stopped. Reconnecting. Check unsaved edits.</string>
     <string name="render_failed">Page process stopped. Reconnect and check unsaved edits.</string>
     <string name="retry_read">Reconnecting…</string>
+    <string name="game_endfield">Arknights: Endfield</string>
+    <string name="game_arknights">Arknights</string>
+    <string name="game_hint">Next time, open the last game you used.</string>
+    <string name="change_game">Switch game</string>
+    <string name="loading_endfield">Opening Endfield…</string>
+    <string name="failed_endfield">Could not open Endfield. Retry or check Android System WebView.</string>
 </resources>

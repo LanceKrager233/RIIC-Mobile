@@ -180,6 +180,33 @@ public final class UpdateClientTest {
         done(cache);
         ui.release.commit();
         if (store.load().versionCode != 24) throw new AssertionError("Unable to commit verified UI");
-        System.out.println("UpdateClient: signed fallback, APK retries, cleanup and cancellation passed");
+        expect(PRIMARY, 200, update);
+        if (client.check(store, 24, UpdateSource.GITHUB).release != null)
+            throw new AssertionError("Automatic checks must not retry a failed cache");
+        expect(PRIMARY, 200, update);
+        UpdateClient.Check retry = client.check(store, 24, UpdateSource.GITHUB, true);
+        if (retry.release == null || retry.release.needsApk || !retry.release.matchesCached(24))
+            throw new AssertionError("An explicit retry of the exact rejected UI is allowed");
+        expect(PRIMARY, 200, update);
+        if (client.check(store, 25, UpdateSource.GITHUB, true).release != null)
+            throw new AssertionError("Retry cannot downgrade a newer cache");
+        expect(PRIMARY, 200, raw);
+        if (client.check(store, 23, UpdateSource.GITHUB, true).release != null)
+            throw new AssertionError("Retry cannot reoffer an old APK");
+        Files.write(dir.resolve("mobile.js"), new byte[]{'b','2'});
+        PackUi.main(new String[] {fixture.toString(), "fixture", "24", "22", "1.5.3",
+                dir.toString(), bundle.toString()});
+        byte[] changed = Files.readAllBytes(bundle);
+        expect(PRIMARY, 200, changed);
+        if (client.check(store, 24, UpdateSource.GITHUB, true).release != null)
+            throw new AssertionError("Different signed contents at the same code are not a retry");
+        expect(PRIMARY, 200, modified);
+        expect(BACKUP, 200, modified);
+        if (client.check(store, 24, UpdateSource.GITHUB, true).status != UpdateClient.Status.INVALID)
+            throw new AssertionError("Retry must still reject invalid signatures");
+        if (!Arrays.equals(update, Files.readAllBytes(dir.resolve("mobile.ui"))))
+            throw new AssertionError("Checking a failed UI changed the active cache");
+        done(cache);
+        System.out.println("UpdateClient: signed fallback, manual retry, APK retries and cancellation passed");
     }
 }

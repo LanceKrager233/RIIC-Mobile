@@ -25,6 +25,23 @@
                         android:layout_width="wrap_content" android:layout_height="wrap_content"/>
                 </LinearLayout>
             </LinearLayout>
+            <LinearLayout android:id="@+id/game_choices" android:orientation="vertical"
+                android:visibility="gone" android:gravity="center" android:layout_marginTop="24dp"
+                android:layout_width="match_parent" android:layout_height="wrap_content">
+                <Button android:id="@+id/game_endfield" android:text="@string/game_endfield"
+                    android:textSize="16sp" android:textStyle="bold" android:textAllCaps="false"
+                    android:background="@drawable/game_primary" android:textColor="@color/ink_on_signal"
+                    android:layout_width="252dp" android:minHeight="58dp" android:layout_height="wrap_content"/>
+                <Button android:id="@+id/game_arknights" android:text="@string/game_arknights"
+                    android:textSize="16sp" android:textStyle="bold" android:textAllCaps="false"
+                    android:background="@drawable/game_other" android:textColor="@color/ink"
+                    android:layout_width="252dp" android:minHeight="58dp" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"/>
+                <TextView android:id="@+id/game_hint" android:text="@string/game_hint"
+                    android:gravity="center" android:textColor="@color/muted" android:textSize="13sp"
+                    android:layout_width="wrap_content" android:maxWidth="278dp" android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"/>
+            </LinearLayout>
             <LinearLayout android:id="@+id/loading_panel" android:orientation="vertical"
                 android:layout_width="248dp" android:layout_height="wrap_content"
                 android:layout_marginTop="22dp">
@@ -56,6 +73,9 @@
                 <Button android:id="@+id/retry" android:text="@string/retry" android:textAllCaps="false"
                     android:textColor="@color/plate" android:backgroundTint="@color/ink"
                     android:layout_width="216dp" android:minHeight="56dp" android:layout_height="wrap_content"/>
+                <Button android:id="@+id/change_game" android:text="@string/change_game" android:textAllCaps="false"
+                    style="?android:attr/borderlessButtonStyle" android:textColor="@color/ink"
+                    android:layout_width="216dp" android:minHeight="48dp" android:layout_height="wrap_content"/>
                 <Button android:id="@+id/browser" android:text="@string/browser" android:textAllCaps="false"
                     style="?android:attr/borderlessButtonStyle" android:textColor="@color/ink"
                     android:layout_width="216dp" android:minHeight="52dp" android:layout_height="wrap_content"/>

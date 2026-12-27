@@ -1,5 +1,6 @@
 (() => {
-  if (window !== window.top || location.origin !== "https://riic.autos") return false;
+  const endfield = location.origin === "https://dj.riic.autos";
+  if (window !== window.top || (!endfield && location.origin !== "https://riic.autos")) return false;
   const installed = Symbol.for("riic.mobile.export");
   if (window[installed]) return true;
 
@@ -41,6 +42,14 @@
     if (!port || !link || !link.download || !link.href.startsWith("blob:" + location.origin + "/")) return false;
     const blob = blobs.get(link.href);
     if (!blob) return false;
+    if (endfield) {
+      if (!navigator.userActivation?.isActive) return true;
+      if (!/^endfield-(roster|schedule|workspace|storage-backup)\.json$/.test(link.download) ||
+          !/^application\/json(?:;|$)/i.test(blob.type) || !blob.size) {
+        port.postMessage("!error");
+        return true;
+      }
+    }
     const name = link.download.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029/\\]/g, "_");
     const channel = port;
     if (blob.size > 8 * 1024 * 1024) {

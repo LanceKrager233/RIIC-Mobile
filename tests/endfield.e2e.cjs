@@ -1,0 +1,379 @@
+// node tests/endfield.e2e.cjs <app.apk|assets/endfield> [--report result.json]
+//   [--candidate-sha expected-sha256] [--web-root path-to-RIIC-Web]
+// An offline browser exercises the APK client. Android interception, sign-in and
+// remote sync need separate device tests. No server responses or solver data are injected.
+"use strict";
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+const { parseArgs } = require("node:util");
+
+const ORIGIN = "https://dj.riic.autos";
+const WORKSPACE = "riic:endfield:workspace:v1", RESULT = "riic:endfield:result:v1";
+const REQUIRED = [
+  "empty-roster", "roster", "auto-worker", "invalid-worker-input", "manual-worker",
+  "persistence", "simulation-worker", "skills", "navigation", "locales", "offline-isolation"
+];
+const sha256 = data => createHash("sha256").update(data).digest("hex");
+
+function candidate(file) {
+  const entries = new Map();
+  const directory = fs.statSync(file).isDirectory();
+  let apkSha;
+  if (directory) {
+    for (const entry of fs.readdirSync(file, { recursive: true, withFileTypes: true })) {
+      if (entry.isDirectory()) continue;
+      assert(entry.isFile(), "Only regular files are allowed in the client directory");
+      const full = path.join(entry.parentPath, entry.name);
+      entries.set(path.relative(file, full).split(path.sep).join("/"), fs.readFileSync(full));
+    }
+  } else {
+    // Hash and unpack the same bytes. Python reads the ZIP in memory and never
+    // writes archive-controlled paths to disk.
+    const apk = fs.readFileSync(file);
+    apkSha = sha256(apk);
+    const python = process.env.RIIC_PYTHON || (process.platform === "win32" ? "py" : "python3");
+    const unpack = `
+import base64, io, json, sys, zipfile
+entries = {}
+prefix = "assets/endfield/"
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as apk:
+    size = 0
+    for info in apk.infolist():
+        if not info.filename.startswith(prefix) or info.is_dir():
+            continue
+        name = info.filename[len(prefix):]
+        size += info.file_size
+        if size > 48 * 1024 * 1024 or name in entries:
+            raise ValueError("Oversized or duplicate Endfield assets")
+        entries[name] = base64.b64encode(apk.read(info)).decode("ascii")
+json.dump(entries, sys.stdout)
+`;
+    const raw = execFileSync(python, ["-c", unpack], {
+      input: apk, maxBuffer: 72 * 1024 * 1024, windowsHide: true, timeout: 30000
+    });
+    for (const [name, data] of Object.entries(JSON.parse(raw))) entries.set(name, Buffer.from(data, "base64"));
+  }
+  const manifest = [...entries.keys()].sort().map(name => [name, sha256(entries.get(name))]);
+  const clientSha = sha256(JSON.stringify(manifest));
+  return { entries, clientSha, sha: apkSha || clientSha, kind: directory ? "client" : "apk" };
+}
+
+// Mirror EndfieldRoutes and EndfieldAssets. No route may continue to the network.
+const PAGES = new Set(["/", "/manual", "/skills", "/skland", "/settings", "/docs", "/mobile", "/changelog", "/step", "/roster"]);
+const CSP = "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; " +
+  "script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' data: blob: https:; font-src 'self' data:; form-action 'self'";
+const MIME = {
+  html: "text/html", js: "application/javascript", css: "text/css", woff: "font/woff", woff2: "font/woff2",
+  ttf: "font/ttf", otf: "font/otf", png: "image/png", jpg: "image/jpeg", webp: "image/webp"
+};
+function bundledPath(url, request) {
+  if (url.origin !== ORIGIN || request.method() !== "GET") return;
+  if (request.isNavigationRequest()) return PAGES.has(url.pathname) ? "index.html" : undefined;
+  if (url.pathname.includes("..")) return;
+  return /^\/\.riic-endfield\/(assets\/[\w][\w.-]*\.(?:js|css|woff2?|ttf|otf))$/.exec(url.pathname)?.[1]
+    || /^\/(images\/(?:game|partners)\/(?:[\w-]+\/)*[\w][\w.-]*\.(?:png|jpg|webp))$/.exec(url.pathname)?.[1];
+}
+
+// Exercise a subset of missing WebView 101 JS features in a modern Chromium
+// context. This does not emulate the original engine's CSS or rendering.
+function legacyJs() {
+  for (const [target, names] of [
+    [AbortSignal, ["any", "timeout"]], [Promise, ["withResolvers"]], [Object, ["groupBy"]],
+    [Map, ["groupBy"]], [URL, ["canParse"]], [Element.prototype, ["checkVisibility"]],
+    [Array.prototype, ["toSorted", "toReversed", "toSpliced", "with", "findLast", "findLastIndex"]],
+    [HTMLElement.prototype, ["inert", "showPopover", "hidePopover", "togglePopover"]]
+  ]) for (const name of names) Reflect.deleteProperty(target, name);
+  for (const target of [Element.prototype, Document.prototype, DocumentFragment.prototype]) {
+    for (const name of ["querySelector", "querySelectorAll", "closest", "matches"]) {
+      const native = target[name];
+      if (!native) continue;
+      target[name] = function (selector) {
+        if (String(selector).includes(":has(")) throw new DOMException("Unsupported :has selector", "SyntaxError");
+        return native.call(this, selector);
+      };
+    }
+  }
+}
+
+async function exercise(browser, files, run) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 846 }, isMobile: true, hasTouch: true,
+    locale: "zh-CN", offline: true, serviceWorkers: "block"
+  });
+  const errors = [], workers = [], offlineApi = {};
+  await context.route("**/*", route => {
+    const request = route.request(), url = new URL(request.url());
+    const name = bundledPath(url, request);
+    if (name && files.has(name)) {
+      return route.fulfill({
+        body: files.get(name), contentType: MIME[name.split(".").at(-1)],
+        headers: { "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
+          ...(name === "index.html" ? { "Content-Security-Policy": CSP } : {}) }
+      });
+    }
+    if (url.origin === ORIGIN && request.method() === "GET" &&
+        ["/api/auth/get-session", "/api/skland/accounts"].includes(url.pathname)) {
+      offlineApi[url.pathname] = (offlineApi[url.pathname] || 0) + 1;
+    } else errors.push("Unexpected or missing resource: " + request.method() + " " + url.pathname);
+    return route.abort("internetdisconnected");
+  });
+  await context.addInitScript(legacyJs);
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000);
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("worker", worker => workers.push(worker.url()));
+  const button = name => page.getByRole("button", { name, exact: true });
+  const nav = page.locator("#rm-ef-nav");
+  const open = async pathname => {
+    await page.goto(ORIGIN + pathname, { waitUntil: "domcontentloaded" });
+    await page.locator('body[data-app-hydrated="true"] #rm-ef-nav').waitFor();
+  };
+  const go = async pathname => {
+    const link = nav.locator('a[href="' + pathname + '"]');
+    await link.click();
+    await nav.locator('a[aria-current="page"][href="' + pathname + '"]').waitFor();
+    assert.equal(new URL(page.url()).pathname, pathname);
+  };
+  const stored = key => page.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
+  const waitStored = key => page.waitForFunction(k => !!localStorage.getItem(k), key, { timeout: 30000 });
+  const workerAction = async (type, action) => {
+    const [worker] = await Promise.all([
+      page.waitForEvent("worker", worker => worker.url().startsWith(ORIGIN + "/.riic-endfield/assets/" + type + ".worker-")),
+      action()
+    ]);
+    return worker.url();
+  };
+
+  let roster, auto, solverUrl, draft;
+  await run("empty-roster", async () => {
+    await open("/");
+    await waitStored(WORKSPACE);
+    const before = await stored(WORKSPACE);
+    assert.deepEqual(before.operators, []);
+    const generate = button("生成排班");
+    await generate.waitFor();
+    assert(await generate.isDisabled(), "An empty roster must disable scheduling");
+    await generate.evaluate(node => node.click());
+    assert.deepEqual(await stored(WORKSPACE), before);
+    assert.equal(await stored(RESULT), null);
+    assert.equal(workers.length, 0);
+  });
+  await run("roster", async () => {
+    await button("编辑名单").click();
+    await button("全精4 · 技能全解锁").click();
+    await page.getByRole("menuitem", { name: /补齐全部干员并升级/ }).click();
+    await button("完成").click();
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).operators.length > 0, WORKSPACE);
+    roster = (await stored(WORKSPACE)).operators;
+    assert(roster.every(op => op.name && op.elite === 4));
+    assert.equal(new Set(roster.map(op => op.name)).size, roster.length);
+    return { operators: roster.length };
+  });
+  await run("auto-worker", async () => {
+    solverUrl = await workerAction("solver", () => button("生成排班").click());
+    await waitStored(RESULT);
+    auto = (await stored(RESULT)).result;
+    assert.equal(auto.verification.ok, true);
+    assert.deepEqual(auto.verification.errors, []);
+    assert(auto.rooms.length && auto.rooms.every(room => !room.single));
+    assert(Object.values(auto.scores).some(value => value > 0));
+    const names = [auto.center, ...auto.rooms].flatMap(room => [...room.a, ...room.b]).filter(Boolean);
+    assert(names.length > 0 && names.every(name => roster.some(op => op.name === name)));
+    assert.equal(new Set(names).size, names.length);
+    return { revision: auto.revision, worker: path.basename(solverUrl), facilities: auto.rooms.length + 1, assigned: names.length };
+  });
+  await run("invalid-worker-input", async () => {
+    // Use the exact module requested by the UI. The UI blocks this input, so
+    // also post it to a separate instance to verify the worker's own refusal.
+    const before = await stored(WORKSPACE), cache = await stored(RESULT);
+    const message = await page.evaluate(async ({ url, input }) => {
+      const worker = new Worker(url, { type: "module" });
+      try {
+        return await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(Error("Worker did not reject empty roster")), 10000);
+          worker.onerror = () => reject(Error("Worker failed to load"));
+          worker.onmessage = ({ data }) => {
+            if (data.type === "progress") return;
+            clearTimeout(timer);
+            resolve(data);
+          };
+          worker.postMessage({ input: { ...input, operators: [] } });
+        });
+      } finally { worker.terminate(); }
+    }, { url: solverUrl, input: before });
+    assert.equal(message.type, "error");
+    assert.match(message.error, /^\[roster\]/);
+    assert.deepEqual(await stored(WORKSPACE), before);
+    assert.deepEqual(await stored(RESULT), cache);
+    return { rejection: message.error, cache_preserved: true };
+  });
+  await run("manual-worker", async () => {
+    await go("/manual");
+    await button("使用当前双班结果").click();
+    await page.waitForFunction(k => JSON.parse(localStorage.getItem(k)).manual?.length > 0, WORKSPACE);
+    const copied = (await stored(WORKSPACE)).manual;
+    assert.equal(copied.length, auto.rooms.length + 1);
+    for (const room of copied) {
+      const source = room.key === "中枢" ? auto.center : auto.rooms.find(r => r.key === room.key);
+      for (const key of ["a", "b", "hour"]) assert.deepEqual(room[key], source[key]);
+    }
+    const room = copied.find(room => room.key !== "中枢" && room.a.some(Boolean));
+    const index = room.a.findIndex(Boolean), slot = room.key + ":a:" + index;
+    await page.locator('[data-manual-slot="' + slot + '"]').click();
+    const url = await workerAction("solver", () => button("清空工位").click());
+    await page.waitForFunction(([k, name, i]) =>
+      JSON.parse(localStorage.getItem(k)).manual.find(r => r.key === name).a[i] === "", [WORKSPACE, room.key, index]);
+    await button("详细报告").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText(/手动方案评估/).waitFor();
+    await dialog.getByText(/人员、工位与产出重算校验通过/).waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    draft = await stored(WORKSPACE);
+    assert.deepEqual(draft.operators, roster);
+    assert.equal(await stored(RESULT), null, "Stale automatic results must be invalidated");
+    return { worker: path.basename(url), verified: true, cleared_slot: slot };
+  });
+  await run("persistence", async () => {
+    await page.reload();
+    await page.locator("[data-manual-slot]").first().waitFor();
+    await button("详细报告").waitFor();
+    assert.deepEqual(await stored(WORKSPACE), draft);
+    for (const room of draft.manual) {
+      for (const shift of ["a", "b"]) {
+        for (const [i, name] of room[shift].entries()) {
+          const slot = page.locator('[data-manual-slot="' + room.key + ':' + shift + ':' + i + '"]');
+          assert((await slot.getAttribute("aria-label")).endsWith(name || "选择干员"));
+        }
+      }
+    }
+    return { operators: draft.operators.length, facilities: draft.manual.length };
+  });
+  await run("simulation-worker", async () => {
+    await page.getByRole("tab", { name: "模拟回放" }).click();
+    const url = await workerAction("simulation", () => button("展示模拟结果").click());
+    const chart = page.locator("#moodCharts");
+    await chart.getByText(/总控中枢 · 心情/).waitFor();
+    await chart.getByText(/总控中枢 · 产率/).waitFor();
+    const timeline = await chart.innerText();
+    assert(timeline.includes("24h") && [...draft.manual[0].a, ...draft.manual[0].b].some(name => name && timeline.includes(name)));
+    assert.equal(new URL(page.url()).searchParams.get("view"), "simulation");
+    assert.deepEqual(await stored(WORKSPACE), draft);
+    return { worker: path.basename(url), hours: 24 };
+  });
+  await run("skills", async () => {
+    await go("/skills");
+    const cards = page.locator(".ef-roster-grid--skills article");
+    await cards.first().waitFor();
+    const count = await cards.count();
+    assert(count >= roster.length);
+    const search = page.getByLabel("搜索干员或技能", { exact: true });
+    await search.fill(roster[0].name);
+    await page.waitForFunction(n => document.querySelectorAll(".ef-roster-grid--skills article").length < n, count);
+    assert((await cards.first().innerText()).includes(roster[0].name));
+    await search.fill("");
+    await cards.nth(count - 1).waitFor({ state: "attached" });
+    return { operators: count };
+  });
+  await run("navigation", async () => {
+    await go("/skland");
+    await page.getByText("登录森空岛", { exact: true }).first().waitFor();
+    await go("/");
+    await button("生成排班").waitFor();
+    await open("/roster");
+    await page.getByRole("dialog", { name: "我的干员" }).waitFor();
+    await button("完成").click();
+    await open("/step");
+    await button("展示模拟结果").waitFor();
+    assert.equal(new URL(page.url()).pathname, "/manual");
+    assert.equal(new URL(page.url()).searchParams.get("view"), "simulation");
+    assert.deepEqual(await stored(WORKSPACE), draft);
+  });
+  await run("locales", async () => {
+    for (const [lang, route, action] of [["en", "/", "Generate schedule"], ["zh-TW", "/manual", "編輯名單"], ["zh-CN", "/", "生成排班"]]) {
+      await open(route + "?ui_locale=" + lang);
+      await button(action).waitFor();
+      assert.equal(await page.locator("html").getAttribute("lang"), lang);
+      assert.deepEqual(await stored(WORKSPACE), draft);
+    }
+    return { languages: ["en", "zh-TW", "zh-CN"] };
+  });
+  await run("offline-isolation", async () => {
+    assert.equal(await page.evaluate(() => navigator.onLine), false);
+    assert.deepEqual(errors, []);
+    return { offline_requests_blocked: offlineApi, workers_started: workers.length };
+  });
+}
+
+async function main() {
+  const { positionals, values } = parseArgs({ allowPositionals: true, options: {
+    report: { type: "string" }, "candidate-sha": { type: "string" }, "web-root": { type: "string" }
+  } });
+  assert.equal(positionals.length, 1, "Supply an APK or unpacked assets/endfield directory");
+  const report = { status: "FAILED", candidate_sha: null, cases: REQUIRED.map(id => ({ id, status: "unexecuted" })) };
+  const expected = values["candidate-sha"]?.toLowerCase();
+  const run = async (id, test) => {
+    const item = report.cases.find(c => c.id === id);
+    assert.equal(item?.status, "unexecuted", "Unexpected or duplicate test " + id);
+    const start = Date.now();
+    try {
+      item.evidence = await test();
+      item.status = "passed";
+    } catch (error) {
+      item.status = "failed";
+      item.error = error.message.slice(0, 1200);
+      throw error;
+    } finally { item.elapsed_ms = Date.now() - start; }
+  };
+  let browser, checker;
+  try {
+    const root = path.resolve(__dirname, "..");
+    const web = [values["web-root"] || process.env.RIIC_WEB_ROOT].filter(Boolean);
+    if (!web.length) web.push(path.resolve(root, "../.."), path.resolve(root, "../RIIC-Web"));
+    const webRoot = web.find(dir => fs.existsSync(path.join(dir, "scripts/check-required-results.mjs")));
+    assert(webRoot, "Provide --web-root or RIIC_WEB_ROOT for check-required-results.mjs");
+    checker = await import(pathToFileURL(path.resolve(webRoot, "scripts/check-required-results.mjs")).href);
+    const input = candidate(positionals[0]);
+    report.candidate_sha = input.sha;
+    report.candidate_type = input.kind;
+    report.client_sha256 = input.clientSha;
+    if (expected !== undefined) assert.equal(input.sha, expected, "Wrong candidate SHA-256");
+    assert(input.entries.has("index.html"), "Missing packaged Endfield index.html");
+    const { chromium } = require(process.env.RIIC_PLAYWRIGHT || require.resolve("playwright", { paths: [webRoot, root] }));
+    browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL, headless: true });
+    report.browser = { chromium: browser.version(), offline: true, legacy_js_probes: true };
+    await exercise(browser, input.entries, run);
+    assert(REQUIRED.length > 0 && report.cases.every(c => c.status === "passed"), "Incomplete regression run");
+    report.status = "PASSED";
+  } catch (error) {
+    report.error = error.message.slice(0, 1200);
+  } finally {
+    await browser?.close();
+  }
+  const count = status => report.cases.filter(c => c.status === status).length;
+  report.passed = count("passed");
+  report.failed = count("failed");
+  report.skipped = count("skipped");
+  report.unexecuted = count("unexecuted");
+  report.executed = report.passed + report.failed;
+  if (checker) {
+    report.gate = checker.verifyRequiredResults({ report: checker.parseTestReport(JSON.stringify(report)),
+      requiredIds: REQUIRED, expectedCandidateSha: expected || report.candidate_sha });
+    if (!report.gate.ok) report.status = "FAILED";
+  }
+  if (report.status !== "PASSED") process.exitCode = 1;
+  const json = JSON.stringify(report, null, 2) + "\n";
+  if (values.report) {
+    assert(/\.json$/i.test(values.report), "Report must be a JSON file");
+    fs.mkdirSync(path.dirname(values.report), { recursive: true });
+    fs.writeFileSync(values.report, json);
+  }
+  process.stdout.write(json);
+}
+
+main().catch(error => { console.error(error.message); process.exitCode = 1; });

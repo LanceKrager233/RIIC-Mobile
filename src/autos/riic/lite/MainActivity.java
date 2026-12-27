@@ -36,6 +36,10 @@ public final class MainActivity extends Activity {
     // The site waits for its session check before deciding whether to open sign-in.
     private static final String START = ORIGIN + "/?auth=signin";
     private static final String OFFLINE_GUIDE = "file:///android_asset/offline-guide.html";
+    private static final String GAME_PREF = "last_workspace";
+    private static final String END_HOME = EndfieldRoutes.ORIGIN + "/";
+    private String terminal = START;
+    private boolean choosingGame;
     private WebView web;
     private DeviceState device;
     private boolean rendererRestarted, retryEligible, retried;
@@ -64,18 +68,28 @@ public final class MainActivity extends Activity {
     private int navigation;
     private boolean checkedThisLaunch;
     private WebMessagePort port;
-    private String exportScript;
-    private String mobileScript, endfieldScript;
+    private String exportScript, workspaceProbe;
+    private int mountingPage = -1;
+    private String mobileScript;
     private String version;
     private boolean keyboardOpen;
+    private static final String ENDFIELD = "window[Symbol.for('riic.endfield.ui')]";
     private static final String MOBILE = "window[Symbol.for('riic.mobile.ui')]";
     private boolean failed, openingWorkspace;
-    private final Runnable timeout = () -> showError(openingWorkspace ?
+    private final Runnable timeout = () -> showError(endfield(terminal) ? R.string.failed_endfield : openingWorkspace ?
             R.string.failed_workspace : R.string.failed_timeout);
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        String last = getPreferences(MODE_PRIVATE).getString(GAME_PREF, "");
+        choosingGame = last.isEmpty();
+        if ("endfield".equals(last)) terminal = END_HOME;
+        if (state != null) {
+            choosingGame = state.getBoolean("chooseGame", choosingGame);
+            String saved = state.getString("endfieldPage");
+            if (endfield(saved)) terminal = EndfieldAssets.resumeUrl(saved);
+        }
         setContentView(R.layout.main);
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
@@ -122,10 +136,14 @@ public final class MainActivity extends Activity {
             if (mobileScript != null) startTerminal();
             else prepareAssets(1);
         });
-        findViewById(R.id.browser).setOnClickListener(v -> openOutside(Uri.parse(START)));
+        findViewById(R.id.game_endfield).setOnClickListener(v -> chooseGame(END_HOME));
+        findViewById(R.id.game_arknights).setOnClickListener(v -> chooseGame(START));
+        findViewById(R.id.change_game).setOnClickListener(v -> showGameChoices());
+        findViewById(R.id.browser).setOnClickListener(v -> openOutside(Uri.parse(terminal)));
         findViewById(R.id.guide_open).setOnClickListener(v -> openGuide());
         findViewById(R.id.connection_help).setOnClickListener(v -> showConnectionHelp(null));
         files = new Documents(this);
+        files.restoreState(state);
         coverDark = !getResources().getBoolean(R.bool.light_bars);
         applyBarTheme(coverDark);
         String appVersion = "";
@@ -211,20 +229,21 @@ public final class MainActivity extends Activity {
         if (isDestroyed() || isFinishing()) return;
         if (--startupPending != 0) return;
         if (mobileScript == null) showError(R.string.failed_assets);
+        else if (choosingGame) showGameChoices();
         else startTerminal();
     }
 
     private void readInterface() {
         try {
             String exports = asset("export.js");
-            String endfield = asset("endfield.js");
+            String probe = asset("workspace-ready.js");
             String phone = "(" + asset("mobile.js") + ")(" +
                     org.json.JSONObject.quote(asset("mobile.css")) + ",";
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
                 exportScript = exports;
+                workspaceProbe = probe;
                 mobileScript = phone;
-                endfieldScript = endfield;
                 prepared();
             });
         } catch (IOException e) {
@@ -276,8 +295,9 @@ public final class MainActivity extends Activity {
     private void onKeyboard(boolean visible) {
         if (visible == keyboardOpen) return;
         keyboardOpen = visible;
-        if (web != null && !isDestroyed() && trusted(web.getUrl())) {
-            web.evaluateJavascript(MOBILE + "?.keyboard(" + visible + ")", null);
+        if (web != null && !isDestroyed() && workspace(web.getUrl())) {
+            String ui = endfield(web.getUrl()) ? ENDFIELD : MOBILE;
+            web.evaluateJavascript(ui + "?.keyboard?.(" + visible + ")", null);
         }
     }
 
@@ -293,7 +313,10 @@ public final class MainActivity extends Activity {
                 .setMessage(R.string.connection_steps)
                 .setPositiveButton(android.R.string.ok, null)
                 .setOnDismissListener(dialog -> {
-                    if (connectionHelp == dialog) connectionHelp = null;
+                    if (connectionHelp == dialog) {
+                        connectionHelp = null;
+                        networkChanged();
+                    }
                 })
                 .show();
         if (state != null) connectionHelp.onRestoreInstanceState(state);
@@ -309,10 +332,10 @@ public final class MainActivity extends Activity {
         int paper = getColor(R.color.plate);
         int ink = getColor(R.color.ink);
         cover.setBackgroundColor(paper);
-        for (int id : new int[]{R.id.cover_title, R.id.percentage, R.id.browser, R.id.guide_open}) {
+        for (int id : new int[]{R.id.cover_title, R.id.percentage, R.id.browser, R.id.guide_open, R.id.change_game, R.id.game_arknights}) {
             ((TextView) findViewById(id)).setTextColor(ink);
         }
-        for (int id : new int[]{R.id.message, R.id.failure, R.id.connection_help}) {
+        for (int id : new int[]{R.id.message, R.id.failure, R.id.connection_help, R.id.game_hint}) {
             ((TextView) findViewById(id)).setTextColor(getColor(R.color.muted));
         }
         TextView retry = findViewById(R.id.retry);
@@ -349,7 +372,7 @@ public final class MainActivity extends Activity {
         content.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         int pad = Math.round((wide ? 12 : 24) * density);
         content.setPadding(pad, pad, pad, pad);
-        for (int id : new int[]{R.id.identity, R.id.loading_panel, R.id.actions}) {
+        for (int id : new int[]{R.id.identity, R.id.loading_panel, R.id.actions, R.id.game_choices}) {
             View child = findViewById(id);
             LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) child.getLayoutParams();
             if (id != R.id.loading_panel) {
@@ -375,8 +398,27 @@ public final class MainActivity extends Activity {
         cover.setVisibility(View.VISIBLE);
         cover.scrollTo(0, 0);
         if (web != null) web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        findViewById(R.id.game_choices).setVisibility(View.GONE);
         findViewById(R.id.loading_panel).setVisibility(error ? View.GONE : View.VISIBLE);
         findViewById(R.id.actions).setVisibility(error ? View.VISIBLE : View.GONE);
+    }
+
+    private void showGameChoices() {
+        choosingGame = true;
+        retryEligible = false;
+        cover.removeCallbacks(reconnect);
+        showCover(false);
+        findViewById(R.id.loading_panel).setVisibility(View.GONE);
+        findViewById(R.id.game_choices).setVisibility(View.VISIBLE);
+    }
+
+    private void chooseGame(String url) {
+        if (!choosingGame) return;
+        choosingGame = false;
+        terminal = url;
+        retried = false;
+        if (mobileScript == null) prepareAssets(1);
+        else startTerminal();
     }
 
     private void startTerminal() {
@@ -392,10 +434,11 @@ public final class MainActivity extends Activity {
         showCover(false);
         setLoadingProgress(0);
         progress.setContentDescription(getString(R.string.loading));
-        ((TextView) findViewById(R.id.message)).setText(retried ? R.string.retry_read : R.string.loading);
+        ((TextView) findViewById(R.id.message)).setText(endfield(terminal) ? R.string.loading_endfield :
+                retried ? R.string.retry_read : R.string.loading);
         web.removeCallbacks(timeout);
         web.postDelayed(timeout, 30000);
-        web.loadUrl(START);
+        web.loadUrl(terminal);
     }
 
     private void showError(int message, Object... arguments) {
@@ -408,19 +451,24 @@ public final class MainActivity extends Activity {
         web.stopLoading();
         applyBarTheme(coverDark);
         ((TextView) findViewById(R.id.failure)).setText(getString(message, arguments));
+        findViewById(R.id.change_game).setVisibility(mobileScript == null ? View.GONE : View.VISIBLE);
         findViewById(R.id.guide_open).setVisibility(mobileScript == null ? View.GONE : View.VISIBLE);
         showCover(true);
         retryEligible = !retried && !updates.applying() && (message == R.string.failed_timeout ||
                 message == R.string.failed_network || message == R.string.failed_service);
         if (retryEligible) cover.postDelayed(reconnect, 3500);
         updates.pageUnavailable();
-        if (updates.applying()) updates.trialFinished(false);
-        // The native updater and the site's static directory can still work
-        // while the workspace backend is unavailable.
-        else if (startupPending == 0) checkForUpdatesOnce();
+        // The native updater can still work while the workspace backend is unavailable.
+        if (startupPending == 0) checkForUpdatesOnce();
+    }
+
+    boolean onEndfield() {
+        return web != null && endfield(web.getUrl());
     }
 
     void reloadInterface() {
+        // The confirmation for a UI-only update explains this explicit switch.
+        if (updates.applying() && onEndfield()) terminal = START;
         navigation++;
         if (failed || !trusted(web.getUrl())) startTerminal();
         else {
@@ -437,6 +485,23 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void waitForWorkspace(int page) {
+        if (isDestroyed() || failed || page != navigation || !trusted(web.getUrl())) return;
+        if (!updates.testing()) { installInterface(); return; }
+        // Neither a slow website nor its network error is evidence against a
+        // signed interface. Start its own watchdog only after site hydration.
+        web.evaluateJavascript(workspaceProbe, ready -> {
+            if (isDestroyed() || failed || page != navigation || !trusted(web.getUrl())) return;
+            if ("true".equals(ready)) {
+                web.removeCallbacks(timeout);
+                updates.workspaceReady();
+                installInterface();
+            } else {
+                web.postDelayed(() -> waitForWorkspace(page), 250);
+            }
+        });
+    }
+
     private void installInterface() {
         UiBundle ui = updates.selected();
         String script = ui == null ? mobileScript :
@@ -446,14 +511,7 @@ public final class MainActivity extends Activity {
         web.evaluateJavascript(script + keyboardOpen + "," + version + "," + uiVersion + ",'" +
                 usage.status() + "','" + offlineIcons.status() + "',false," + Documents.supportsAlbum() + "," + device.wifi() +
                 ",'" + updates.preferredSource() + "')", null);
-        if (updates.testing() || cover.getVisibility() == View.VISIBLE) {
-            // The initial page has its own 30 s deadline. Slow devices should
-            // not fail early while React is still mounting. Keep the shorter
-            // rollback window for an unproven update.
-            checkInterface(navigation, uiVersion, updates.testing() ? 24 : 60);
-        } else {
-            interfaceReady();
-        }
+        checkInterface(navigation, uiVersion, updates.testing() ? 24 : 60);
     }
 
     // The page can finish loading before its workbench is hydrated. Verify
@@ -473,15 +531,28 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void checkEndfield(int page, int remaining) {
+        if (failed || isDestroyed() || page != navigation || !endfield(web.getUrl())) return;
+        web.evaluateJavascript("document.body?.dataset.appHydrated === 'true' && !!document.getElementById('rm-ef-nav')",
+                ready -> {
+                    if (failed || isDestroyed() || page != navigation || !endfield(web.getUrl())) return;
+                    if ("true".equals(ready)) interfaceReady();
+                    else if (remaining == 0) showError(R.string.failed_endfield);
+                    else web.postDelayed(() -> checkEndfield(page, remaining - 1), 160);
+                });
+    }
+
     private void interfaceReady() {
         web.removeCallbacks(timeout);
         pageReady = true;
+        boolean ef = endfield(web.getUrl());
+        getPreferences(MODE_PRIVATE).edit().putString(GAME_PREF, ef ? "endfield" : "arknights").apply();
         reflectOfflineIcons();
         retried = false;
         retryEligible = false;
         networkChanged();
-        usage.foreground(resumed);
-        offlineIcons.foreground(resumed);
+        usage.foreground(resumed && !ef);
+        offlineIcons.foreground(resumed && !ef);
         if (cover.getVisibility() == View.VISIBLE) {
             setLoadingProgress(100);
             int page = navigation;
@@ -496,9 +567,11 @@ public final class MainActivity extends Activity {
                 reveal.run();
             }
         }
-        attachExports();
+        attachExports(ef);
+        if (ef) web.evaluateJavascript(ENDFIELD + "?.updates?.('" + updates.preferredSource() + "')", null);
         checkForUpdatesOnce();
-        askOfflineIconsSoon();
+        updates.showOffer();
+        if (!ef) askOfflineIconsSoon();
     }
 
     static boolean isTrustedUri(Uri uri) {
@@ -512,14 +585,8 @@ public final class MainActivity extends Activity {
         return url != null && isTrustedUri(Uri.parse(url));
     }
 
-    // Endfield is a web destination only. Native commands, offline assets
-    // and the export port remain restricted to the Arknights origin.
     private static boolean endfield(String url) {
-        if (url == null) return false;
-        Uri uri = Uri.parse(url);
-        String authority = uri.getEncodedAuthority();
-        return "https".equals(uri.getScheme()) &&
-                ("dj.riic.autos".equalsIgnoreCase(authority) || "dj.riic.autos:443".equalsIgnoreCase(authority));
+        return EndfieldAssets.page(url);
     }
 
     private static boolean workspace(String url) {
@@ -540,24 +607,29 @@ public final class MainActivity extends Activity {
         port = null;
     }
 
-    private void attachExports() {
+    private boolean sameDocument(int page, boolean ef) {
+        return !isDestroyed() && !failed && pageReady && page == navigation && web != null
+                && (ef ? endfield(web.getUrl()) : trusted(web.getUrl()));
+    }
+
+    private void attachExports(boolean ef) {
         int page = navigation;
         if (exportScript == null) return;
         web.evaluateJavascript(exportScript, result -> {
-            if (page != navigation || !"true".equals(result) || failed || isDestroyed() || !trusted(web.getUrl())) return;
+            if (!"true".equals(result) || !sameDocument(page, ef)) return;
             disconnect();
             WebMessagePort[] pair = web.createWebMessageChannel();
             port = pair[0];
             port.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
                 @Override public void onMessage(WebMessagePort from, WebMessage message) {
-                    if (from != port || failed || isDestroyed() || !trusted(web.getUrl())) return;
+                    if (from != port || !sameDocument(page, ef)) return;
                     String data = message.getData();
                     if ("riic:theme:dark".equals(data)) applyBarTheme(true);
                     else if ("riic:theme:light".equals(data)) applyBarTheme(false);
-                    else files.offer(data);
+                    else if (!ef || EndfieldRoutes.permitsExport(data)) files.offer(data);
                 }
             });
-            web.postWebMessage(new WebMessage("riic:export", new WebMessagePort[]{pair[1]}), ORIGIN);
+            web.postWebMessage(new WebMessage("riic:export", new WebMessagePort[]{pair[1]}), ef ? EndfieldAssets.ORIGIN : ORIGIN);
         });
     }
 
@@ -602,10 +674,10 @@ public final class MainActivity extends Activity {
     void reportCheck(UpdateClient.Check result, int message) {
         String status = getString(message);
         if (resumed) Toast.makeText(this, status, Toast.LENGTH_SHORT).show();
-        if (!pageReady || failed || web == null || !trusted(web.getUrl())) return;
+        if (!pageReady || failed || web == null || !workspace(web.getUrl())) return;
         String source = result == null || result.source == null ? "" : result.source.name();
         String latest = result == null || result.latest == null ? "" : result.latest;
-        web.evaluateJavascript(MOBILE + "?.updateResult?.(" + org.json.JSONObject.quote(status) + "," +
+        web.evaluateJavascript((onEndfield() ? ENDFIELD : MOBILE) + "?.updateResult?.(" + org.json.JSONObject.quote(status) + "," +
                 org.json.JSONObject.quote(latest) + "," + org.json.JSONObject.quote(source) + ")", null);
     }
 
@@ -651,7 +723,10 @@ public final class MainActivity extends Activity {
             String action = req.getUrl().toString();
             if (MobileUpdates.CHECK.equals(action) || (MobileUpdates.CHECK + "/github").equals(action)
                     || (MobileUpdates.CHECK + "/site").equals(action) || DeviceState.CACHE.equals(action)) {
-                if (req.isForMainFrame() && req.hasGesture() && !failed && trusted(view.getUrl())) {
+                boolean checkOnly = !DeviceState.CACHE.equals(action) && endfield(view.getUrl()) &&
+                        "/mobile".equals(Uri.parse(view.getUrl()).getEncodedPath());
+                if (view == web && pageReady && req.isForMainFrame() && req.hasGesture() && !failed &&
+                        (trusted(view.getUrl()) || checkOnly)) {
                     if (DeviceState.CACHE.equals(action)) device.showCache();
                     else updates.check(true, action.endsWith("/site") ? UpdateSource.SITE :
                             action.endsWith("/github") ? UpdateSource.GITHUB : null);
@@ -664,6 +739,8 @@ public final class MainActivity extends Activity {
         }
 
         @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+            WebResourceResponse local = EndfieldAssets.intercept(getAssets(), req);
+            if (local != null) return local;
             // POST navigations may bypass shouldOverrideUrlLoading.
             if (req.isForMainFrame() && !workspace(req.getUrl().toString()))
                 return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked",
@@ -679,7 +756,15 @@ public final class MainActivity extends Activity {
 
         @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
             if (view != web) return;
-            updates.pageStarting();
+            if (endfield(url)) {
+                terminal = EndfieldAssets.resumeUrl(url);
+                updates.pageUnavailable();
+            } else if (trusted(url)) {
+                terminal = START;
+                updates.pageStarting();
+            }
+            web.removeCallbacks(timeout);
+            web.postDelayed(timeout, 30000);
             navigation++;
             pageReady = false;
             openingWorkspace = false;
@@ -689,23 +774,26 @@ public final class MainActivity extends Activity {
             if (!workspace(url)) showError(R.string.failed);
         }
 
+        @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
+            if (view == web && !failed && endfield(url)) terminal = EndfieldAssets.resumeUrl(url);
+        }
+
         @Override public void onPageFinished(WebView view, String url) {
-            if (view != web || failed) return;
+            if (view != web || failed || mountingPage == navigation) return;
             if (endfield(url) && endfield(view.getUrl())) {
-                web.removeCallbacks(timeout);
-                view.evaluateJavascript(endfieldScript, null);
-                cover.setVisibility(View.GONE);
-                web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+                mountingPage = navigation;
+                openingWorkspace = true;
+                checkEndfield(navigation, 120);
                 return;
             }
             if (!trusted(url) || !trusted(view.getUrl())) return;
+            mountingPage = navigation;
             openingWorkspace = true;
-            updates.pageLoaded();
             if (cover.getVisibility() == View.VISIBLE) {
                 ((TextView) findViewById(R.id.message)).setText(R.string.opening);
                 progress.setContentDescription(getString(R.string.opening));
             }
-            installInterface();
+            waitForWorkspace(navigation);
         }
 
         @Override public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError error) {
@@ -802,6 +890,7 @@ public final class MainActivity extends Activity {
         panel.removeView(viewer);
         ((android.view.ViewGroup) panel.getParent()).removeView(panel);
         viewer.destroy();
+        networkChanged();
         cover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
     }
 
@@ -813,9 +902,14 @@ public final class MainActivity extends Activity {
             });
             return;
         }
+        if (choosingGame) { finish(); return; }
         if (web != null && !failed && endfield(web.getUrl())) {
-            if (web.canGoBack()) web.goBack();
-            else web.loadUrl(ORIGIN + "/");
+            int page = navigation;
+            web.evaluateJavascript(ENDFIELD + "?.back?.()", handled -> {
+                if (page != navigation || isDestroyed() || isFinishing() || "true".equals(handled)) return;
+                if (web.canGoBack()) web.goBack();
+                else finish();
+            });
             return;
         }
         if (web == null || failed || !trusted(web.getUrl())) { finish(); return; }
@@ -876,6 +970,13 @@ public final class MainActivity extends Activity {
         updates.foreground(false);
         if (web != null) CookieManager.getInstance().flush();
         super.onPause();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean("chooseGame", choosingGame);
+        if (web != null && endfield(web.getUrl())) out.putString("endfieldPage", EndfieldAssets.resumeUrl(web.getUrl()));
+        if (files != null) files.saveState(out);
     }
 
     @Override protected void onDestroy() {

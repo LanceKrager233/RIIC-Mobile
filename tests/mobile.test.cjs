@@ -15,7 +15,7 @@ function parseAttrs(raw) {
   return attrs;
 }
 
-function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "zh-CN", workbenchArea = "", settings = null, preloadPref = null, savedIcons = null, saveData = false, offlineStatus = "off", popupPref = null, storageReadOnly = false, arrange = null, localGuide = false, documentUrl = "", canSaveToAlbum, wifi = true } = {}) {
+function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "zh-CN", workbenchArea = "", settings = null, preloadPref = null, savedIcons = null, saveData = false, offlineStatus = "off", popupPref = null, storageReadOnly = false, arrange = null, localGuide = false, documentUrl = "", canSaveToAlbum, wifi = true, navigationType = "navigate", historyState = {} } = {}) {
   const listeners = new Map();
   const addListener = (target, type, fn) => {
     let map = listeners.get(target);
@@ -337,6 +337,7 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
       else if (pos === "beforeend") this.append(...items);
     }
     querySelectorAll(selector) {
+      if (selector.includes(":has(")) throw new SyntaxError("Unsupported selector in WebView 101: " + selector);
       const adjacent = selector.match(/^:scope > (\w+) \+ (\w+)$/);
       if (adjacent) return this.children.filter(child =>
         matchSingle(child, adjacent[2]) && matchSingle(child.previousElementSibling, adjacent[1]));
@@ -452,7 +453,7 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
     replace(url) { locationCalls.push(["replace", url]); }
   };
   const history = {
-    state: {},
+    state: historyState,
     length: 2,
     replaceState(state, _t, url) {
       this.state = state;
@@ -484,7 +485,12 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
   const safeClearTimeout = id => { activeTimers.delete(id); clearTimeout(id); };
   t?.after?.(() => { for (const id of activeTimers) clearTimeout(id); activeTimers.clear(); });
 
+  let reportResources;
   const windowObj = {
+    PerformanceObserver: class {
+      constructor(callback) { reportResources = callback; }
+      observe() {}
+    },
     document: null,
     location: loc,
     history,
@@ -550,7 +556,7 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
     Event: windowObj.Event,
     CustomEvent: windowObj.CustomEvent,
     KeyboardEvent: windowObj.KeyboardEvent,
-    performance: { getEntriesByType: () => [] }
+    performance: { getEntriesByType: type => type === "navigation" ? [{ type: navigationType }] : [] }
   });
 
   const fn = mobileScript.runInContext(ctx);
@@ -558,6 +564,12 @@ function createDomHarness(t, { pathname = "/", search = "", hash = "", lang = "z
   const api = windowObj[Symbol.for("riic.mobile.ui")];
   return {
     api, docEl, body, loc, history, storageData, loadedImages, historyCalls, locationCalls, observers, sizes,
+    imageLoaded(src) { dispatch(documentObj, { type: "load", target: { tagName: "IMG", currentSrc: src } }); },
+    resourceLoaded(name) { reportResources({ getEntries: () => [{ name, responseStatus: 200 }] }); },
+    siteImages(showImages) {
+      storageData.set("riic-web-user-settings", JSON.stringify({ showImages }));
+      dispatch(windowObj, { type: "riic-user-settings-change" });
+    },
     popstate() { dispatch(windowObj, { type: "popstate" }); },
     resizeWithFocus(field) {
       documentObj.activeElement = field;
@@ -978,13 +990,14 @@ test("opening help from Me leaves the current draft, history and profile scroll 
   assert.equal(h.body.querySelector("[data-app-scroll-area]"), area);
 });
 
-test("image export keeps the shift until capture finishes and releases only its own controls", t => {
+test("image export locks shifts, facilities and board until completion and releases only its own controls", t => {
   const h = createDomHarness(t, { workbenchArea: "calculator", arrange({area}) {
     area.insertAdjacentHTML("beforeend", '<div data-schedule-toolbar><div data-schedule-view-controls>' +
       '<div><div data-shift-tabs role="tablist"></div><label class="rm-room-jump"><select></select></label></div>' +
       '<label><select id="shift"></select></label><div role="tablist" inert></div>' +
       '<button aria-busy="true"></button><div data-calculator-export-actions="mobile">' +
-      '<button aria-busy="false" disabled></button></div></div></div>');
+      '<button aria-busy="false" disabled></button></div><button id="fold"></button></div></div>' +
+      '<div data-plan-board><button aria-expanded="true"></button></div>');
   } });
   const toolbar = h.body.querySelector("[data-schedule-toolbar]");
   const watcher = h.observers.find(obs => obs.target === toolbar);
@@ -994,11 +1007,15 @@ test("image export keeps the shift until capture finishes and releases only its 
   const select = toolbar.querySelector("#shift");
   const roomJump = toolbar.querySelector(".rm-room-jump select");
   const button = toolbar.querySelector("[data-calculator-export-actions] button");
+  const board = h.body.querySelector("[data-plan-board]");
+  const fold = toolbar.querySelector("#fold");
   assert.equal(tabs.hasAttribute("inert"), false);
   button.setAttribute("aria-busy", "true");
   watcher.cb([]);
   assert.ok(tabs.hasAttribute("inert") && select.hasAttribute("inert"));
-  assert.equal(roomJump.hasAttribute("inert"), false);
+  assert.ok(roomJump.hasAttribute("inert") && roomJump.disabled);
+  assert.ok(board.hasAttribute("inert") && fold.hasAttribute("inert"));
+  assert.equal(button.hasAttribute("inert"), false);
   tabs.remove();
   const views = toolbar.querySelector("[data-schedule-view-controls]");
   views.insertAdjacentHTML("beforeend", '<div data-shift-tabs></div>');
@@ -1009,12 +1026,14 @@ test("image export keeps the shift until capture finishes and releases only its 
   button.setAttribute("aria-busy", "false");
   watcher.cb([]);
   assert.equal(next.hasAttribute("inert") || select.hasAttribute("inert"), false);
+  assert.equal(roomJump.disabled || roomJump.hasAttribute("inert") || board.hasAttribute("inert") || fold.hasAttribute("inert"), false);
   assert.ok(original.hasAttribute("inert") && button.hasAttribute("disabled"));
   button.setAttribute("aria-busy", "true");
   watcher.cb([]);
   button.remove();
   watcher.cb([]);
   assert.equal(next.hasAttribute("inert"), false);
+  assert.equal(roomJump.disabled || board.hasAttribute("inert"), false);
 });
 
 test("export prepares offscreen portraits on the active board only and respects data preferences", t => {
@@ -1375,6 +1394,37 @@ test("icon preloader stays inactive when showImages is false, saveData is true, 
   assert.ok(h.loadedImages.length > 0);
 });
 
+test("disabling image warmup cancels delayed writes and ignores subsequent load and resource records", async t => {
+  const savedIcons = { "/icon.png": "/icon.png?v=old" };
+  const key = "riic-mobile-icon-cache-v1";
+  const disabled = createDomHarness(t, { workbenchArea: "calculator", preloadPref: "off" });
+  const app = createDomHarness(t, { workbenchArea: "calculator", savedIcons });
+  const site = createDomHarness(t, { workbenchArea: "calculator", savedIcons });
+  for (const h of [app, site]) {
+    h.imageLoaded("/images/items/pending.png");
+    h.resourceLoaded("/images/items/pending-resource.png");
+  }
+  app.body.querySelector("#rm-preload-switch").click();
+  site.siteImages(false);
+  for (const h of [app, site, disabled]) {
+    h.imageLoaded("/images/items/visible.png");
+    h.resourceLoaded("/images/items/seen.png");
+  }
+  await app.flushTimers(2100);
+  assert.equal(disabled.storageData.has(key), false);
+  for (const h of [app, site]) {
+    assert.deepEqual(JSON.parse(h.storageData.get(key)), savedIcons);
+    assert.equal(h.loadedImages.length, 0);
+  }
+  app.body.querySelector("#rm-preload-switch").click();
+  site.siteImages(true);
+  await app.flushTimers(700);
+  for (const h of [app, site]) {
+    assert.ok(h.loadedImages.some(image => image.url === "/icon.png?v=old"));
+    assert.equal(h.loadedImages.some(image => image.url.startsWith("/images/items/")), false);
+  }
+});
+
 test("account rotation keeps focus in view and only form changes reset scrolling", t => {
   const h = createDomHarness(t, {
     workbenchArea: "calculator",
@@ -1528,6 +1578,57 @@ test("mobile release history is opt-in, offline and shares its current entry wit
   assert.equal(h.body.querySelector("#rm-mobile-panel"), null);
 });
 
+test("only a history return restores the open log versions, reader position and update center", t => {
+  const opts = { workbenchArea: "calculator" };
+  const h = createDomHarness(t, { ...opts, historyState: { unrelated: 19 } });
+  h.body.querySelector("#rm-me").click();
+  h.body.querySelector("#rm-open-updates").click();
+  h.body.querySelector(".rm-mobile-body > button").click();
+  const panel = h.body.querySelector("#rm-mobile-panel");
+  panel.querySelectorAll("details").forEach((entry, index) => { entry.open = index === 2 || index === 6; });
+  panel.querySelector(".rm-mobile-body").scrollTop = 86;
+  panel.querySelector(".rm-log-tabs a").click();
+  const historyState = h.history.state;
+  assert.equal(historyState.riicMobileLog.versions.length, 2);
+  const restored = createDomHarness(t, { ...opts, historyState, navigationType: "back_forward" });
+  const log = restored.body.querySelector("#rm-mobile-panel");
+  assert.equal(log.querySelector(".rm-mobile-body").scrollTop, 86);
+  log.querySelectorAll("details").forEach((entry, i) => assert.equal(entry.open, i === 2 || i === 6));
+  assert.equal(restored.history.state.riicMobileLog, undefined);
+  assert.equal(restored.history.state.unrelated, 19);
+  assert.equal(restored.api.back(), true);
+  assert.equal(restored.body.querySelector("#rm-mobile-panel").dataset.mode, "updates");
+  assert.equal(restored.api.back(), true);
+  assert.equal(restored.body.querySelector("#rm-profile").hidden, false);
+  const fresh = createDomHarness(t, { ...opts, historyState, navigationType: "reload" });
+  assert.equal(fresh.body.querySelector("#rm-mobile-panel"), null);
+});
+
+test("Back keeps busy dialogs intact and never submits or confirms a destructive action", t => {
+  const h = createDomHarness(t, { workbenchArea: "calculator" });
+  for (const [attributes, action, canDismiss] of [
+    ['data-website-account-dialog', '', true],
+    ['role="alertdialog"', 'type="submit"', false],
+    ['role="alertdialog"', 'data-hold-to-confirm', false],
+    ['aria-busy="true"', '', false],
+    ['data-skland-force-rebind-dialog', 'aria-disabled="true"', false],
+    ['data-product-change-confirm', '', true]
+  ]) {
+    h.body.insertAdjacentHTML("beforeend", '<div data-slot="dialog-content" ' + attributes + '>' +
+      '<form><button data-slot="dialog-close" type="submit">确认</button></form>' +
+      '<button data-slot="dialog-close" ' + action + '>关闭</button></div>');
+    const modal = h.body.lastElementChild;
+    const [submit, close] = modal.querySelectorAll("button");
+    let clicked = false;
+    submit.onclick = () => assert.fail("Back submitted a form");
+    close.onclick = () => { clicked = true; };
+    assert.equal(h.api.back(), true);
+    assert.equal(clicked, canDismiss, attributes);
+    modal.remove();
+  }
+  assert.equal(h.historyCalls.length, 0);
+});
+
 test("update center uses fixed native sources and handles verified results without navigating", t => {
   const h = createDomHarness(t,{workbenchArea:"calculator"});
   h.body.querySelector("#rm-me").click();
@@ -1570,8 +1671,9 @@ test("native network gate waits for Wi-Fi and clearing icon history preserves us
   assert.equal(h.storageData.get("riic-mobile-haptic"), "off");
 });
 
-test("Me offers Endfield without requiring a linked Skland account", t => {
+test("WebView 101 installs the workbench and opens Endfield without a linked account", t => {
   const h = createDomHarness(t, {workbenchArea:"calculator"});
+  assert.ok(h.api.uiVersion && h.body.querySelector("#rm-nav"));
   h.body.querySelector("#rm-me").click();
   const links = Array.from(h.body.querySelector("#rm-options").querySelectorAll("a"));
   const games = links.filter(a => a.href === "https://dj.riic.autos/");

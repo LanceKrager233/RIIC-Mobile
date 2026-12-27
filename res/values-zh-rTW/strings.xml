@@ -47,6 +47,8 @@
     <string name="update_offline">無法連線至更新服務，請稍後重試</string>
     <string name="update_invalid">更新驗證失敗，已保留目前版本</string>
     <string name="update_ui_title">發現介面更新 v%1$s</string>
+    <string name="update_switch_detail">本次僅更新明日方舟介面。確認後將切至明日方舟並重新整理，請先儲存排班。</string>
+    <string name="update_waiting_site">網站尚未就緒，已保留原介面。稍後可重新檢查。</string>
     <string name="update_ui_detail">更新後會立即重新整理目前頁面。請先儲存正在編輯的排班。</string>
     <string name="update_apk_title">發現 Android 新版 v%1$s</string>
     <string name="update_apk_detail">請先儲存排班，再下載安裝檔。\n直接覆蓋安裝，保留舊版資料。</string>
@@ -88,4 +90,10 @@
     <string name="render_restart">頁面程序已結束，正在重新連線。請檢查未儲存的操作。</string>
     <string name="render_failed">頁面程序已結束，請重新連線並檢查未儲存的操作。</string>
     <string name="retry_read">正在重新連線…</string>
+    <string name="game_endfield">明日方舟：終末地</string>
+    <string name="game_arknights">明日方舟</string>
+    <string name="game_hint">下次直接進入最近使用的遊戲</string>
+    <string name="change_game">切換遊戲</string>
+    <string name="loading_endfield">正在開啟終末地…</string>
+    <string name="failed_endfield">終末地工作台未能載入。請重試或檢查系統 WebView。</string>
 </resources>

@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.GeneralSecurityException;
 import java.security.PublicKey;
+import java.util.Arrays;
 
 /** Only the two UI assets can override the ones in the installed APK. */
 final class UiStore {
@@ -31,6 +32,16 @@ final class UiStore {
             bytes = raw.clone();
             ui = UiBundle.verify(bytes, signer);
             needsApk = ui.requiredNativeCode > installed;
+        }
+
+        // A manual re-check can test exactly the previously signed, quarantined
+        // bytes. Never accept a replacement with the same version or an old APK.
+        boolean matchesCached(int quarantinedCode) throws IOException {
+            if (needsApk || ui.versionCode <= installed || ui.versionCode != quarantinedCode ||
+                    !Files.isRegularFile(file) || Files.size(file) != bytes.length) return false;
+            try (InputStream input = Files.newInputStream(file)) {
+                return Arrays.equals(bytes, UpdateSource.readBody(input, bytes.length, UiBundle.MAX_BYTES));
+            }
         }
 
         // Called only after a successful trial in the WebView. An interrupted

@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-function render(source, version) {
+function history(source) {
   const block = source.match(/function mobileHistory\(\) \{\s*return (\[[\s\S]+?\]);\s*\}/);
   if (!block) throw Error('Missing mobile history');
   const entries = JSON.parse(block[1]);
@@ -13,7 +13,11 @@ function render(source, version) {
       throw Error('Invalid history entry ' + v);
     seen.add(v);
   }
-  const [v, date, notes] = entries[0];
+  return entries;
+}
+
+function render(source, version) {
+  const [v, date, notes] = history(source)[0];
   if (v !== version) throw Error('Changelog and manifest versions disagree');
   return ['# 可露希尔基建终端 Android v' + v, '', date, '',
     ...notes.map(([k, text]) => '- **' + k + '**　' + text), '',
@@ -21,6 +25,7 @@ function render(source, version) {
       '`RIIC-Mobile.ui` 供客户端自动检查更新，无需手动打开。', ''].join('\n');
 }
 module.exports = render;
+module.exports.history = history;
 if (require.main === module) {
   const src = fs.readFileSync(path.resolve(__dirname,'../assets/mobile.js'),'utf8');
   const notes = render(src,process.argv[2]);

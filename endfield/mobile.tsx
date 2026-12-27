@@ -1,0 +1,93 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { CalendarDays, SquarePen, BookOpen, UserRound, ArrowLeftRight, WifiOff } from "lucide-react";
+import { SidebarProvider, SidebarInset } from "@riic/ui-primitives/sidebar";
+import { TooltipProvider } from "@riic/ui-primitives/tooltip";
+import { useWorkspace } from "@ef/state";
+import { pageLabels } from "@ef/page-labels";
+import { AccountDialogHost } from "@ef/components/AccountDialogHost";
+import { SiteFooter } from "@ef/components/SiteFooter";
+import { RosterDialogProvider } from "@ef/components/RosterDialog";
+import { SklandSyncDetails } from "@ef/components/SklandSyncDetails";
+import { WorkspaceLiveActivity } from "@ef/components/WorkspaceLiveActivity";
+import installSchedule from "./schedule.js";
+import { bindDevice } from "./device";
+import { Drawer, arkUrl } from "./drawer";
+import { useCopy } from "./labels";
+
+const tabs = [
+  ["/", "自动排班", "自動排班", "Auto", CalendarDays],
+  ["/manual", "手动排班", "手動排班", "Manual", SquarePen],
+  ["/skills", "技能 Wiki", "技能 Wiki", "Skills", BookOpen],
+  ["/skland", "森空岛", "森空島", "Skland", UserRound]
+] as const;
+
+function Connection({ showMark }: { showMark: boolean }) {
+  const copy = useCopy();
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const changed = () => setOnline(navigator.onLine);
+    window.addEventListener("online", changed);
+    window.addEventListener("offline", changed);
+    changed();
+    return () => {
+      window.removeEventListener("online", changed);
+      window.removeEventListener("offline", changed);
+    };
+  }, []);
+  if (online) return showMark ? <small>ENDFIELD</small> : null;
+  return <small role="status"><WifiOff size={13} aria-hidden />{copy("离线", "離線", "Offline")}</small>;
+}
+
+export function MobileFrame({ children }: { children: ReactNode }) {
+  const { locale, ready, workspace, t } = useWorkspace();
+  const path = useRouterState({ select: state => state.location.pathname });
+  const main = useRef<HTMLElement>(null);
+  const area = useRef<HTMLDivElement>(null);
+  const schedule = useRef<ReturnType<typeof installSchedule> | null>(null);
+  const lang = locale === "en" ? 3 : locale === "zh-TW" ? 2 : 1;
+  const game = ["", "终末地", "終末地", "Endfield"][lang];
+  const label = pageLabels[path];
+  const title = label ? t(label) + " · " + t("Navigation.siteTitle") : t("Navigation.siteTitle");
+  useLayoutEffect(() => {
+    document.documentElement.dataset.efMobile = path.slice(1) || "auto";
+    document.documentElement.toggleAttribute("data-ef-empty", ready && !workspace.operators.length);
+    document.documentElement.toggleAttribute("data-ef-manual-draft", !!workspace.manual?.length);
+    if (ready) document.body.dataset.appHydrated = "true";
+  }, [path, ready, workspace.operators.length, workspace.manual]);
+  useLayoutEffect(() => {
+    if (!main.current || !area.current) return;
+    const translate = (cn: string, tw: string, en: string) => [cn,tw,en][lang - 1];
+    const controls = schedule.current = installSchedule(main.current, area.current, translate);
+    const unbind = bindDevice(() => controls.back());
+    return () => { unbind(); controls.destroy(); schedule.current = null; };
+  }, [lang]);
+  useLayoutEffect(() => { schedule.current?.refresh(); }, [path, ready, workspace.operators.length]);
+  return <TooltipProvider><SidebarProvider data-workbench-shell open>
+    <title>{title}</title>
+    <RosterDialogProvider>
+      <SidebarInset className="ef-theme isolate" ref={main}>
+        <div id="rm-ef-head"><Drawer /><strong>{game}</strong>
+          <Connection showMark={lang !== 3} />
+          <a href={arkUrl}><ArrowLeftRight size={16} aria-hidden />{lang === 3 ? "Arknights" : "明日方舟"}</a>
+        </div>
+        <div data-app-scroll-area="endfield" data-scroll-restoration-id="endfield-page" ref={area}>
+          <div className="ef-page-content" data-app-content>{children}</div>
+          {["/settings", "/docs", "/changelog"].includes(path) && <SiteFooter />}
+        </div>
+        <nav id="rm-ef-nav" aria-label={game}>
+          {tabs.map(tab => {
+            const Icon = tab[4];
+            return <Link key={tab[0]} to={tab[0]} activeOptions={{exact:true, includeSearch:false}}
+              aria-current={path === tab[0] ? "page" : undefined}>
+              <span><Icon size={20} aria-hidden /></span>{tab[lang]}
+            </Link>;
+          })}
+        </nav>
+      </SidebarInset>
+      <WorkspaceLiveActivity />
+      <SklandSyncDetails />
+      <AccountDialogHost />
+    </RosterDialogProvider>
+  </SidebarProvider></TooltipProvider>;
+}

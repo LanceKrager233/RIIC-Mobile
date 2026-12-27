@@ -38,6 +38,10 @@ final class UpdateClient {
     }
 
     Check check(UiStore store, int current, UpdateSource first) {
+        return check(store, current, first, false);
+    }
+
+    Check check(UiStore store, int current, UpdateSource first, boolean retryCached) {
         Status failure = Status.MISSING;
         UpdateSource other = first == UpdateSource.GITHUB ? UpdateSource.SITE : UpdateSource.GITHUB;
         for (UpdateSource source : new UpdateSource[]{first, other}) {
@@ -51,7 +55,8 @@ final class UpdateClient {
             if (raw == null) continue;
             try {
                 UiStore.Release verified = store.verified(raw);
-                return new Check(store.newer(verified, current) ? verified : null,
+                boolean eligible = store.newer(verified, current) || (retryCached && verified.matchesCached(current));
+                return new Check(eligible ? verified : null,
                         source, Status.VERIFIED, verified.ui.versionName);
             } catch (IOException | GeneralSecurityException | RuntimeException invalid) {
                 failure = Status.INVALID;

@@ -6,8 +6,9 @@ const vm = require("node:vm");
 
 const script = new vm.Script(readFileSync(join(__dirname, "../assets/export.js"), "utf8"));
 const origin = "https://riic.autos";
+const endfield = "https://dj.riic.autos";
 
-function page(site = origin, frame = false) {
+function page(site = origin, frame = false, active = false) {
   const events = {};
   const reads = [];
   const sent = [];
@@ -53,7 +54,7 @@ function page(site = origin, frame = false) {
   window.top = frame ? {} : window;
   const context = vm.createContext({
     window, location: { origin: site }, document: { addEventListener: listen, documentElement }, MutationObserver,
-    URL, Blob, HTMLAnchorElement: Anchor, FileReader
+    URL, Blob, HTMLAnchorElement: Anchor, FileReader, navigator: { userActivation: { isActive: active } }
   });
   const inject = () => script.runInContext(context);
   const connect = (overrides = {}) => emit("message", {
@@ -88,7 +89,8 @@ test("system bars sync on connection, theme changes and port replacement only", 
 });
 
 test("only installs in the top-level production document", () => {
-  for (const p of [page(origin + ".example"), page("http://riic.autos"), page(origin, true)]) {
+  for (const p of [page(origin + ".example"), page("http://riic.autos"), page(origin, true),
+    page(endfield, true), page(endfield + ".example"), page("http://dj.riic.autos")]) {
     assert.equal(p.inject(), false);
     assert.deepEqual(p.events, {});
   }
@@ -166,4 +168,52 @@ test("rejects blobs over 8 MiB before reading, and reports read failures", async
   p.link("bad.png", bad).click();
   await Promise.all(p.reads);
   assert.deepEqual(p.sent, ["!size", "!error"]);
+});
+
+test("Endfield forwards only the four supported JSON files with active user input", async () => {
+  const p = page(endfield, false, true);
+  assert.equal(p.inject(), true);
+  p.classes.add("dark");
+  p.connect();
+  assert.deepEqual(p.themes, ["riic:theme:dark"]);
+  const expected = [];
+  for (const key of ["roster", "workspace", "schedule", "storage-backup"]) {
+    const name = "endfield-" + key + ".json";
+    const content = JSON.stringify({ key, operators: [{ name: "黎风", elite: 3 }] }, null, 2);
+    const a = p.link(name, new Blob([content], { type: "application/json;charset=utf-8" }));
+    a.click();
+    assert.equal(a.clicks, 0);
+    p.URL.revokeObjectURL(a.href);
+    expected.push(name + "\n" + Buffer.from(content).toString("base64"));
+  }
+  await Promise.all(p.reads);
+  assert.deepEqual(p.sent, expected);
+  assert.equal(p.urls.size, 0);
+});
+
+test("Endfield rejects unsupported names, MIME types, empty files and oversize before reading", () => {
+  const p = page(endfield, false, true);
+  p.inject();
+  p.connect();
+  const json = new Blob(["{}"], { type: "application/json" });
+  for (const name of ["../endfield-roster.json", "endfield-roster.json\n", "endfield-workspace.png",
+    "arknights-infra-schedule-maa.json", "endfield-secret.json"]) p.link(name, json).click();
+  for (const type of ["text/plain", "image/png", "application/jsonp", ""]) {
+    p.link("endfield-roster.json", new Blob(["{}"], { type })).click();
+  }
+  p.link("endfield-roster.json", new Blob([], { type: "application/json" })).click();
+  p.link("endfield-roster.json", new Blob([new Uint8Array(8 * 1024 * 1024 + 1)], { type: "application/json" })).click();
+  assert.deepEqual(p.sent, [...Array(10).fill("!error"), "!size"]);
+  assert.equal(p.reads.length, 0);
+});
+
+test("a background Endfield click or an expired activation cannot open the file picker", () => {
+  const p = page(endfield);
+  p.inject();
+  p.connect();
+  const link = p.link("endfield-roster.json", new Blob(["{}"], { type: "application/json" }));
+  link.click();
+  assert.equal(link.clicks, 0);
+  assert.deepEqual(p.sent, []);
+  assert.equal(p.reads.length, 0);
 });
