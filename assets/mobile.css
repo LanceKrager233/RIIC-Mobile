@@ -688,6 +688,12 @@ html[data-rm-page] [data-mobile="true"] [data-sidebar="menu-button"] { min-heigh
 [data-app-scroll-area="calculator"] :is([data-schedule-toolbar] [inert],[data-plan-board][inert]) {
   pointer-events: none;
 }
+/* The exporter reads style.maskImage on cloned room grids. WebView 101 only exposes webkitMaskImage. */
+@supports not (mask-image: none) {
+  [data-app-scroll-area="calculator"] [data-plan-board][inert] .infra-room-surface::before {
+    content: none;
+  }
+}
 [data-app-scroll-area="calculator"] .rm-room-jump:has(select:disabled) { opacity: .58; }
 [data-app-scroll-area="calculator"] [data-schedule-view-controls] [inert] [role="tab"][aria-selected="false"] {
   opacity: .58;
