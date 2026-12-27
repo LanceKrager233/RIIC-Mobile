@@ -375,7 +375,12 @@ public final class MainActivity extends Activity {
     // In a short window keep the actions beside the brand instead of below it.
     private void fitCover(int width, int height) {
         float density = getResources().getDisplayMetrics().density;
-        boolean wide = width >= 480 * density && height < 440 * density;
+        boolean wide = width >= 548 * density && height < 440 * density;
+        LinearLayout help = findViewById(R.id.cover_help);
+        boolean stackHelp = getResources().getConfiguration().fontScale >= 1.2f ||
+                (wide ? width / 2f : width) < 350 * density;
+        int orientation = stackHelp ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL;
+        if (help.getOrientation() != orientation) help.setOrientation(orientation);
         LinearLayout content = findViewById(R.id.cover_content);
         if (wide == (content.getOrientation() == LinearLayout.HORIZONTAL)) return;
         content.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
@@ -556,7 +561,7 @@ public final class MainActivity extends Activity {
                 "(" + ui.js + ")(" + org.json.JSONObject.quote(ui.css) + ",";
         String uiVersion = ui == null ? version : org.json.JSONObject.quote(ui.versionName);
         if (script == null) { showError(R.string.failed_assets); return; }
-        web.evaluateJavascript(script + keyboardOpen + "," + version + "," + uiVersion + ",'" +
+        web.evaluateJavascript(textLayout(web, false) + script + keyboardOpen + "," + version + "," + uiVersion + ",'" +
                 usage.status() + "','" + offlineIcons.status() + "',false," + Documents.supportsAlbum() + "," + device.wifi() +
                 ",'" + updates.preferredSource() + "')", null);
         checkInterface(navigation, uiVersion, updates.testing() ? 24 : 60);
@@ -579,13 +584,18 @@ public final class MainActivity extends Activity {
         });
     }
 
+    // Keep WebView's system zoom. Both games adapt the density of controls.
+    private String textLayout(WebView view, boolean endfield) {
+        int zoom = Math.max(view.getSettings().getTextZoom(),
+                Math.round(getResources().getConfiguration().fontScale * 100));
+        if (zoom < 125) return "";
+        return "document.documentElement.dataset." + (endfield ? "efText" : "rmText") +
+                "='" + (zoom >= 170 ? "extra" : "large") + "';";
+    }
+
     private void checkEndfield(int page, int remaining) {
         if (failed || isDestroyed() || page != navigation || !endfield(web.getUrl())) return;
-        int zoom = Math.max(web.getSettings().getTextZoom(),
-                Math.round(getResources().getConfiguration().fontScale * 100));
-        String textLayout = zoom >= 125 ? "document.documentElement.dataset.efText='" +
-                (zoom >= 170 ? "extra" : "large") + "';" : "";
-        web.evaluateJavascript(textLayout + "document.body?.dataset.appHydrated === 'true' && " +
+        web.evaluateJavascript(textLayout(web, true) + "document.body?.dataset.appHydrated === 'true' && " +
                 "!!document.querySelector('#rm-ef-nav, #rm-ef-recovery, #rm-ef-conflict')",
                 ready -> {
                     if (failed || isDestroyed() || page != navigation || !endfield(web.getUrl())) return;
@@ -955,7 +965,7 @@ public final class MainActivity extends Activity {
                 }
                 String language = getResources().getConfiguration().getLocales().get(0).toLanguageTag();
                 String setup = "document.documentElement.lang=" + org.json.JSONObject.quote(language) + ";" + guideTheme();
-                view.evaluateJavascript(setup + mobileScript + "false," + version + "," + version +
+                view.evaluateJavascript(setup + textLayout(view, false) + mobileScript + "false," + version + "," + version +
                         ",'unavailable','off',true," + Documents.supportsAlbum() + ")", ready -> {
                     if (!"true".equals(ready)) guideError(view);
                 });

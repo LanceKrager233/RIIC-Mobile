@@ -1539,6 +1539,53 @@ test("room and dorm filters collapse on Back before their dialogs close on old W
   }
 });
 
+test("Android text zoom keeps each picker name and assignment inside its own cell", async t => {
+  const { webRequire } = require("../tools/stage-mobile-css.mjs");
+  const { chromium } = webRequire()(process.env.RIIC_PLAYWRIGHT || "playwright");
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ isMobile: true });
+  await page.route("**/*", route => route.abort());
+  // The website truncates both the outer label and its nested animated value.
+  // Text-size-adjust enlarges glyphs while the CSS viewport stays unchanged.
+  const choice = '<div data-manual-operator-choice><span class="truncate">控制中枢</span>' +
+    '<div><div class="infra-operator-slot"><div class="aspect-square"></div>' +
+    '<span class="truncate"><span class="truncate">焰狐龙梓兰</span></span></div></div></div>';
+  await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<style>*{box-sizing:border-box}body{margin:0} .grid{display:grid;--manual-picker-portrait-size:56px}' +
+    '[data-manual-operator-choice]{display:flex;flex-direction:column;align-items:center}' +
+    '[data-manual-operator-choice]>span{font-size:11px;height:16px;line-height:16px;max-width:100%}' +
+    '.aspect-square{width:56px;height:56px}.infra-operator-slot{font-size:12px}' +
+    '.truncate{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}</style>' +
+    '<div data-rm-pick="room"><div class="grid rm-pick-grid">' + choice.repeat(6) + '</div></div>' +
+    '<div data-rm-pick="dorm"><div class="grid" data-dorm-operator-grid>' + choice.repeat(6) + '</div></div>');
+  await page.addStyleTag({ content: readFileSync(join(__dirname, "../assets/mobile.css"), "utf8") });
+  for (const [width, zoom, columns] of [[400,100,5],[320,150,3],[400,150,4],[320,200,2],[400,200,3],[711,200,6]]) {
+    await page.setViewportSize({ width, height: width === 711 ? 376 : 687 });
+    const result = await page.evaluate(zoom => {
+      const root = document.documentElement;
+      root.dataset.rmPage = "manual";
+      root.style.webkitTextSizeAdjust = zoom + "%";
+      if (zoom > 100) root.dataset.rmText = zoom < 170 ? "large" : "extra";
+      else delete root.dataset.rmText;
+      const clipped = [];
+      for (const node of document.querySelectorAll("[data-manual-operator-choice] .truncate")) {
+        const rect = node.getBoundingClientRect();
+        const cell = node.closest("[data-manual-operator-choice]").getBoundingClientRect();
+        if (!rect.height || rect.left < cell.left - 1 || rect.right > cell.right + 1 ||
+            node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1) clipped.push(node.textContent);
+      }
+      return {
+        labels: document.querySelectorAll(".infra-operator-slot > span > span").length,
+        font: parseFloat(getComputedStyle(document.querySelector(".infra-operator-slot > span > span")).fontSize),
+        tracks: Array.from(document.querySelectorAll(".grid"), n => getComputedStyle(n).gridTemplateColumns.split(" ").length),
+        clipped
+      };
+    }, zoom);
+    assert.deepEqual(result, { labels: 12, font: 12 * zoom / 100, tracks: [columns,columns], clipped: [] }, width + "/" + zoom);
+  }
+});
+
 test("Box footer follows the site's disabled state and never submits a stale selection", t => {
   let applied = 0;
   const h = createDomHarness(t, {

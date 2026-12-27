@@ -988,6 +988,10 @@ html[data-rm-page="manual"] [data-manual-schedule-empty] {
   [data-manual-schedule-page] > header > button:first-of-type {
     background: var(--rm-accent); color: #1b1c1f;
   }
+  html[data-rm-text] [data-calculator-more-tools] + button {
+    height: auto; min-height: 48px; padding: 6px; line-height: 1.25;
+    white-space: normal; overflow-wrap: anywhere; text-wrap: balance;
+  }
   [data-manual-schedule-page] > header > button + button { grid-column: 1 / -1; }
   [data-manual-more-tools] > div {
     max-height: var(--rm-menu-height, calc(var(--rm-screen) - var(--rm-dock) - 136px));
@@ -1022,6 +1026,13 @@ html[data-rm-page="manual"] [data-manual-schedule-empty] {
   [data-mood-simulation] > div:first-child [role="tab"] {
     scroll-margin-top: calc(64px + env(safe-area-inset-top,0px));
     min-height: 44px; font-size: .875rem; padding-inline: 5px; border-radius: 9px;
+  }
+  html[data-rm-text] [data-mood-simulation] > div:first-child [role="tablist"] {
+    height: auto; align-items: stretch;
+  }
+  html[data-rm-text] [data-mood-simulation] > div:first-child [role="tab"] {
+    height: auto; min-width: 0; padding-inline: 3px; line-height: 1.25;
+    white-space: normal; overflow-wrap: anywhere; text-wrap: balance;
   }
   [data-mood-simulation] > div:first-child [aria-selected="true"] {
     background: #282b30; color: #fff; font-weight: 650;
@@ -1322,6 +1333,12 @@ html[data-rm-page]:not(.dark) [data-schedule-room] .infra-operator-slot span[cla
       height: auto; flex-direction: column; align-items: stretch;
     }
     [data-list-room-group] [data-schedule-room] > div:first-child { width: 100%; }
+    html[data-rm-text] [data-list-room-group] [data-schedule-room] > div:first-child > .relative > div:first-child {
+      padding-right: 46px; min-height: 36px;
+    }
+    html[data-rm-text] [data-manual-editor-board] .aspect-square > span.pointer-events-none.z-20 {
+      inset: auto 0 0; padding: 1px; text-align: center; line-height: 1.05; letter-spacing: normal;
+    }
     [data-list-room-group] .infra-list-operator-grid { grid-template-columns: repeat(5,minmax(0,1fr)); row-gap: 8px; }
     [data-list-room-group] .infra-operator-slot,
     [data-list-room-group] .infra-operator-slot .aspect-square { width: 100%; height: auto; }
@@ -1523,6 +1540,9 @@ html[data-rm-page]:not(.dark) [data-schedule-room] .infra-operator-slot span[cla
     position: absolute; top: 16px; right: 50px; width: fit-content; max-width: calc(100% - 160px);
     font-size: .75rem; line-height: 1.35;
   }
+  html[data-rm-text] [data-setup-dialog] [data-wizard-steps] > span {
+    position: static; max-width: 100%; white-space: normal;
+  }
   [data-setup-top]:has([data-slot="dialog-title"] + span) [data-wizard-steps] > span {
     position: static; max-width: 100%;
   }
@@ -1645,8 +1665,26 @@ html[data-rm-page]:not(.dark) [data-schedule-room] .infra-operator-slot span[cla
   [data-rm-pick] [data-skill-filter-row] [data-yeye-scroll] { min-width: 0; }
   [data-rm-pick] :is([data-manual-operator-placeholder],[data-dorm-operator-grid] > .invisible) { display: none; }
   [data-rm-pick] :is([data-dorm-operator-grid],.rm-pick-grid) {
-    grid-template-rows: none; grid-template-columns: repeat(auto-fill,minmax(64px,1fr)); gap: 8px;
+    grid-template-rows: none; grid-template-columns: repeat(auto-fill,minmax(var(--rm-pick-min,64px),1fr)); gap: 8px;
   }
+  /* Android text zoom increases glyph widths independently of the portrait size. */
+  html[data-rm-text] [data-rm-pick] { --rm-pick-min: 88px; }
+  html[data-rm-text="extra"] [data-rm-pick] { --rm-pick-min: 106px; }
+  [data-rm-text] [data-manual-operator-choice] > div,
+  [data-rm-text] [data-manual-operator-choice] .infra-operator-slot { width: 100%; min-width: 0; }
+  [data-rm-text] [data-manual-operator-choice] .aspect-square { margin-inline: auto; }
+  [data-rm-text] [data-manual-operator-choice] > span,
+  [data-rm-text] [data-manual-operator-choice] .infra-operator-slot > span,
+  [data-rm-text] [data-manual-operator-choice] .infra-operator-slot > span > span {
+    height: auto; line-height: 1.35; white-space: normal; overflow-wrap: anywhere;
+  }
+  html[data-rm-text] [data-rm-pick] [data-selection-number] {
+    right: calc(50% - var(--manual-picker-portrait-size) / 2);
+    width: auto; height: auto; min-width: 26px; min-height: 26px; padding-inline: 3px; line-height: 1.25;
+  }
+  html[data-rm-text] [data-rm-pick] div[aria-label].mx-auto { flex-wrap: wrap; }
+  html[data-rm-text] [data-rm-pick] div[aria-label].mx-auto > div { order: -1; flex-basis: 100%; }
+  html[data-rm-text] [data-rm-pick] input[inputmode="numeric"] { min-width: 56px; height: auto; }
   [data-rm-pick] [data-manual-operator-choice] {
     min-width: 0; border-radius: 10px; background: var(--rm-paper); padding: 4px 1px;
     box-shadow: none; outline: none;
@@ -2059,6 +2097,10 @@ html[data-rm-profile] [data-workbench-shell] { visibility: hidden; }
   background: radial-gradient(circle at 30% 20%, #ffffff32,transparent 65%), var(--orb);
   color: white; border: 2px solid #fff6; border-radius: 50%; font-size: 1.45rem;
   font-weight: 720; text-shadow: 0 1px 4px #0006;
+}
+html[data-rm-text] .rm-avatar[style],
+html[data-rm-text] [data-skland-player-identity] [data-remote-avatar-state="fallback"] > [role="img"] {
+  font-size: 1rem; line-height: 1;
 }
 #rm-content .rm-action {
   position: relative;
@@ -2747,6 +2789,18 @@ html.dark [data-website-account-dialog] {
       flex: none; max-height: none; overflow: visible;
     }
   }
+}
+/* Keep the form usable when enlarged text leaves no space between the
+   decorative banner, fixed heading and account actions. */
+@media (max-height: 760px) {
+  html[data-rm-text] .rm-auth-brand { display: none; }
+  html[data-rm-text] [data-website-account-dialog] :is([data-auth-wizard],[data-password-reset-form]) > header {
+    padding-block: 12px 4px;
+  }
+  html[data-rm-text] [data-website-account-dialog] header h2 { padding-right: 36px; font-size: 1.25rem; line-height: 1.25; }
+  html[data-rm-text] [data-website-account-dialog] header p { line-height: 1.35; }
+  html[data-rm-text] [data-website-account-dialog] form > [data-yeye-scroll] { gap: 8px; padding-block: 8px; }
+  html[data-rm-text] [data-website-account-dialog] [data-auth-actions] { gap: 6px; padding-block: 6px; }
 }
 /* Workbench tools share the phone header and keep the original navigation. */
 .rm-tool-toggle, .rm-show-results, .rm-show-tags { display: none; }
