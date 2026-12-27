@@ -116,7 +116,7 @@ export function SchedulePicture({ source }: { source: Source }) {
       <ImageIcon size={17} aria-hidden />{t("排班图", "排班圖", "Image")}
     </Dialog.Trigger>
     <Dialog.Portal>
-      <Dialog.Backdrop className="ef-dialog-backdrop rm-picture-mask" />
+      <Dialog.Backdrop forceRender className="ef-dialog-backdrop rm-picture-mask" />
       <Preview source={source} />
     </Dialog.Portal>
   </Dialog.Root>;

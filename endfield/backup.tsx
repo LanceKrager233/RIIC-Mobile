@@ -7,6 +7,7 @@ import { STORAGE_KEY } from "@riic/endfield-solver/model.mjs";
 import { useWorkspace, downloadJson } from "@ef/state";
 import { useSessionEpoch, useStorageCheck } from "./workspace";
 import { operatorName } from "@ef/i18n/game-data";
+import { withMessages } from "@ef/i18n/features-client";
 import { DialogFrame } from "@ef/components/DialogFrame";
 import { useCopy } from "./labels";
 import { SchedulePicture } from "./report";
@@ -78,10 +79,12 @@ function Review({ pending, dismiss, apply, locked }: {
   </Dialog.Root>;
 }
 
-export function BackupPage() {
+// Backup may open directly after Android recreates a picker. Load report
+// and game labels even if the automatic page has never been visited.
+export const BackupPage = withMessages(function BackupPage() {
   const epoch = useSessionEpoch();
   return <Files key={epoch} />;
-}
+}, "apps/endfield/src/routes/index.tsx");
 
 function Files() {
   const { ready, workspace, busy, result, storageError, update } = useWorkspace();

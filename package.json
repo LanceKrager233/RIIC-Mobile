@@ -4,6 +4,9 @@
   "engines": { "node": ">=22.13" },
   "scripts": {
     "test": "node --check assets/mobile.js && node --check stats/panel.js && node --test tests/*.test.cjs",
+    "check:endfield": "node tools/check-endfield-types.mjs",
+    "test:transfer": "node tests/endfield-transfer.cjs",
+    "test:session": "node tests/endfield-session.cjs",
     "test:endfield": "node tests/endfield.e2e.cjs",
     "icons:sync": "node tools/sync-icons.cjs",
     "stats": "node stats/server.cjs",

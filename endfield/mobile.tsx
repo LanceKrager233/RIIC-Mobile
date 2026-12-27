@@ -12,7 +12,9 @@ import { SklandSyncDetails } from "@ef/components/SklandSyncDetails";
 import { WorkspaceLiveActivity } from "@ef/components/WorkspaceLiveActivity";
 import installSchedule from "./schedule.js";
 import { bindDevice } from "./device";
-import { Drawer, arkUrl } from "./drawer";
+import { Drawer } from "./drawer";
+import { SwitchGame } from "./game-switch";
+import { ArchiveNotice } from "./archive-notice";
 import { useCopy } from "./labels";
 import { RosterChanges } from "./roster-state";
 import { useOnline } from "./access";
@@ -28,7 +30,7 @@ function Connection({ showMark }: { showMark: boolean }) {
   const copy = useCopy();
   const online = useOnline();
   if (online) return showMark ? <small>ENDFIELD</small> : null;
-  return <small role="status"><WifiOff size={13} aria-hidden />{copy("离线", "離線", "Offline")}</small>;
+  return <small role="status"><WifiOff size={14} aria-hidden /><span>{copy("离线", "離線", "Offline")}</span></small>;
 }
 
 export function MobileFrame({ children }: { children: ReactNode }) {
@@ -40,6 +42,8 @@ export function MobileFrame({ children }: { children: ReactNode }) {
   const schedule = useRef<ReturnType<typeof installSchedule> | null>(null);
   const lang = locale === "en" ? 3 : locale === "zh-TW" ? 2 : 1;
   const game = ["", "终末地", "終末地", "Endfield"][lang];
+  const short = lang === 3 ? ["Auto", "Manual", "Skills", "Skland"] :
+    lang === 2 ? ["自動", "手動", "技能", "森空島"] : ["自动", "手动", "技能", "森空岛"];
   const label = pageLabels[path];
   const title = label ? t(label) + " · " + t("Navigation.siteTitle") : t("Navigation.siteTitle");
   useLayoutEffect(() => {
@@ -62,18 +66,18 @@ export function MobileFrame({ children }: { children: ReactNode }) {
       <SidebarInset className="ef-theme isolate" ref={main}>
         <div id="rm-ef-head"><Drawer /><strong>{game}</strong>
           <Connection showMark={lang !== 3} />
-          <a href={arkUrl}><ArrowLeftRight size={16} aria-hidden />{lang === 3 ? "Arknights" : "明日方舟"}</a>
+          <SwitchGame><ArrowLeftRight size={16} aria-hidden />{lang === 3 ? "Arknights" : "明日方舟"}</SwitchGame>
         </div>
         <div data-app-scroll-area="endfield" data-scroll-restoration-id="endfield-page" ref={area}>
-          <div className="ef-page-content" data-app-content>{children}</div>
+          <div className="ef-page-content" data-app-content><ArchiveNotice path={path} />{children}</div>
           {["/settings", "/docs", "/changelog"].includes(path) && <SiteFooter />}
         </div>
         <nav id="rm-ef-nav" aria-label={game}>
-          {tabs.map(tab => {
+          {tabs.map((tab, index) => {
             const Icon = tab[4];
             return <Link key={tab[0]} to={tab[0]} activeOptions={{exact:true, includeSearch:false}}
-              aria-current={path === tab[0] ? "page" : undefined}>
-              <span><Icon size={20} aria-hidden /></span>{tab[lang]}
+              aria-label={tab[lang]} aria-current={path === tab[0] ? "page" : undefined}>
+              <span><Icon size={20} aria-hidden /></span><em data-short={short[index]}>{tab[lang]}</em>
             </Link>;
           })}
         </nav>

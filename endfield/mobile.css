@@ -125,9 +125,19 @@ html[data-ef-mobile] .ef-site-footer { padding:18px 14px; color:var(--rm-muted);
 @media(prefers-reduced-motion:reduce) {
   html[data-ef-mobile] *, html[data-ef-mobile] *::before, html[data-ef-mobile] *::after { animation-duration:1ms !important; animation-iteration-count:1 !important; transition-duration:1ms !important; scroll-behavior:auto !important; }
 }
-.rm-conflict { max-width:620px; height:100%; overflow:auto; margin:auto; align-content:center; }
+.rm-conflict { max-width:620px; height:100%; overflow:auto; margin:auto; align-content:safe center; }
 .rm-conflict h1 { font-weight:700; font-size:18px; }
 .rm-conflict p { color:var(--rm-muted); font-size:14px; }
 .rm-conflict button { min-height:44px; padding:8px 12px; border:1px solid var(--rm-line);
   background:var(--rm-card); color:var(--rm-ink); border-radius:12px; font-weight:600; }
 .rm-conflict button:last-child { background:var(--rm-accent); color:#191b1e; border-color:transparent; }
+
+html[data-ef-mobile] .ef-dialog.rm-switch { width:min(480px,calc(100vw - 20px)); z-index:80; }
+html[data-ef-mobile] .rm-switch-mask { z-index:79; }
+html[data-ef-mobile] .rm-switch footer a {
+  display:flex; flex:1; align-items:center; justify-content:center; gap:6px; text-align:center;
+  padding:9px 12px; min-height:44px; font-weight:600; font-size:14px; border-radius:10px;
+  background:var(--rm-card); border:1px solid var(--rm-line);
+}
+html[data-ef-mobile] .rm-switch footer [data-rm-cancel] { background:var(--rm-accent); color:#191b1e; border-color:transparent; }
+html[data-ef-mobile] .rm-switch .ef-dialog-body p { margin:0; font-size:14px; color:var(--rm-ink); }

@@ -10,8 +10,7 @@ import { useAccount } from "@ef/account";
 import { useWorkspace } from "@ef/state";
 import { useRosterDialog } from "@ef/components/RosterDialog";
 import { useCopy } from "./labels";
-
-export const arkUrl = "https://riic.autos/#riic-mobile-me";
+import { SwitchGame } from "./game-switch";
 
 function AccountMenu({ close, signIn }: {close: () => void; signIn: () => void}) {
   const router = useRouter();
@@ -78,7 +77,7 @@ export function Drawer() {
             {isAdmin && <a href="https://dj.riic.autos/admin/changelog"><BookOpenCheck aria-hidden />{t("Navigation.changelogAdmin")}<ChevronRight aria-hidden /></a>}
           </nav>
           <nav aria-label={copy("切换游戏", "切換遊戲", "Switch game")}>
-            <a href={arkUrl}><ArrowLeftRight aria-hidden />{copy("切至明日方舟", "切至明日方舟", "Switch to Arknights")}<ChevronRight aria-hidden /></a>
+            <SwitchGame onLeave={close}><ArrowLeftRight aria-hidden />{copy("切至明日方舟", "切至明日方舟", "Switch to Arknights")}<ChevronRight aria-hidden /></SwitchGame>
           </nav>
         </div>
         <footer><AccountMenu close={close} signIn={() => { afterClose.current = "account"; close(); }} /></footer>

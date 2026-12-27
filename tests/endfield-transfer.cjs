@@ -30,6 +30,9 @@ function loadModels() {
     },
     stdin: { resolveDir: project, contents: [
       'export * from "./endfield/backup-data.ts";',
+      'export { needsReview, vacatedSlots } from "./endfield/sync-review.ts";',
+      'export { buildSklandSyncReport } from "@ef/skland-sync-report";',
+      'export { checkArchive } from "./endfield/archive-check.ts";',
       'export { skillTiersOf } from "@riic/endfield-data";',
       'export { reconcileSkillNodes, requiredElite, toggleSkillNode } from "@riic/endfield-skland/skill-nodes";',
       'export { catalog, DEFAULT_OPTIONS, manualTemplate, parseWorkspace, prepare } from "@riic/endfield-solver/model.mjs";',
@@ -43,7 +46,7 @@ function loadModels() {
 }
 
 const {
-  assignmentCount, describeChange, maxLength, portable, projectImport, readTransfer,
+  needsReview, vacatedSlots, buildSklandSyncReport, assignmentCount, checkArchive, describeChange, maxLength, portable, projectImport, readTransfer, retained,
   catalog, DEFAULT_OPTIONS, manualTemplate, parseWorkspace, prepare, MAX_ELITE, MFG_LAYOUTS,
   skillTiersOf, reconcileSkillNodes, requiredElite, toggleSkillNode
 } = loadModels();
@@ -51,6 +54,42 @@ const roster = catalog.map(({ name }) => ({ name, elite: MAX_ELITE }));
 assert(roster.length >= 3, 'The paired roster must allow distinct local, shared and incoming operators');
 const read = data => readTransfer(JSON.stringify(data));
 const setup = (operators, options = DEFAULT_OPTIONS) => ({ version: 1, operators, options });
+
+test('v1 backups from before clue priorities preserve every roster, facility and shift field', () => {
+  // The paired Web exports from 5a2d916c, 8b526488 and 358e2cae share this
+  // shape. d5f614b6 added options.cluePriority without changing version 1.
+  const old = {
+    version: 1, rosterSource: 'fixture-only-no-user',
+    operators: ['佩丽卡', '陈千语', '狼卫', '弧光', '余烬', '赛希'].map((name, i) => ({ name, elite: i % 5 })),
+    options: {
+      mfg: '1干员1武器', levels: { center: 5, mfg1: 3, mfg2: 3, grow: 3, guest: 3 },
+      grow: { 晶植: 9, 菌类: 0, 矿物: 0 }, priority: ['线索', '干员经验', '武器经验', '培养'],
+      assist: false, budget: 200000, time: 5000
+    },
+    manual: [
+      { key: '中枢', slots: 3, hour: 15, a: ['', '佩丽卡'], b: ['陈千语'] },
+      { key: '会客室', slots: 3, hour: 7, a: ['狼卫'], b: [] },
+      ...['制造舱1', '制造舱2', '培养舱'].map(key => ({ key, slots: 3, hour: 12, a: [], b: [] }))
+    ]
+  };
+  const current = { ...old, options: { ...old.options, cluePriority: DEFAULT_OPTIONS.cluePriority } };
+  assert.deepEqual(parseWorkspace(JSON.stringify(old)), current);
+  for (const archive of [old, current]) {
+    for (const file of [archive, { raw: JSON.stringify(archive) }]) {
+      const imported = read(file);
+      assert.deepEqual(imported.config, portable(current));
+      assert.deepEqual(projectImport(setup([]), imported, 'restore'), portable(current));
+    }
+  }
+  for (const key of Object.keys(old.options)) {
+    const incomplete = structuredClone(old);
+    delete incomplete.options[key];
+    assert.throws(() => read(incomplete), { message: 'loss' }, key);
+  }
+  for (const cluePriority of [null, [], ['1', '1']]) {
+    assert.throws(() => read({ ...old, options: { ...old.options, cluePriority } }));
+  }
+});
 
 test('add, merge and restore honor their previews and keep the local account and synced roster', () => {
   const [shared, local, extra] = roster;
@@ -124,6 +163,34 @@ test('official roster editor skill choices survive export, import and solver pre
   }
   assert(choices.size > 0);
   t.diagnostic(roster.length + ' operators, ' + choices.size + ' distinct training states');
+});
+
+test('only the order of skill node IDs is insignificant in archive comparisons', () => {
+  const operator = roster.find(op => {
+    const tiers = skillTiersOf(op.name);
+    return reconcileSkillNodes(tiers, tiers.map(s => s.nodeId), op.elite).length > 1;
+  });
+  assert(operator, 'Expected multiple skill slots');
+  const tiers = skillTiersOf(operator.name);
+  const ids = reconcileSkillNodes(tiers, tiers.map(s => s.nodeId), operator.elite);
+  const trained = nodes => ({ ...operator, latestSpaceshipSkillNodes: nodes });
+  const reordered = [...ids].reverse();
+  const before = setup([trained(ids)]);
+  const after = setup([trained(reordered)]);
+  const synced = { ...after, rosterSource: 'local-fixture', sklandRoster: after.operators };
+  assert.deepEqual(prepare(after).ops, prepare(before).ops);
+  assert.equal(checkArchive(JSON.stringify(synced)), undefined);
+  assert.deepEqual(read(synced), read(before));
+  assert.deepEqual(read({ operators: after.operators }), { operators: before.operators });
+  assert.deepEqual(after.operators[0].latestSpaceshipSkillNodes, [...ids].reverse());
+  const duplicate = [ids[0], ids[0], ids[1]];
+  assert(!retained(trained(duplicate), trained([ids[0], ids[1], ids[1]])));
+  assert(!retained(trained(duplicate), trained(ids.slice(0, 2))));
+  assert(checkArchive(JSON.stringify(setup([trained(duplicate)]))));
+  assert.throws(() => read({ operators: [trained(duplicate)] }), { message: 'loss' });
+  for (const key of ['a', 'b', 'operators', 'priority', 'cluePriority']) {
+    assert(!retained({ [key]: ids }, { [key]: reordered }), key);
+  }
 });
 
 // Get capacity limits from the paired model. Invalid combinations cannot be
@@ -205,4 +272,59 @@ test('invalid, incomplete and lossy files cannot be applied', t => {
   }
   assert(invalid.length > 0);
   t.diagnostic(invalid.length + ' rejected files');
+});
+
+test('Skland review preserves local edits while allowing unmodified progress and first sync', () => {
+  const source = "character-one";
+  const current = { ...setup(roster.slice(0, 2)), rosterSource: source, sklandRoster: roster.slice(0, 2) };
+  const next = { ...current, operators: current.operators.map(op => ({...op, elite: 2})) };
+  const shouldReview = (before, after, blocked = null) => {
+    const status = { count: after.operators.length, blocked, partial: false, facilitiesApplied: true, unsupported: [], excluded: [] };
+    const report = buildSklandSyncReport(before, after, status, after.rosterSource);
+    return needsReview(before, after, report);
+  };
+  assert(!shouldReview(setup([]), next));
+  assert(shouldReview(setup(roster.slice(0, 2)), next));
+  const localRemoval = { ...current, operators: current.operators.slice(1) };
+  assert(shouldReview(localRemoval, current));
+  assert(!shouldReview({ ...localRemoval, sklandRoster: localRemoval.operators }, current));
+  const tiers = skillTiersOf(roster[0].name);
+  const first = tiers.find(skill => skill.nodeId.endsWith("_1_1")).nodeId;
+  const second = tiers.find(skill => skill.nodeId.endsWith("_1_2")).nodeId;
+  const withSkills = nodes => {
+    const operators = [{...roster[0], latestSpaceshipSkillNodes: nodes}];
+    return { ...current, operators, sklandRoster: operators };
+  };
+  assert(!shouldReview(withSkills([first]), withSkills([second])), "Rank upgrades retain the earlier node");
+  assert(shouldReview(withSkills([second]), withSkills([first])));
+  assert(shouldReview(withSkills([first]), withSkills([])));
+  assert(!shouldReview({ ...next, sklandRoster: next.operators }, current));
+  assert(shouldReview(current, next), "A lower Elite level requires a review");
+  assert(shouldReview(next, current), "Local Elite changes must be reviewed");
+  assert(shouldReview(current, { ...current, operators: current.operators.slice(0, 1) }));
+  assert(shouldReview({ ...current, manual: manualTemplate(current.options) },
+    { ...current, rosterSource: "character-two" }));
+  assert(!shouldReview(current, current, "partial"), "No confirmation for a rejected snapshot");
+  const lowered = structuredClone(current);
+  lowered.options.levels.grow -= 1;
+  assert(shouldReview(current, lowered));
+  assert(!shouldReview(setup([]), lowered));
+  assert(shouldReview({ ...current, operators: [{...current.operators[0], latestSpaceshipSkillNodes: []}, current.operators[1]] }, current));
+});
+
+test('Skland review counts the exact staffed positions affected by removal, a smaller room and a role switch', () => {
+  const before = { ...setup(roster.slice(0, 4)), manual: manualTemplate(DEFAULT_OPTIONS) };
+  const roomA = before.manual.find(room => room.key === "制造舱1");
+  roomA.a = before.operators.slice(0, 3).map(op => op.name);
+  roomA.b = [before.operators[3].name];
+  assert.equal(vacatedSlots(before, before), 0);
+  assert.equal(vacatedSlots(before, { ...before, manual: undefined }), 4);
+  assert.equal(vacatedSlots(before, { ...before, operators: before.operators.slice(1) }), 1);
+  const reduced = structuredClone(before);
+  reduced.options.levels.mfg1 = 2;
+  const capacity = manualTemplate(reduced.options).find(room => room.key === roomA.key).slots;
+  assert(capacity < 3);
+  assert.equal(vacatedSlots(before, reduced), 3 - capacity);
+  reduced.operators = before.operators.slice(1);
+  assert.equal(vacatedSlots(before, reduced), 4 - capacity);
 });

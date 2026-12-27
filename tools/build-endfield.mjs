@@ -1,31 +1,39 @@
 // Compile the actual Endfield client and its module workers, without the SSR/API tree.
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { mobileCopy } from '../endfield/mobile-copy.mjs';
+import { mobileMessages } from './mobile-messages.mjs';
 import notes from './release-notes.cjs';
-import { endfieldResolution } from './endfield-resolution.mjs';
+import { endfieldResolution, mobileState } from './endfield-resolution.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const project = fileURLToPath(new URL('../', import.meta.url));
+// Vite resolves physical paths. Match its casing even when a Windows caller
+// supplies a differently cased checkout path or a directory junction.
+const project = realpathSync.native(fileURLToPath(new URL('../', import.meta.url)));
 const client = path.join(project, 'endfield');
 const candidates = process.argv[3] ? [path.resolve(process.argv[3])] :
   [path.resolve(project, '../..'), path.resolve(project, '../RIIC-Web')];
 const web = candidates.find(dir => existsSync(path.join(dir, 'apps/endfield/src/solver.worker.ts')));
 if (!web || !process.argv[2]) throw Error('Usage: node tools/build-endfield.mjs <output> [RIIC-Web root with dependencies installed]');
-const app = path.join(web, 'apps/endfield');
+const app = realpathSync.native(path.join(web, 'apps/endfield'));
 const outDir = path.resolve(process.argv[2]);
 if (existsSync(outDir) && readdirSync(outDir).length) throw Error('Use a new, empty Endfield output directory');
 const requireWeb = createRequire(path.join(app, 'package.json'));
 const load = name => import(pathToFileURL(requireWeb.resolve(name)).href);
 const [{ build, normalizePath }, { default: tailwind }, { default: react }] =
   await Promise.all([load('vite'), load('@tailwindcss/vite'), load('@vitejs/plugin-react-swc')]);
+const messages = mobileMessages(path.join(app, 'messages'), mobileCopy);
 const src = normalizePath(path.join(app, 'src'));
 const resolveMobile = endfieldResolution(client, src);
+let scopedStorage = false;
 const releaseNotes = notes.history(readFileSync(path.join(project, 'assets/mobile.js'), 'utf8'));
 const guard = () => ({
   name: 'riic-mobile-client-only',
   enforce: 'pre',
   load(id) {
+    if (id.endsWith('.json')) return messages.load(id);
+    if (normalizePath(id) === src + '/state.tsx') return mobileState(readFileSync(id, 'utf8'));
     if (id === '\0riic-mobile-history') return 'export default ' + JSON.stringify(releaseNotes);
   },
   resolveId(id, importer) {
@@ -34,6 +42,7 @@ const guard = () => ({
       throw Error('Server module in Endfield client: ' + id);
     }
     const target = resolveMobile(id, importer);
+    if (id === 'riic-mobile-workspace-storage' && target?.file) scopedStorage = true;
     if (target?.file) return target.file;
     if (target?.from) return this.resolve(id, target.from, { skipSelf: true });
   },
@@ -57,6 +66,8 @@ await build({
   build: { outDir, emptyOutDir: false, target: 'chrome101', cssTarget: 'chrome101', reportCompressedSize: false,
     chunkSizeWarningLimit: 1800, assetsInlineLimit: 2048, sourcemap: false }
 });
+messages.verify();
+if (!scopedStorage) throw Error('The paired Endfield state did not load the mobile storage adapter');
 const images = path.join(app, 'public/images');
 for (const group of ['game', 'partners']) {
   const dir = path.join(images, group);

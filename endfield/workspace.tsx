@@ -1,8 +1,11 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from "react";
 import { STORAGE_KEY } from "@riic/endfield-solver/model.mjs";
 import { downloadJson, useWorkspace, WorkspaceProvider, WEBSITE_SESSION_CHANGE_EVENT, WEBSITE_SIGN_OUT_EVENT } from "@ef/state";
 import { portable, type Portable } from "./backup-data";
 import { useCopy } from "./labels";
+import { checkArchive } from "./archive-check";
+import { Recovery } from "./recovery";
+import { archiveIsCurrent, planArchive, readArchive, STORAGE_CONFLICT } from "./workspace-storage";
 
 // A failed session refresh is not a change of user. Only invalidate previews,
 // undo snapshots and filters when the shared account has actually changed.
@@ -25,64 +28,64 @@ export function useStorageCheck() {
   return useContext(StorageCheck);
 }
 
-function StorageWatcher({ pause, children }: { pause: (before: Portable) => void; children: ReactNode }) {
-  const { workspace, ready, storageError } = useWorkspace();
-  const baseline = useRef<{ saved: string | null; pending: string } | null>(null);
-  // A file picker may outlive the page's original view of disk. Recheck before
-  // committing or undoing even if the storage event has not been delivered.
-  // Both the last saved copy and a debounced provider write are valid.
-  function verify() {
-    if (!ready || !baseline.current) return false;
-    try {
-      const actual = localStorage.getItem(STORAGE_KEY);
-      if (actual === baseline.current.pending) baseline.current.saved = actual;
-      if (actual === baseline.current.saved) return true;
-    } catch { /* Block destructive changes if the comparison is impossible. */ }
-    pause(portable(workspace));
-    return false;
-  }
+function StorageWatcher({ pause, children }: {
+  pause: (before: Portable | null) => void;
+  children: ReactNode;
+}) {
+  const { workspace, ready } = useWorkspace();
+  // The initial read and the provider's own restore are separate. Don't offer
+  // to export a copy during startup until we know this is the user's draft.
+  const [loaded, setLoaded] = useState(false);
   useLayoutEffect(() => {
-    if (!ready) return;
-    const pending = JSON.stringify(workspace);
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (baseline.current && !storageError && saved !== baseline.current.saved &&
-          saved !== baseline.current.pending && saved !== pending) {
-        pause(portable(workspace));
-        return;
-      }
-      baseline.current = { saved, pending };
-    } catch { baseline.current = null; }
-    const timer = window.setTimeout(() => {
-      if (!baseline.current) return;
-      try {
-        if (localStorage.getItem(STORAGE_KEY) === pending) baseline.current.saved = pending;
-      } catch { /* The provider will surface a storage failure. */ }
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [workspace, ready, storageError, pause]);
-  useLayoutEffect(() => {
-    if (!ready) return;
+    if (ready) planArchive(JSON.stringify(workspace));
+    const conflict = () => pause(loaded ? portable(workspace) : null);
     const changed = (event: StorageEvent) => {
-      if (event.storageArea !== localStorage || (event.key !== null && event.key !== STORAGE_KEY)) return;
-      if (event.newValue !== JSON.stringify(workspace)) pause(portable(workspace));
+      if (event.key === null || event.key === STORAGE_KEY) archiveIsCurrent();
     };
+    window.addEventListener(STORAGE_CONFLICT, conflict);
     window.addEventListener("storage", changed);
-    return () => window.removeEventListener("storage", changed);
-  }, [workspace, ready, pause]);
-  return <StorageCheck.Provider value={verify}>{children}</StorageCheck.Provider>;
+    if (ready && !loaded) {
+      if (archiveIsCurrent()) setLoaded(true);
+      else pause(null);
+    }
+    return () => {
+      window.removeEventListener(STORAGE_CONFLICT, conflict);
+      window.removeEventListener("storage", changed);
+    };
+  }, [workspace, ready, loaded, pause]);
+  return <StorageCheck.Provider value={() => loaded && archiveIsCurrent()}>{children}</StorageCheck.Provider>;
 }
 
 // If another Android window wrote the archive, unmount the stale provider so
 // its pending save and pagehide handler cannot overwrite the other window.
 export function MobileWorkspace({ children }: { children: ReactNode }) {
-  const [previous, pause] = useState<Portable>();
+  const [previous, pause] = useState<Portable | null>();
+  const [initial] = useState(() => {
+    let raw: string | null;
+    try { raw = readArchive(); }
+    catch { return undefined; }
+    return { protectedCopy: checkArchive(raw) };
+  });
   const t = useCopy();
-  if (previous) return <main className="rm-ef-error rm-conflict">
-    <h1>{t("本机配置已在其他窗口更改", "本機設定已在其他視窗變更", "Setup changed in another window")}</h1>
-    <p role="alert">{t("本页已暂停保存。可以先导出本页的配置，再读取最新版本。", "此頁已暫停儲存。可以先匯出本頁設定，再讀取最新版本。", "Saving has stopped here. You can export this copy before loading the latest setup.")}</p>
+  useLayoutEffect(() => {
+    if (initial && previous === undefined) return;
+    document.documentElement.dataset.efMobile = "recovery";
+    document.body.dataset.appHydrated = "true";
+  }, [initial, previous]);
+  if (!initial || previous === null) return <main id="rm-ef-conflict" className="rm-ef-error rm-conflict">
+    <h1>{t("无法确认本机存档", "無法確認本機存檔", "Could not verify local data")}</h1>
+    <p role="alert">{t("存档无法读取或已在其他窗口更改。已暂停加载和保存，请关闭其他窗口，检查存储权限后重试。",
+      "存檔無法讀取或已在其他視窗變更。已暫停載入和儲存，請關閉其他視窗並檢查儲存權限後重試。",
+      "Local data could not be read or changed in another window. Loading and saving are paused. Close other windows and check storage access before retrying.")}</p>
+    <a href="https://riic.autos/#riic-mobile-me">{t("返回明日方舟", "返回明日方舟", "Back to Arknights")}</a>
+    <button type="button" onClick={() => location.reload()}>{t("重新读取", "重新讀取", "Retry")}</button>
+  </main>;
+  if (initial.protectedCopy) return <Recovery archive={initial.protectedCopy} />;
+  if (previous) return <main id="rm-ef-conflict" className="rm-ef-error rm-conflict">
+    <h1>{t("无法确认本机存档", "無法確認本機存檔", "Could not verify local data")}</h1>
+    <p role="alert">{t("存档已变更或无法读取，已暂停保存。可先导出本页草稿，再读取本机最新存档。导出的草稿不含原始存档和同步备份。", "存檔已變更或無法讀取，已暫停儲存。可先匯出此頁草稿，再讀取本機最新存檔。匯出的草稿不含原始存檔和同步備份。", "Local data changed or could not be read. Saving is paused. You can export this page’s draft before reloading. It excludes the original archive and synced backup.")}</p>
     <button type="button" onClick={() => downloadJson("endfield-workspace.json", previous)}>
-      {t("导出本页配置", "匯出本頁設定", "Export this copy")}</button>
+      {t("导出本页草稿", "匯出此頁草稿", "Export page draft")}</button>
     <button type="button" onClick={() => location.reload()}>
       {t("重新读取本机配置", "重新讀取本機設定", "Load latest setup")}</button>
   </main>;

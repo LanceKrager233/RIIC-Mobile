@@ -48,7 +48,7 @@ export function RosterChanges({ children }: { children: ReactNode }) {
     {children}
     {change && <Dialog.Root open onOpenChange={visible => { if (!visible) close(); }}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="ef-dialog-backdrop" />
+        <Dialog.Backdrop forceRender className="ef-dialog-backdrop rm-roster-mask" />
         <DialogFrame className="rm-review rm-roster-review" initialFocus={cancel} closeLabel={t("关闭", "關閉", "Close")}
           title={change.restore ? t("恢复同步名单", "還原同步名單", "Restore synced roster") :
             t("移除已排班干员", "移除已排班幹員", "Remove assigned operator")}

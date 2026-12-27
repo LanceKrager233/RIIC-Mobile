@@ -1,0 +1,20 @@
+.rm-archive {
+  margin:10px auto 0; width:calc(100% - 28px); max-width:880px; display:flex; align-items:center; gap:10px;
+  border:1px solid var(--rm-line); border-radius:12px; background:var(--rm-card); color:var(--rm-ink);
+  font-size:13px; line-height:1.55; padding:4px 2px 4px 12px; overflow-wrap:anywhere;
+}
+.rm-archive > svg { flex:none; color:var(--rm-muted); }
+.rm-archive span { flex:1; }
+.rm-archive button { height:44px; width:44px; flex:none; border-radius:9px; display:grid; place-items:center; }
+.rm-archive-warning { padding:10px 12px; color:var(--rm-alert); }
+.rm-archive-warning a { text-decoration:underline; }
+.rm-setup-help { display:grid; margin-top:8px; gap:7px; }
+.rm-setup-help strong { color:var(--rm-alert); font-weight:600; }
+.rm-setup-help a {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  min-height:44px; padding:8px 12px; border-radius:10px; border:1px solid var(--rm-line);
+  background:var(--rm-paper); color:var(--rm-ink); font-weight:600;
+}
+.rm-setup-help a :first-child { flex:none; }
+.rm-setup-help a :last-child { flex:none; margin-inline-start:auto; }
+.rm-archive button:active, .rm-setup-help a:active { background:var(--rm-active); }

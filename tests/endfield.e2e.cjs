@@ -14,10 +14,11 @@ const { parseArgs } = require("node:util");
 const ORIGIN = "https://dj.riic.autos";
 const WORKSPACE = "riic:endfield:workspace:v1", RESULT = "riic:endfield:result:v1";
 const REQUIRED = [
-  "empty-roster", "roster", "auto-worker", "invalid-worker-input", "auto-image", "manual-worker", "manual-image",
+  "empty-roster", "roster", "auto-worker", "invalid-worker-input", "auto-image", "direct-image", "failed-save-preserves-result", "manual-worker", "manual-image",
   "persistence", "simulation-worker", "skills", "navigation", "locales",
   "offline-access", "roster-vacancy", "transfer-export", "transfer-rejection", "transfer-restore",
-  "mobile-history", "offline-isolation"
+  "mobile-history", "offline-switch", "stale-cache", "archive-recovery", "archive-conflict",
+  "offline-isolation"
 ];
 const sha256 = data => createHash("sha256").update(data).digest("hex");
 
@@ -275,6 +276,58 @@ async function exercise(browser, files, run) {
     return { rejection: message.error, cache_preserved: true };
   });
   await run("auto-image", () => exercisePicture("自动排班", [auto.center, ...auto.rooms]));
+  await run("direct-image", async () => {
+    const languages = ["zh-CN", "zh-TW", "en"];
+    const before = await stored(WORKSPACE), saved = await stored(RESULT);
+    for (const lang of languages) {
+      // After a picker or process restart the report locales must also load
+      // when no other page has been visited in this document.
+      await open("/backup?ui_locale=" + lang);
+      await page.locator(".rm-picture-trigger").click();
+      await page.locator(".rm-picture img").waitFor();
+      const sheet = await page.locator(".rm-picture textarea").inputValue();
+      assert(sheet.length > 80 && sheet.includes("00:00") && sheet.includes("24:00"));
+      assert.doesNotMatch(sheet, /(?:Results|EndfieldGameData|Game)\./);
+      assert.equal(await page.locator("html").getAttribute("lang"), lang);
+      assert.deepEqual(await stored(WORKSPACE), before);
+      assert.deepEqual(await stored(RESULT), saved);
+      await back();
+      await page.locator(".rm-picture").waitFor({ state: "hidden" });
+    }
+    await open("/?ui_locale=zh-CN");
+    return { languages, verified_result_preserved: true };
+  });
+  const review = page.locator(".rm-review");
+  const importButton = page.locator("[data-rm-import]");
+  const choose = value => page.locator('.rm-transfer input[type="file"]').setInputFiles({
+    name: "transfer.json", mimeType: "application/json",
+    buffer: Buffer.isBuffer(value) ? value : Buffer.from(JSON.stringify(value))
+  });
+  await run("failed-save-preserves-result", async () => {
+    await open("/backup");
+    const before = await stored(WORKSPACE), saved = await stored(RESULT);
+    assert.deepEqual(saved.result, auto);
+    await choose({ ...before, operators: before.operators.slice(0, 2) });
+    await page.locator('input[value="restore"]').check();
+    // Deny only the workspace write. An unguarded cache invalidation would
+    // succeed here and destroy the valid result from the old configuration.
+    await page.evaluate(key => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (name, value) {
+        if (this === localStorage && name === key) throw new DOMException("Full", "QuotaExceededError");
+        write.call(this, name, value);
+      };
+    }, WORKSPACE);
+    await importButton.click();
+    await page.locator(".rm-import-result strong").filter({ hasText: "仅在当前页面生效" }).waitFor();
+    assert.deepEqual(await stored(WORKSPACE), before);
+    assert.deepEqual(await stored(RESULT), saved);
+    await open("/");
+    await button("详细报告").waitFor();
+    assert.deepEqual(await stored(WORKSPACE), before);
+    assert.deepEqual(await stored(RESULT), saved);
+    return { before: before.operators.length, attempted: 2, previous_result_recovered: true };
+  });
   await run("manual-worker", async () => {
     await go("/manual");
     await button("使用当前双班结果").click();
@@ -368,12 +421,6 @@ async function exercise(browser, files, run) {
     return { languages: ["en", "zh-TW", "zh-CN"] };
   });
   const verifyDraft = async () => assert.deepEqual(await stored(WORKSPACE), draft);
-  const review = page.locator(".rm-review");
-  const importButton = page.locator("[data-rm-import]");
-  const choose = value => page.locator('.rm-transfer input[type="file"]').setInputFiles({
-    name: "transfer.json", mimeType: "application/json",
-    buffer: Buffer.isBuffer(value) ? value : Buffer.from(JSON.stringify(value))
-  });
   async function download(row, expected) {
     const [file] = await Promise.all([
       page.waitForEvent("download"), page.locator(".rm-transfer-list button").nth(row).click()
@@ -384,6 +431,7 @@ async function exercise(browser, files, run) {
     return JSON.parse(data.toString("utf8"));
   }
   await run("offline-access", async () => {
+    const shell = await page.locator("#rm-ef-head").elementHandle();
     await go("/skland");
     await page.locator(".rm-access-offline").waitFor();
     assert.equal(await page.locator('input[type="password"]').count(), 0);
@@ -392,7 +440,13 @@ async function exercise(browser, files, run) {
     await back();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     await verifyDraft();
-    return { offline: true, editor_opened: true };
+    await go("/manual");
+    await page.locator("[data-manual-slot]").first().waitFor();
+    assert(await shell.evaluate(node => node === document.querySelector("#rm-ef-head")),
+      "Changing tabs must not reset account and storage providers");
+    await shell.dispose();
+    await verifyDraft();
+    return { offline: true, editor_opened: true, same_shell: true };
   });
   await run("roster-vacancy", async () => {
     const name = draft.manual.flatMap(room => [...room.a, ...room.b]).find(Boolean);
@@ -486,6 +540,119 @@ async function exercise(browser, files, run) {
     await verifyDraft();
     return { manual_opens: 3, returned_to: new URL(page.url()).pathname };
   });
+  await run("offline-switch", async () => {
+    const url = page.url();
+    await page.locator("#rm-ef-head a").click();
+    await page.locator(".rm-switch [data-rm-cancel]").waitFor();
+    await back();
+    await page.locator(".rm-switch").waitFor({ state: "hidden" });
+    assert.equal(page.url(), url);
+    await page.locator("[data-endfield-mobile-navigation]").click();
+    await page.locator('.rm-drawer a[href^="https://riic.autos/"]').click();
+    await page.locator(".rm-switch [data-rm-cancel]").waitFor();
+    await back();
+    await page.locator(".rm-switch").waitFor({ state: "hidden" });
+    assert(await page.locator(".rm-drawer").isVisible());
+    await back();
+    await page.locator(".rm-drawer").waitFor({ state: "hidden" });
+    assert.equal(page.url(), url);
+    await verifyDraft();
+    return { entry_points: 2, unchanged_route: new URL(url).pathname };
+  });
+  const oldResult = { version: 1, key: "old", result: { revision: "expired" } };
+  await run("stale-cache", async () => {
+    await page.evaluate(([key, data]) => localStorage.setItem(key, JSON.stringify(data)), [RESULT, oldResult]);
+    await open("/");
+    const notice = page.locator(".rm-archive").filter({ hasText: "排班结果已失效" });
+    await notice.waitFor();
+    assert.equal(await stored(RESULT), null);
+    await verifyDraft();
+    await go("/skills");
+    await go("/");
+    await notice.locator("button").click();
+    await notice.waitFor({ state: "hidden" });
+    await verifyDraft();
+    return { removed: "stale cache only", draft_preserved: true };
+  });
+  await run("archive-recovery", async () => {
+    const original = JSON.stringify({ ...draft, extra: "unsupported field" });
+    await page.addInitScript(([key, data]) => {
+      if (location.pathname !== "/settings" || sessionStorage.getItem("fixture:recovery")) return;
+      localStorage.setItem(key, data);
+      sessionStorage.setItem("fixture:recovery", "1");
+    }, [WORKSPACE, original]);
+    const raw = () => page.evaluate(key => localStorage.getItem(key), WORKSPACE);
+    await page.goto(ORIGIN + "/settings");
+    const screen = page.locator('body[data-app-hydrated="true"] #rm-ef-recovery');
+    await screen.waitFor();
+    assert.equal(await nav.count(), 0);
+    assert.equal(await raw(), original);
+    const [file] = await Promise.all([page.waitForEvent("download"), screen.locator(".rm-original").click()]);
+    const bytes = fs.readFileSync(await file.path());
+    assert.equal(file.suggestedFilename(), "endfield-storage-backup.json");
+    assert.deepEqual(JSON.parse(bytes), { raw: original });
+    await file.delete();
+    await screen.locator('a[href="/backup"]').click();
+    const upload = buffer => screen.locator('input[type="file"]').setInputFiles({
+      name: "original.json", mimeType: "application/json", buffer
+    });
+    for (const wrong of [{ raw: "mismatch" }, { raw: original, extra: true }]) {
+      await upload(Buffer.from(JSON.stringify(wrong)));
+      await screen.locator("[role=alert]").waitFor();
+      assert.equal(await screen.locator(".rm-restore").count(), 0);
+      assert.equal(await raw(), original);
+    }
+    await upload(bytes);
+    const restore = screen.locator(".rm-restore");
+    await restore.waitFor();
+    assert(await restore.isDisabled());
+    await screen.locator('input[type="checkbox"]').check();
+    assert.equal(await raw(), original);
+    await page.goBack();
+    await screen.locator('a[href="/backup"]').click();
+    assert.equal(await restore.count(), 0, "Returning to recovery requires a new check");
+    await upload(bytes);
+    await restore.waitFor();
+    assert(await restore.isDisabled());
+    await screen.locator('input[type="checkbox"]').check();
+    await restore.click();
+    await nav.waitFor();
+    await verifyDraft();
+    await open("/manual");
+    await page.locator("[data-manual-slot]").first().waitFor();
+    await verifyDraft();
+    return { raw_exported: true, mismatches_rejected: 2, consent_reset: true, verified_after_restart: true };
+  });
+  await run("archive-conflict", async () => {
+    const newer = JSON.stringify({ ...draft, extra: "updated externally" });
+    // Force transient denial and changes during the provider's second read,
+    // before storage listeners would normally see an external change.
+    await page.addInitScript(([key, result, initial, saved, other]) => {
+      const mode = new URL(location.href).searchParams.get("storage-test");
+      if (!mode) return;
+      localStorage.setItem(key, mode === "denied" ? other : initial);
+      localStorage.setItem(result, saved);
+      const get = Storage.prototype.getItem;
+      let reads = 0;
+      Storage.prototype.getItem = function (name) {
+        if (this === localStorage && name === key) {
+          reads++;
+          if (mode === "denied" && reads === 1) throw new DOMException("Read denied", "SecurityError");
+          if (reads === Number(mode)) localStorage.setItem(key, other);
+        }
+        return get.call(this, name);
+      };
+    }, [WORKSPACE, RESULT, JSON.stringify(draft), JSON.stringify(oldResult), newer]);
+    for (const mode of ["denied", "2", "3"]) {
+      await page.goto(ORIGIN + "/settings?storage-test=" + mode);
+      await page.locator('body[data-app-hydrated="true"] #rm-ef-conflict').waitFor();
+      assert.equal(await nav.count(), 0);
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
+      assert.equal(await page.evaluate(key => localStorage.getItem(key), WORKSPACE), newer);
+      assert.deepEqual(await stored(RESULT), oldResult);
+    }
+    return { denied_and_concurrent_reads: 3, original_and_cache_preserved: true };
+  });
   await run("offline-isolation", async () => {
     assert.equal(await page.evaluate(() => navigator.onLine), false);
     assert.deepEqual(errors, []);
@@ -559,4 +726,5 @@ async function main() {
   process.stdout.write(json);
 }
 
-main().catch(error => { console.error(error.message); process.exitCode = 1; });
+module.exports = { candidate, bundledPath, legacyJs, ORIGIN, WORKSPACE, RESULT, MIME, CSP };
+if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });

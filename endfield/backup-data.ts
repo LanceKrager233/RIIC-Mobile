@@ -25,14 +25,23 @@ function parse(text: string) {
 
 // Do not silently normalize a newer or partially understood backup. Only accept
 // the projection that can be represented by the paired upstream data model.
-function retained(value: unknown, projected: unknown): boolean {
+export function retained(value: unknown, projected: unknown): boolean {
   if (value === projected) return true;
   if (Array.isArray(value)) {
     return Array.isArray(projected) && value.length === projected.length &&
       value.every((entry, i) => retained(entry, projected[i]));
   }
-  return record(value) && record(projected) && Object.entries(value).every(([key, entry]) =>
-    Object.hasOwn(projected, key) && retained(entry, projected[key]));
+  return record(value) && record(projected) && Object.entries(value).every(([key, entry]) => {
+    if (!Object.hasOwn(projected, key)) return false;
+    const next = projected[key];
+    // skillsAtNodes uses membership, while parseRoster sorts each operator's
+    // nodes. Compare sorted copies so a duplicate or a dropped ID still fails.
+    if (key === "latestSpaceshipSkillNodes" && Array.isArray(entry) && Array.isArray(next)) {
+      return entry.length === next.length && entry.every(id => typeof id === "string") &&
+        next.every(id => typeof id === "string") && retained([...entry].sort(), [...next].sort());
+    }
+    return retained(entry, next);
+  });
 }
 export function readTransfer(text: string): Transfer {
   if (!text || text.length > maxLength) return problem("size");
@@ -48,9 +57,11 @@ export function readTransfer(text: string): Transfer {
   try {
     if ("version" in input) {
       const config = parseWorkspace(JSON.stringify(input));
-      // The upstream reader can supply defaults for missing fields. A local
-      // restore must not invent a production setup or silently empty work slots.
-      if (!retained(input, config) || !retained(config.options, input.options) ||
+      // Early v1 exports predate clue priorities. Use the same default as a
+      // local upgrade, but do not let the solver fill any other missing option.
+      const options = input.version === 1 && record(input.options) && !Object.hasOwn(input.options, "cluePriority")
+        ? { ...input.options, cluePriority: config.options.cluePriority } : input.options;
+      if (!retained(input, config) || !retained(config.options, options) ||
           !retained(config.manual, input.manual)) return problem("loss");
       transfer = { operators: config.operators, config: portable(config) };
     } else {

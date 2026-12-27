@@ -54,3 +54,5 @@ html[data-ef-mobile] .rm-review { max-width:460px; font-size:14px; }
 .rm-transfer-image { display:flex; gap:12px; align-items:center; margin-top:12px; }
 .rm-transfer-image p { margin:0; }
 .rm-transfer-image .rm-picture-trigger { flex:none; }
+html[data-ef-mobile] .ef-dialog-backdrop.rm-roster-mask { z-index:56; }
+html[data-ef-mobile] .ef-dialog.rm-roster-review { z-index:57; }

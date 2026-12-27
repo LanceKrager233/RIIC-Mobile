@@ -21,7 +21,7 @@ import { parseLocale } from "@riic/contracts/locale";
 import { MobileFrame } from "./mobile";
 import { MobileUpdates } from "./updates";
 import { BackupPage } from "./backup";
-import { AccountAccess } from "./access";
+import { AccountAccess, SklandGuard } from "./access";
 import "@ef/styles.css";
 import "overlayscrollbars/overlayscrollbars.css";
 import "@fontsource/barlow-condensed/latin-500.css";
@@ -31,11 +31,14 @@ import "./drawer.css";
 import "./schedule.css";
 import "./roster.css";
 import "./account.css";
+import "./large-text.css";
 
 // Keep the same origin and workspace as the website. Only the client, dictionaries,
 // artwork and matching solver workers are packaged. Account and Skland requests use HTTPS.
+let clientLocale = parseLocale(new URLSearchParams(location.search).get("ui_locale")) || parseLocale(navigator.language);
 async function start() {
   const locale = parseLocale(new URLSearchParams(location.search).get("ui_locale")) || readEndfieldLocale(document.cookie);
+  clientLocale = locale;
   // Match the initial website session before mounting the account listeners. Treat
   // network failures as unavailable, never as a confirmed account sign-out.
   const [messages, session] = await Promise.all([
@@ -52,7 +55,7 @@ async function start() {
   const root = mobileRoot(() =>
     <EndfieldLanguageProvider initialLocale={locale} initialMessages={messages}>
       <MobileWorkspace><AccountProvider initialSession={session}>
-        <MobileFrame><SkillReader /><AccountAccess><Outlet /></AccountAccess></MobileFrame>
+        <SklandGuard><MobileFrame><SkillReader /><Outlet /></MobileFrame></SklandGuard>
       </AccountProvider></MobileWorkspace>
     </EndfieldLanguageProvider>);
   const router = mobileRouter(root);
@@ -100,7 +103,13 @@ function mobileRouter(root: ReturnType<typeof mobileRoot>) {
   const updates = createRoute({ getParentRoute: () => root, path: "/mobile", component: MobileUpdates });
   const backup = createRoute({ getParentRoute: () => root, path: "/backup", component: BackupPage });
   const routeTree = root.addChildren([skills, updates, backup, ...Object.entries(pages).map(([path, page]) => {
-    const options = { id: path, path, getParentRoute: () => root, component: page.options.component };
+    const Page = page.options.component;
+    if (!Page && !page.options.beforeLoad) throw new Error("Missing Endfield page " + path);
+    // Keep account and sync guards with the matched page. During a transition
+    // the location can already be new while the old outlet is still mounted.
+    // Removing its provider early would reset the entire root to bootstrap data.
+    const component = path === "/skland" && Page ? () => <AccountAccess><Page /></AccountAccess> : Page;
+    const options = { id: path, path, getParentRoute: () => root, component };
     return page.update(options);
   })]);
   return createRouter({ routeTree, defaultPreload: false, scrollRestoration: true,
@@ -108,9 +117,12 @@ function mobileRouter(root: ReturnType<typeof mobileRoot>) {
 }
 
 function Problem() {
-  return <section className="rm-ef-error" role="alert"><h1>终末地页面未能打开</h1>
-    <p>已保存的名单和排班仍在本地。</p><a href="/">返回自动排班</a>
-    <a href="https://riic.autos/#riic-mobile-me">返回明日方舟</a></section>;
+  const text = clientLocale === "en" ? ["Endfield could not open", "Check your last saved setup before editing.", "Open auto schedule", "Open Arknights"] :
+    clientLocale === "zh-TW" ? ["終末地頁面無法開啟", "重新開啟後，請先確認本機名單與排班。", "返回自動排班", "返回明日方舟"] :
+      ["终末地页面未能打开", "重新打开后，请先检查本机名单和排班。", "返回自动排班", "返回明日方舟"];
+  return <section className="rm-ef-error" role="alert"><h1>{text[0]}</h1>
+    <p>{text[1]}</p><a href="/">{text[2]}</a>
+    <a href="https://riic.autos/#riic-mobile-me">{text[3]}</a></section>;
 }
 try {
   const dark = localStorage.getItem("riic-color-mode") === "dark";

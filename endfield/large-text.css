@@ -1,0 +1,76 @@
+#rm-ef-nav em { font-style:normal; }
+/* Android WebView scales the text independently of the CSS viewport. Keep
+   the full system text zoom and trade horizontal density for another row. */
+html[data-ef-text] #rm-ef-head { min-height:var(--rm-head); height:auto; gap:6px; }
+html[data-ef-text] #rm-ef-head :is(strong,a) { white-space:nowrap; line-height:1.25; }
+html[data-ef-text] #rm-ef-head small:not([role]) { display:none; }
+html[data-ef-text] #rm-ef-nav a { min-width:0; line-height:1.25; padding-block:3px; }
+html[data-ef-text] #rm-ef-nav em { font-size:0; }
+html[data-ef-text] #rm-ef-nav em::before { content:attr(data-short); font-size:12px; }
+html[data-ef-text] .ef-schedule-page .ef-facility-tile > header,
+html[data-ef-text] .ef-schedule-page .ef-facility-shift-label { flex-wrap:wrap; }
+html[data-ef-text] .ef-schedule-page .ef-facility-shift-label > div { flex-wrap:wrap; }
+html[data-ef-text] .ef-schedule-page .ef-manual-hour .ef-field-control { width:142px; }
+html[data-ef-text=extra] .ef-schedule-page .ef-manual-hour .ef-field-control { width:160px; }
+html[data-ef-text] .ef-schedule-page .ef-manual-hour [role=combobox] { text-align:center; padding-inline:2px; }
+html[data-ef-text] .ef-schedule-page .ef-roster-preview { height:auto; }
+html[data-ef-text] .ef-schedule-page .ef-roster-preview > * { gap:8px; }
+html[data-ef-text] .ef-schedule-page .ef-action { height:auto; line-height:1.35; }
+html[data-ef-text] .ef-schedule-page .ef-result-toolbar > button { max-width:none; }
+html[data-ef-text] .rm-filter-bar { align-items:stretch; }
+html[data-ef-text] .rm-filter-bar .ef-roster-top-actions { flex-basis:100%; }
+html[data-ef-text] .ef-manual-picker-grid { grid-template-columns:repeat(auto-fill,minmax(115px,1fr)); }
+html[data-ef-text] .ef-roster-grid--compact { grid-template-columns:repeat(auto-fit,minmax(min(100%,226px),1fr)); }
+html[data-ef-text] :is(.ef-dialog-title,.ef-roster-count,.ef-facility-bonus,.ef-action-label) {
+  white-space:normal; overflow-wrap:anywhere; line-height:1.4;
+}
+html[data-ef-text] [data-search-control] input { height:auto; min-height:46px; line-height:1.4; }
+html[data-ef-text] :is(.ef-roster-dialog,.rm-review) .ef-dialog-footer { flex-wrap:wrap; }
+html[data-ef-text] .ef-dialog-header .rm-ef-section-menu { flex-shrink:1; }
+html[data-ef-text] .ef-dialog-header .ef-dialog-close { flex:none; }
+html[data-ef-text] .ef-dialog-header .ef-dialog-title { flex-shrink:1; min-width:0; }
+@media (max-width:560px) {
+  html[data-ef-text] #rm-ef-head small[role] span {
+    position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; white-space:nowrap;
+  }
+  html[data-ef-text] .ef-schedule-result-has-status > .ef-result-toolbar {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:none; align-items:stretch;
+  }
+  html[data-ef-text] .ef-schedule-result-has-status .ef-result-heading { grid-area:auto; grid-column:1/-1; }
+  html[data-ef-text] .ef-schedule-result-has-status .ef-result-toolbar > button { grid-area:auto; }
+  html[data-ef-text] .ef-schedule-page .rm-ef-jump { max-width:none; min-width:0; padding-inline:6px; }
+  html[data-ef-text] .ef-schedule-page .rm-ef-jump span { white-space:normal; overflow-wrap:anywhere; }
+  html[data-ef-text] .ef-manual-page > [data-slot=tabs] { flex-wrap:wrap; }
+  html[data-ef-text] .ef-manual-page > [data-slot=tabs] [role=tablist] { flex-basis:100%; }
+  html[data-ef-text] .ef-manual-page > [data-slot=tabs] .rm-ef-jump { width:100%; }
+  html[data-ef-text] .ef-schedule-page .ef-manual-hour input { scroll-margin-top:144px; }
+  html[data-ef-text] .ef-schedule-page .ef-manual-hour { flex-basis:100%; }
+  html[data-ef-text] .ef-manual-hour > .ef-field {
+    display:flex; align-items:center; flex-flow:row wrap; justify-content:space-between; gap:4px; margin-top:4px;
+  }
+  html[data-ef-text] .ef-manual-hour .ef-field > label {
+    position:static; width:auto; height:auto; clip-path:none; white-space:normal;
+    font-size:12px; color:var(--rm-muted); line-height:1.35;
+  }
+  html[data-ef-text] .ef-manual-hour .ef-field-control { margin-left:auto; }
+  html[data-ef-text] .ef-manual-page .ef-facility-tile > header { display:flex; }
+  html[data-ef-text] .ef-schedule-page .ef-facility-shifts { grid-template-columns:minmax(0,1fr); }
+  html[data-ef-text] .ef-schedule-page .ef-facility-crew { flex-wrap:wrap; }
+}
+@media (max-width:370px) {
+  html[data-ef-text=extra]:lang(en) #rm-ef-nav em::before { font-size:10px; }
+  html[data-ef-text=extra] #rm-ef-head { gap:4px; padding-right:6px; }
+  html[data-ef-text=extra] #rm-ef-head strong { letter-spacing:0; }
+  html[data-ef-text=extra]:lang(en) #rm-ef-head strong { font-size:14px; }
+  html[data-ef-text=extra]:lang(en) #rm-ef-head a { font-size:11px; }
+  html[data-ef-text=extra] .ef-schedule-page .ef-title .ef-action-label { font-size:12px; }
+}
+@media (max-height:490px) {
+  html[data-ef-text] :is(.ef-manual-page > [data-slot=tabs],.ef-schedule-result-has-status > .ef-result-toolbar) {
+    position:static;
+  }
+  html[data-ef-text] .ef-schedule-page .ef-manual-hour input { scroll-margin-top:8px; }
+}
+@media (max-height:490px) and (max-width:490px) {
+  html[data-ef-text] #rm-ef-nav a { display:grid; }
+}
