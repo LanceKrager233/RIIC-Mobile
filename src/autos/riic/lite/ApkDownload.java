@@ -81,7 +81,7 @@ final class ApkDownload {
         private UpdateSource lastSource;
         private int lastPercent = -2, outcome;
         private Path verified;
-        private boolean picking;
+        private boolean picking, saveFailed;
 
         Job(UpdateClient.Check offer) {
             this.offer = offer;
@@ -147,6 +147,16 @@ final class ApkDownload {
             if (job != this || !foreground || app.isFinishing() || picking) return;
             if (outcome != 0) {
                 showResult();
+            } else if (verified != null && saveFailed) {
+                if (dialog != null && dialog.isShowing()) return;
+                dialog = app.newPrompt().setTitle(R.string.update_save_error)
+                        .setMessage(R.string.folder_retry_hint)
+                        .setPositiveButton(R.string.choose_again, (d, w) -> {
+                            saveFailed = false;
+                            present();
+                        })
+                        .setNegativeButton(android.R.string.cancel, (d, w) -> cancel())
+                        .setOnCancelListener(d -> cancel()).show();
             } else if (verified != null) {
                 dismiss();
                 try {
@@ -156,9 +166,8 @@ final class ApkDownload {
                             .putExtra(Intent.EXTRA_TITLE, name), SAVE_APK);
                 } catch (ActivityNotFoundException | SecurityException failure) {
                     picking = false;
-                    discard(verified);
-                    verified = null;
-                    finish(R.string.picker_error);
+                    saveFailed = true;
+                    present();
                 }
             }
         }
@@ -179,15 +188,14 @@ final class ApkDownload {
                     else ApkFiles.write(app.getContentResolver(), destination, file);
                     finish(destination == null ? R.string.update_saved : R.string.update_saved_as);
                 } catch (IOException | RuntimeException error) {
-                    if (destination != null) finish(R.string.update_save_error);
-                    else {
-                        chooseLocation = true;
-                        app.runOnUiThread(() -> {
-                            if (job != this) { discard(file); return; }
-                            verified = file;
-                            present();
-                        });
-                    }
+                    chooseLocation = true;
+                    app.runOnUiThread(() -> {
+                        if (job != this) { discard(file); return; }
+                        dismiss();
+                        verified = file;
+                        saveFailed = destination != null;
+                        present();
+                    });
                 } finally {
                     if (!chooseLocation) discard(file);
                 }

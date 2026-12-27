@@ -76,4 +76,16 @@
     <string name="offline_icons_later">暂不启用</string>
     <string name="offline_icons_details">开启后，优先用应用自带的 %1$d 张头像和图标，更省流量。缺少或更新过的图片仍需联网下载。\n\n以后可以在「我的」里更改。</string>
     <string name="offline_icons_disable_details">停用后，手机上没缓存的头像和图标需要联网下载，可能会多用一些流量。</string>
+    <string name="folder_retry_hint">文件可能未写完。原文件已保留，请检查剩余空间并重新选择保存位置。</string>
+    <string name="choose_again">重新选择位置</string>
+    <string name="update_busy">已有更新任务，请稍后再试</string>
+    <string name="update_found">发现新版本</string>
+    <string name="cache_title">缓存管理</string>
+    <string name="cache_clear">清理资源缓存</string>
+    <string name="cache_detail">网页资源缓存（估算） %1$s\n\n清理图片、脚本等网页资源和图标预加载记录。保留登录、排班、Box、设置和内置图标。下次打开可能需要重新下载资源。</string>
+    <string name="cache_unknown">无法读取</string>
+    <string name="cache_cleared">已请求清理网页资源缓存</string>
+    <string name="render_restart">页面进程已退出，正在重新连接。请检查未保存的操作。</string>
+    <string name="render_failed">页面进程已退出，请重新连接并检查未保存的操作。</string>
+    <string name="retry_read">正在重新连接…</string>
 </resources>

@@ -93,6 +93,18 @@ public final class UpdateClientTest {
         if (direct.source != UpdateSource.GITHUB || !direct.release.needsApk) throw new AssertionError();
         done(cache);
 
+        expect(BACKUP, 200, raw);
+        UpdateClient.Check same = client.check(store, 23, UpdateSource.SITE);
+        if (same.source != UpdateSource.SITE || same.release != null || !VERSION.equals(same.latest))
+            throw new AssertionError("Site-first version display");
+        done(cache);
+        expect(BACKUP, 200, DATA);
+        expect(PRIMARY, 200, raw);
+        UpdateClient.Check fallback = client.check(store, 22, UpdateSource.SITE);
+        if (fallback.source != UpdateSource.GITHUB || !fallback.release.needsApk)
+            throw new AssertionError("Site-first invalid signature fallback");
+        done(cache);
+
         for (int failure : new int[] {-1, 404, 403, 503, 302, 200}) {
             expect(PRIMARY, failure, DATA);
             expect(BACKUP, 200, raw);

@@ -84,8 +84,38 @@ final class MobileUpdates {
         }
     }
 
+    void pageUnavailable() {
+        // A main-document failure says nothing about cached JS. Re-arm on next load.
+        if (validatingCache) {
+            main.removeCallbacks(deadline);
+            cacheTimerStarted = false;
+            validatingCache = false;
+        }
+    }
+
+    void pageStarting() {
+        if (active != null && !cacheTimerStarted && trial == null) validatingCache = true;
+    }
+
+    String preferredSource() {
+        String name = prefs.getString("preferredSource", "auto");
+        return "site".equals(name) || "github".equals(name) ? name : "auto";
+    }
+
     void check(boolean requested) {
-        if (closed || testing() || hasPrompt() || offer != null) return;
+        check(requested, null);
+    }
+
+    void check(boolean requested, UpdateSource preferred) {
+        if (closed) return;
+        if (requested) {
+            prefs.edit().putString("preferredSource", preferred == UpdateSource.SITE ? "site" :
+                    preferred == UpdateSource.GITHUB ? "github" : "auto").apply();
+        }
+        if (testing() || hasPrompt() || offer != null || (requested && checking)) {
+            if (requested) app.reportCheck(null, R.string.update_busy);
+            return;
+        }
         if (requested) {
             manual = true;
             toast(R.string.update_checking);
@@ -94,14 +124,15 @@ final class MobileUpdates {
         long until = prefs.getLong("nextCheck", 0) - System.currentTimeMillis();
         if (!requested && until > 0 && until <= INTERVAL) return;
         if (store == null) {
-            if (manual) toast(R.string.update_invalid);
+            if (manual) app.reportCheck(null, R.string.update_invalid);
             manual = false;
             return;
         }
         checking = true;
+        UpdateSource first = "site".equals(preferredSource()) ? UpdateSource.SITE : UpdateSource.GITHUB;
         int current = Math.max(active == null ? installed : active.versionCode, prefs.getInt("failedCache", 0));
         io.execute(() -> {
-            UpdateClient.Check result = client.check(store, current);
+            UpdateClient.Check result = client.check(store, current, first);
             switch (result.status) {
                 case VERIFIED: finishCheck(result, R.string.update_current); break;
                 case MISSING: finishCheck(result, R.string.update_missing); break;
@@ -121,13 +152,14 @@ final class MobileUpdates {
             prefs.edit().putLong("nextCheck", System.currentTimeMillis() + delay).apply();
             if (showStatus && found.release == null && status == R.string.update_current &&
                     prefs.getInt("failedCache", 0) > (active == null ? installed : active.versionCode)) {
-                toast(R.string.update_rollback);
+                app.reportCheck(found, R.string.update_rollback);
                 return;
             }
+            if (showStatus) app.reportCheck(found, found.release == null ? status : R.string.update_found);
             if (found.release != null) {
                 offer = found;
                 showOffer();
-            } else if (showStatus) toast(status);
+            }
         });
     }
 
@@ -168,6 +200,7 @@ final class MobileUpdates {
         main.removeCallbacks(deadline);
         if (validatingCache) {
             validatingCache = false;
+            cacheTimerStarted = true;
             if (!ready) {
                 prefs.edit().putInt("failedCache", active.versionCode).apply();
                 active = null;
@@ -184,6 +217,7 @@ final class MobileUpdates {
             return;
         }
         active = release.ui;
+        cacheTimerStarted = true;
         io.execute(() -> {
             try {
                 release.commit();
